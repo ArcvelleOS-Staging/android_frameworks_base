@@ -31,4 +31,8 @@ interface NotificationManagerPrivate {
     void triggerPolicyFileWrite();
 
     void triggerRulesFileWrite();
+
+    default long getNotificationSoundTimeout(String pkg, int uid) {
+        return 0L;
+    }
 }
