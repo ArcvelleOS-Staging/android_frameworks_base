@@ -2382,6 +2382,11 @@ public class NotificationManagerService extends SystemService {
          public void triggerRulesFileWrite() {
             handleSaveRulesFile();
          }
+
+         @Override
+         public long getNotificationSoundTimeout(String pkg, int uid) {
+            return mPreferencesHelper.getNotificationSoundTimeout(pkg, uid);
+         }
      };
 
     @VisibleForTesting
@@ -4841,6 +4846,23 @@ public class NotificationManagerService extends SystemService {
             handleSavePolicyFile();
         }
 
+        @Override
+        public void setNotificationSoundTimeout(String pkg, int uid, long timeout) {
+            checkCallerIsSystem();
+            final long sanitized = Math.max(0L, timeout);
+            mPreferencesHelper.setNotificationSoundTimeout(pkg, uid, sanitized);
+            if (sanitized == 0L && mAttentionHelper != null) {
+                mAttentionHelper.clearSoundTimeout(pkg, uid);
+            }
+            handleSavePolicyFile();
+        }
+
+        @Override
+        public long getNotificationSoundTimeout(String pkg, int uid) {
+            checkCallerIsSystem();
+            return mPreferencesHelper.getNotificationSoundTimeout(pkg, uid);
+        }
+
         // Returns a list of the enabled profile IDs for the given userId, optionally filtered
         // to those matching the given filter.
         // For full users, this returns the (filtered) list of all profiles associated with this
@@ -5835,6 +5857,9 @@ public class NotificationManagerService extends SystemService {
             // Reset notification preferences
             if (!fromApp) {
                 mPreferencesHelper.clearData(packageName, uid);
+                if (mAttentionHelper != null) {
+                    mAttentionHelper.clearSoundTimeout(packageName, uid);
+                }
             }
 
             if (packagesChanged) {
@@ -11881,6 +11906,9 @@ public class NotificationManagerService extends SystemService {
                 mHistoryManager.onPackageRemoved(userHandle, pkg);
                 // Remove from NLS Stats (in case the package included an NLS).
                 mNotificationListenerStats.onPackageRemoved(uid, pkg);
+                if (mAttentionHelper != null) {
+                    mAttentionHelper.clearSoundTimeout(pkg, uid);
+                }
             }
         }
         if (preferencesChanged) {

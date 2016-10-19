@@ -56,6 +56,7 @@ import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.RemoteException;
+import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.os.UserManager;
@@ -64,9 +65,11 @@ import android.provider.Settings;
 import android.telephony.PhoneStateListener;
 import android.telephony.TelephonyManager;
 import android.text.TextUtils;
+import android.util.ArrayMap;
 import android.util.Log;
 import android.util.Pair;
 import android.util.Slog;
+import android.util.TimeUtils;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
 
@@ -138,6 +141,7 @@ public final class NotificationAttentionHelper {
     static final int MUTE_REASON_OTHER_INSISTENT_PLAYING = 1 << 13;
     static final int MUTE_REASON_SUPPRESSED_BUBBLE = 1 << 14;
     static final int MUTE_REASON_COOLDOWN = 1 << 15;
+    static final int MUTE_REASON_SOUND_TIMEOUT = 1 << 16;
 
     @IntDef(prefix = { "MUTE_REASON_" }, value = {
         MUTE_REASON_NOT_MUTED,
@@ -152,6 +156,7 @@ public final class NotificationAttentionHelper {
         MUTE_REASON_OTHER_INSISTENT_PLAYING,
         MUTE_REASON_SUPPRESSED_BUBBLE,
         MUTE_REASON_COOLDOWN,
+        MUTE_REASON_SOUND_TIMEOUT,
     })
     @Retention(RetentionPolicy.SOURCE)
     @interface MuteReason {}
@@ -179,6 +184,8 @@ public final class NotificationAttentionHelper {
     // The last key in this list owns the hardware.
     @GuardedBy("mLock")
     ArrayList<String> mLights = new ArrayList<>();
+    @GuardedBy("mLock")
+    private final ArrayMap<String, Long> mLastSoundTimestamps = new ArrayMap<>();
 
     private LogicalLight mNotificationLight;
     private LogicalLight mAttentionLight;
@@ -654,6 +661,11 @@ public final class NotificationAttentionHelper {
                     getPolitenessState(record), shouldMuteReason);
         }
 
+        if ((buzz || beep) && !isExemptFromSoundTimeout(record)) {
+            mLastSoundTimestamps.put(generateLastSoundTimeoutKey(record),
+                    SystemClock.elapsedRealtime());
+        }
+
         if (Flags.politeNotifications()) {
             // Update last alert time
             if (buzz || beep) {
@@ -763,6 +775,11 @@ public final class NotificationAttentionHelper {
             }
         }
 
+        // Suppressed because per-app minimum delay between notification sounds hasn't elapsed
+        if (isInSoundTimeoutPeriodLocked(record)) {
+            return MUTE_REASON_SOUND_TIMEOUT;
+        }
+
         if (isPoliteNotificationFeatureEnabled(record)) {
             // Notify the politeness strategy that an alerting notification is posted
             if (!isInsistentUpdate(record)) {
@@ -850,7 +867,75 @@ public final class NotificationAttentionHelper {
             return false;
         }
 
+        // An explicit per-app sound timeout supersedes per-app cooldown,
+        // while keeping cross-app avalanche suppression active.
+        if (hasNotificationSoundTimeout(record) && (mStrategy == null || !mStrategy.isActive())) {
+            return false;
+        }
+
         return true;
+    }
+
+    private long getNotificationSoundTimeout(final NotificationRecord record) {
+        return mNMP.getNotificationSoundTimeout(
+                record.getSbn().getPackageName(), record.getSbn().getUid());
+    }
+
+    private boolean hasNotificationSoundTimeout(final NotificationRecord record) {
+        return getNotificationSoundTimeout(record) > 0L;
+    }
+
+    private boolean isExemptFromSoundTimeout(final NotificationRecord record) {
+        if (isInsistentUpdate(record)) {
+            return true;
+        }
+        final Notification notification = record.getNotification();
+        if (notification.isStyle(Notification.CallStyle.class)
+                || (record.getAudioAttributes() != null
+                        && record.getAudioAttributes().getUsage() == USAGE_NOTIFICATION_RINGTONE)
+                || mZenModeHelper.isCall(record)) {
+            return true;
+        }
+        final String category = notification.category;
+        if (Notification.CATEGORY_ALARM.equals(category)
+                || Notification.CATEGORY_CAR_EMERGENCY.equals(category)
+                || Notification.CATEGORY_CAR_WARNING.equals(category)) {
+            return true;
+        }
+        return mPackageManager.checkPermission(
+                permission.RECEIVE_EMERGENCY_BROADCAST,
+                record.getSbn().getPackageName()) == PERMISSION_GRANTED;
+    }
+
+    @GuardedBy("mLock")
+    private boolean isInSoundTimeoutPeriodLocked(final NotificationRecord record) {
+        if (isExemptFromSoundTimeout(record)) {
+            return false;
+        }
+        final long timeoutMillis = getNotificationSoundTimeout(record);
+        if (timeoutMillis <= 0L) {
+            return false;
+        }
+        final Long lastSoundTime = mLastSoundTimestamps.get(generateLastSoundTimeoutKey(record));
+        if (lastSoundTime == null) {
+            return false;
+        }
+        return SystemClock.elapsedRealtime() - lastSoundTime < timeoutMillis;
+    }
+
+    public void clearSoundTimeout(String pkg, int uid) {
+        synchronized (mLock) {
+            mLastSoundTimestamps.remove(generateLastSoundTimeoutKey(pkg, uid));
+        }
+    }
+
+    private static String generateLastSoundTimeoutKey(final NotificationRecord record) {
+        return generateLastSoundTimeoutKey(
+                record.getSbn().getPackageName(), record.getSbn().getUid());
+    }
+
+    private static String generateLastSoundTimeoutKey(String pkg, int uid) {
+        return pkg + "|" + uid;
     }
 
     private float getSoundVolume(final NotificationRecord record) {
@@ -1350,6 +1435,18 @@ public final class NotificationAttentionHelper {
                 pw.println(mLights.get(i));
             }
             pw.println("  ");
+        }
+
+        if (!mLastSoundTimestamps.isEmpty()) {
+            final long now = SystemClock.elapsedRealtime();
+            pw.print(prefix);
+            pw.println("  Last notification sound timestamps:");
+            for (Map.Entry<String, Long> entry : mLastSoundTimestamps.entrySet()) {
+                pw.print(prefix);
+                pw.print("    " + entry.getKey() + " -> ");
+                TimeUtils.formatDuration(entry.getValue(), now, pw);
+                pw.println(" ago");
+            }
         }
 
     }
