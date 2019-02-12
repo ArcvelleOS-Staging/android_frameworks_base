@@ -71,6 +71,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
 import android.os.RemoteException;
+import android.provider.Settings;
 import android.os.UserHandle;
 import android.os.UserManager;
 import android.text.TextUtils;
@@ -240,6 +241,10 @@ public class KeyguardIndicationController {
     private Set<Integer> mCoExFaceAcquisitionMsgIdsToShow;
     private final FaceHelpMessageDeferral mFaceAcquiredMessageDeferral;
     private boolean mInited;
+    private int mDetailsGeneration;
+    private int mDetailsUser = UserHandle.USER_NULL;
+    private String mChargingDetails = "";
+    private final Runnable mRefreshDetails = this::refreshBatteryDetails;
     private boolean mFaceDetectionRunning;
 
     private KeyguardUpdateMonitorCallback mUpdateMonitorCallback;
@@ -504,6 +509,8 @@ public class KeyguardIndicationController {
      * Cleanup
      */
     public void destroy() {
+        mDetailsGeneration++;
+        mInited = false;
         mHandler.removeCallbacksAndMessages(null);
         mHideBiometricMessageHandler.cancel();
         mHideTransientMessageHandler.cancel();
@@ -674,9 +681,37 @@ public class KeyguardIndicationController {
         });
     }
 
+    private void refreshBatteryDetails() {
+        mHandler.removeCallbacks(mRefreshDetails);
+        final int generation = ++mDetailsGeneration;
+        final int user = getCurrentUser();
+        if (mDetailsUser != user) mChargingDetails = "";
+        mDetailsUser = user;
+        if (!mInited || !mVisible || !mPowerPluggedIn || mDozing || mPowerCharged
+                || mBatteryDead || mBatteryDefender || mIncompatibleCharger
+                || Settings.System.getIntForUser(mContext.getContentResolver(),
+                        Settings.System.LOCKSCREEN_BATTERY_INFO, 0, user) == 0) {
+            mChargingDetails = "";
+            return;
+        }
+        mBackgroundExecutor.execute(() -> {
+            String details = LockscreenBatteryDetails.charging(mContext);
+            mExecutor.execute(() -> {
+                if (generation != mDetailsGeneration || user != getCurrentUser()) return;
+                mChargingDetails = details;
+                updateLockScreenBatteryMsg(false);
+                // No alarms or wake locks. Stop polling when keyguard is hidden or dozing.
+                mHandler.postDelayed(mRefreshDetails, 10_000);
+            });
+        });
+    }
+
     private void updateLockScreenBatteryMsg(boolean animate) {
         if (mPowerPluggedIn || mEnableBatteryDefender) {
             String powerIndication = computePowerIndication();
+            if (!mChargingDetails.isEmpty()) {
+                powerIndication += "\n" + mChargingDetails;
+            }
             if (DEBUG_CHARGING_SPEED) {
                 powerIndication += ",  " + (mChargingWattage / 1000) + " mW";
             }
@@ -990,6 +1025,7 @@ public class KeyguardIndicationController {
      */
     public void setVisible(boolean visible) {
         mVisible = visible;
+        refreshBatteryDetails();
         mIndicationArea.setVisibility(visible ? VISIBLE : GONE);
         if (visible) {
             // If this is called after an error message was already shown, we should not clear it.
@@ -1488,6 +1524,7 @@ public class KeyguardIndicationController {
                 mChargingTimeRemaining = -1;
             }
 
+            refreshBatteryDetails();
             mKeyguardLogger.logRefreshBatteryInfo(isChargingOrFull, mPowerPluggedIn, mBatteryLevel,
                     mBatteryDefender);
             updateDeviceEntryIndication(!wasPluggedIn && mPowerPluggedInWired);
@@ -1721,6 +1758,7 @@ public class KeyguardIndicationController {
 
         @Override
         public void onUserSwitchComplete(int userId) {
+            refreshBatteryDetails();
             if (mVisible) {
                 updateDeviceEntryIndication(false);
             }
@@ -1877,6 +1915,7 @@ public class KeyguardIndicationController {
                         return;
                     }
                     mDozing = dozing;
+                    refreshBatteryDetails();
 
                     if (mDozing) {
                         hideBiometricMessage();
