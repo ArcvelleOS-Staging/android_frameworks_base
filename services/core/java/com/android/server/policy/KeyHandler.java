@@ -98,6 +98,7 @@ public class KeyHandler {
     private boolean mTorchEnabled;
     private boolean mSystemReady = false;
 
+    private final android.hardware.display.AmbientDisplayConfiguration mAmbientConfig;
     private int mDoubleTapKeyCode;
     private int mSingleTapKeyCode;
     private int mDrawOKeyCode;
@@ -158,13 +159,14 @@ public class KeyHandler {
                     Log.w(TAG, "EventHandler.handleMessage(): scanCode = " + scanCode);
                 }
 
-                handleGesture(mGestures.get(scanCode));
+                handleGesture(scanCode, mGestures.get(scanCode));
             }
         }
     }
 
     public KeyHandler(Context context) {
         mContext = context;
+        mAmbientConfig = new android.hardware.display.AmbientDisplayConfiguration(context);
         HandlerThread handlerThread = new HandlerThread(TAG, Process.THREAD_PRIORITY_BACKGROUND);
         handlerThread.start();
         mHandler = new EventHandler(handlerThread.getLooper());
@@ -492,7 +494,7 @@ public class KeyHandler {
                 false, mObserver, UserHandle.USER_ALL);
     }
 
-    private void handleGesture(int gesture) {
+    private void handleGesture(int scanCode, int gesture) {
         if (DEBUG) {
             Log.w(TAG, "handleCodeBehavior: gesture = " + gesture);
         }
@@ -532,10 +534,17 @@ public class KeyHandler {
                 vibrate = true;
                 break;
             case WAKE_UP:
-                if (mPowerManager.isInteractive()) {
+                if (mPowerManager.isInteractive() || mIsInPocket) {
+                    releaseGestureWakeLock();
                     return;
                 }
-                wakeUp();
+                if (scanCode == mDoubleTapKeyCode
+                        && mAmbientConfig.pulseOnDoubleTapKeyEnabled(UserHandle.USER_CURRENT)) {
+                    // Let DozeTriggers perform the usual proximity check.
+                    mContext.sendBroadcastAsUser(new Intent(DOZE_INTENT), UserHandle.CURRENT);
+                } else {
+                    wakeUp();
+                }
                 handled = true;
                 vibrate = false;
                 break;
