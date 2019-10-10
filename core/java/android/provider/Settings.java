@@ -7355,6 +7355,10 @@ public final class Settings {
         @Readable
         public static final String ENABLE_ROTATION_BUTTON = "enable_rotation_button";
 
+        /** Pulse ambient display instead of waking for the double-tap key.
+         * @hide */
+        public static final String DOZE_TRIGGER_DOUBLETAP = "doze_trigger_doubletap";
+
         /** Use icons for the ambient battery and temperature readings.
          * @hide */
         public static final String AMBIENT_SHOW_SETTINGS_ICONS = "ambient_show_settings_icons";

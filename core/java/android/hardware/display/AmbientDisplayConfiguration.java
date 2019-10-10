@@ -100,6 +100,7 @@ public class AmbientDisplayConfiguration {
     /** @hide */
     public boolean enabled(int user) {
         return pulseOnNotificationEnabled(user)
+                || pulseOnDoubleTapKeyEnabled(user)
                 || pulseOnLongPressEnabled(user)
                 || alwaysOnEnabled(user)
                 || wakeLockScreenGestureEnabled(user)
@@ -109,6 +110,20 @@ public class AmbientDisplayConfiguration {
                 || doubleTapGestureEnabled(user)
                 || quickPickupSensorEnabled(user)
                 || screenOffUdfpsEnabled(user);
+    }
+
+    /** @hide */
+    public boolean pulseOnDoubleTapKeyEnabled(int user) {
+        if (mContext.getResources().getInteger(R.integer.config_doubleTapKeyCode) <= 0
+                || doubleTapSensorAvailable() || !pulseOnNotificationAvailable()) return false;
+        final android.content.ContentResolver resolver = mContext.getContentResolver();
+        return Settings.System.getIntForUser(resolver,
+                Settings.System.DOZE_TRIGGER_DOUBLETAP, 0, user) == 1
+                && Settings.System.getIntForUser(resolver,
+                        Settings.System.GESTURES_ENABLED, 1, user) != 0
+                && Settings.System.getIntForUser(resolver, Settings.System.GESTURE_DOUBLE_TAP,
+                        mContext.getResources().getInteger(R.integer.config_doubleTapDefault),
+                        user) == 1;
     }
 
     /** @hide */
