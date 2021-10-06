@@ -302,6 +302,12 @@ public abstract class QSTileImpl<TState extends State> implements QSTile, Lifecy
         mQSLogger.logTileClick(mTileSpec, mStatusBarStateController.getState(), mState.state,
                 eventId);
         if (!mFalsingManager.isFalseTap(FalsingManager.LOW_PENALTY)) {
+            final int user = getCurrentTileUser();
+            if (QsTileLockscreenPolicy.defer(mHost, mActivityStarter, mTileSpec, user, () -> {
+                if (!mIsDestroyed.get() && getCurrentTileUser() == user) {
+                    mHandler.obtainMessage(H.CLICK, eventId, 0, null).sendToTarget();
+                }
+            })) return;
             mHandler.obtainMessage(H.CLICK, eventId, 0, expandable).sendToTarget();
         }
     }
@@ -317,6 +323,12 @@ public abstract class QSTileImpl<TState extends State> implements QSTile, Lifecy
         mQSLogger.logTileSecondaryClick(mTileSpec, mStatusBarStateController.getState(),
                 mState.state, eventId);
         if (!mFalsingManager.isFalseTap(FalsingManager.LOW_PENALTY)) {
+            final int user = getCurrentTileUser();
+            if (QsTileLockscreenPolicy.defer(mHost, mActivityStarter, mTileSpec, user, () -> {
+                if (!mIsDestroyed.get() && getCurrentTileUser() == user) {
+                    mHandler.obtainMessage(H.SECONDARY_CLICK, eventId, 0, null).sendToTarget();
+                }
+            })) return;
             mHandler.obtainMessage(H.SECONDARY_CLICK, eventId, 0, expandable).sendToTarget();
         }
     }
@@ -332,6 +344,12 @@ public abstract class QSTileImpl<TState extends State> implements QSTile, Lifecy
         mQSLogger.logTileLongClick(mTileSpec, mStatusBarStateController.getState(), mState.state,
                 eventId);
         if (!mFalsingManager.isFalseLongTap(FalsingManager.LOW_PENALTY)) {
+            final int user = getCurrentTileUser();
+            if (QsTileLockscreenPolicy.defer(mHost, mActivityStarter, mTileSpec, user, () -> {
+                if (!mIsDestroyed.get() && getCurrentTileUser() == user) {
+                    mHandler.obtainMessage(H.LONG_CLICK, eventId, 0, null).sendToTarget();
+                }
+            })) return;
             mHandler.obtainMessage(H.LONG_CLICK, eventId, 0, expandable).sendToTarget();
         }
     }
