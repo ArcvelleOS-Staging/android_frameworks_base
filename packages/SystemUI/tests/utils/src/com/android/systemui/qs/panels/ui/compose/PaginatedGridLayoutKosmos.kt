@@ -17,8 +17,17 @@
 package com.android.systemui.qs.panels.ui.compose
 
 import com.android.systemui.kosmos.Kosmos
+import com.android.systemui.plugins.activityStarter
+import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsDataUsageViewModel
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.infiniteGridLayout
 import com.android.systemui.qs.panels.ui.viewmodel.paginatedGridViewModelFactory
+import com.android.systemui.user.domain.interactor.selectedUserInteractor
 
 val Kosmos.paginatedGridLayout by
-    Kosmos.Fixture { PaginatedGridLayout(paginatedGridViewModelFactory, infiniteGridLayout) }
+    Kosmos.Fixture {
+        PaginatedGridLayout(
+            paginatedGridViewModelFactory,
+            infiniteGridLayout,
+            FooterActionsDataUsageViewModel(selectedUserInteractor, activityStarter),
+        )
+    }

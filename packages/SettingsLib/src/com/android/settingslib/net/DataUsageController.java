@@ -94,6 +94,17 @@ public class DataUsageController {
         return null;
     }
 
+    /** Count only the current local day or week, independent of the billing cycle. */
+    public long getPeriodUsage(NetworkTemplate template, boolean weekly) {
+        ZonedDateTime now = ZonedDateTime.now();
+        java.time.LocalDate start = now.toLocalDate();
+        if (weekly) {
+            start = start.with(java.time.temporal.WeekFields.of(Locale.getDefault()).dayOfWeek(), 1);
+        }
+        return getUsageLevel(template, start.atStartOfDay(now.getZone()).toInstant().toEpochMilli(),
+                now.toInstant().toEpochMilli());
+    }
+
     public DataUsageInfo getDataUsageInfo(NetworkTemplate template) {
         final NetworkPolicy policy = findNetworkPolicy(template);
         final long now = System.currentTimeMillis();
