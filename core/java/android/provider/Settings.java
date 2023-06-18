@@ -14837,6 +14837,11 @@ public final class Settings {
          */
         public static final String DOZE_ON_CHARGE = "doze_on_charge";
 
+        /** Whether to show data usage in the Quick Settings footer.
+         * @hide
+         */
+        public static final String QS_SHOW_DATA_USAGE = "qs_show_data_usage";
+
         /**
          * boolean value. toggles swipe up hint in gestural nav mode
          * @hide
