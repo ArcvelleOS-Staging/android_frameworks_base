@@ -65,5 +65,11 @@ public interface NavigationEdgeBackPlugin extends Plugin {
          * @param triggerBack if back will be triggered in current state.
          */
         void setTriggerBack(boolean triggerBack);
+
+        /** Whether this touch gesture can be extended into a shortcut. */
+        default boolean isLongSwipeEnabled() { return false; }
+
+        /** Consume the release as a shortcut instead of navigating back. */
+        default void triggerLongSwipe() {}
     }
 }

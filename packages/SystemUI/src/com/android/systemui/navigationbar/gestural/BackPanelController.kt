@@ -114,6 +114,8 @@ constructor(
     private lateinit var backCallback: NavigationEdgeBackPlugin.BackCallback
     private var previousXTranslationOnActiveOffset = 0f
     private var previousXTranslation = 0f
+    private var longSwipeThreshold = 0f
+    private var triggerLongSwipe = false
     private var totalTouchDeltaActive = 0f
     private var totalTouchDeltaInactive = 0f
     private var touchDeltaStartX = 0f
@@ -280,6 +282,14 @@ constructor(
 
                 // reset animation properties
                 startIsLeft = mView.isLeftPanel
+                triggerLongSwipe = false
+                mView.triggerLongSwipe = false
+                longSwipeThreshold =
+                    if (backCallback.isLongSwipeEnabled()) {
+                        min(displaySize.x * 0.5f, layoutParams.width * 2.5f)
+                    } else {
+                        0f
+                    }
                 hasPassedDragSlop = false
                 mView.resetStretch()
             }
@@ -289,6 +299,12 @@ constructor(
                 }
             }
             MotionEvent.ACTION_UP -> {
+                if (triggerLongSwipe && currentState == GestureState.ACTIVE) {
+                    backCallback.triggerLongSwipe()
+                    updateArrowState(GestureState.CANCELLED)
+                    velocityTracker = null
+                    return
+                }
                 when (currentState) {
                     GestureState.ENTRY -> {
                         if (
@@ -346,6 +362,7 @@ constructor(
                 velocityTracker = null
             }
             MotionEvent.ACTION_CANCEL -> {
+                setTriggerLongSwipe(false)
                 // Receiving a CANCEL implies that something else intercepted
                 // the gesture, i.e., the user did not cancel their gesture.
                 // Therefore, disappear immediately, with minimum fanfare.
@@ -471,6 +488,12 @@ constructor(
         }
 
         updateArrowStateOnMove(yTranslation, xTranslation)
+
+        if (longSwipeThreshold > 0f) {
+            setTriggerLongSwipe(
+                currentState == GestureState.ACTIVE && xTranslation > longSwipeThreshold
+            )
+        }
 
         val gestureProgress =
             when (currentState) {
@@ -697,6 +720,19 @@ constructor(
         yPosition = max(yPosition, params.minArrowYPosition.toFloat())
         yPosition -= layoutParams.height / 2.0f
         layoutParams.y = MathUtils.constrain(yPosition.toInt(), 0, displaySize.y)
+    }
+
+    private fun setTriggerLongSwipe(enabled: Boolean) {
+        if (triggerLongSwipe == enabled) return
+        triggerLongSwipe = enabled
+        mView.triggerLongSwipe = enabled
+        mView.invalidate()
+        if (enabled) {
+            vibratorHelper.performHapticFeedback(
+                mView,
+                HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE,
+            )
+        }
     }
 
     override fun setDisplaySize(displaySize: Point) {

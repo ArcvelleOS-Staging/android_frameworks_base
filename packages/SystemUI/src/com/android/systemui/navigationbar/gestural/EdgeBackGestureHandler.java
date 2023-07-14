@@ -33,6 +33,7 @@ import static java.util.stream.Collectors.joining;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.ActivityManager;
+import android.app.StatusBarManager;
 import android.companion.virtualdevice.flags.Flags;
 import android.content.ComponentName;
 import android.content.Context;
@@ -265,6 +266,11 @@ public class EdgeBackGestureHandler {
     private boolean mLogGesture = false;
     private boolean mInRejectedExclusion = false;
     private boolean mIsOnLeftEdge;
+    private int mLeftLongSwipeAction;
+    private int mRightLongSwipeAction;
+    private int mLongSwipeAction;
+    private int mLongSwipeUser;
+    private boolean mLongSwipeCommitted;
     private boolean mDeferSetIsOnLeftEdge;
 
     private boolean mIsAttached;
@@ -317,6 +323,16 @@ public class EdgeBackGestureHandler {
 
     private final NavigationEdgeBackPlugin.BackCallback mBackCallback =
             new NavigationEdgeBackPlugin.BackCallback() {
+                @Override
+                public boolean isLongSwipeEnabled() {
+                    return mLongSwipeAction != 0;
+                }
+
+                @Override
+                public void triggerLongSwipe() {
+                    mLongSwipeCommitted = true;
+                }
+
                 @Override
                 public void triggerBack() {
                     // Notify FalsingManager that an intentional gesture has occurred.
@@ -563,6 +579,9 @@ public class EdgeBackGestureHandler {
         Resources res = mNavigationModeController.getCurrentUserContext().getResources();
         mEdgeWidthLeft = mGestureNavigationSettingsObserver.getLeftSensitivity(res);
         mEdgeWidthRight = mGestureNavigationSettingsObserver.getRightSensitivity(res);
+        int userId = mUserTracker.getUserId();
+        mLeftLongSwipeAction = mGestureNavigationSettingsObserver.getLongSwipeAction(true, userId);
+        mRightLongSwipeAction = mGestureNavigationSettingsObserver.getLongSwipeAction(false, userId);
         final boolean previousForcedVisible = mIsButtonForcedVisible;
         mIsButtonForcedVisible =
                 mGestureNavigationSettingsObserver.areNavigationButtonForcedVisible();
@@ -1145,6 +1164,14 @@ public class EdgeBackGestureHandler {
                         && isWithinTouchRegion(ev) && !isButtonPressFromTrackpadOrMouse(ev);
             }
             if (mAllowGesture) {
+                mLongSwipeUser = mUserTracker.getUserId();
+                mLongSwipeAction = mIsOnLeftEdge ? mLeftLongSwipeAction : mRightLongSwipeAction;
+                if (mLongSwipeAction != 0 && (!allowLongSwipe(mLongSwipeAction)
+                        || ev.getDisplayId() != Display.DEFAULT_DISPLAY
+                        || !ev.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)
+                        || ev.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER)) {
+                    mLongSwipeAction = 0;
+                }
                 displayBackGestureHandler.setIsLeftPanel(mIsOnLeftEdge);
                 displayBackGestureHandler.onMotionEvent(ev);
                 mLastDownEventDisplayId = ev.getDisplayId();
@@ -1238,8 +1265,16 @@ public class EdgeBackGestureHandler {
 
             if (mAllowGesture) {
                 // forward touch
+                mLongSwipeCommitted = false;
                 displayBackGestureHandler.onMotionEvent(ev);
-                dispatchToBackAnimation(ev);
+                if (mLongSwipeCommitted && action == MotionEvent.ACTION_UP) {
+                    // Finish this gesture before launching the shortcut. The app must get
+                    // predictive Back cancellation even if the shortcut is no longer allowed.
+                    dispatchToBackAnimation(ev, MotionEvent.ACTION_CANCEL);
+                    runLongSwipeAction();
+                } else {
+                    dispatchToBackAnimation(ev);
+                }
                 if (mBackAnimation != null && mThresholdCrossed && !mLastFrameThresholdCrossed) {
                     mBackAnimation.onThresholdCrossed();
                 }
@@ -1270,11 +1305,15 @@ public class EdgeBackGestureHandler {
     }
 
     private void dispatchToBackAnimation(MotionEvent event) {
+        dispatchToBackAnimation(event, event.getActionMasked());
+    }
+
+    private void dispatchToBackAnimation(MotionEvent event, int action) {
         if (mBackAnimation != null) {
             mBackAnimation.onBackMotion(
                     /* touchX = */ event.getX(),
                     /* touchY = */ event.getY(),
-                    /* keyAction = */ event.getActionMasked(),
+                    /* keyAction = */ action,
                     /* swipeEdge = */ mIsOnLeftEdge ? BackEvent.EDGE_LEFT : BackEvent.EDGE_RIGHT,
                     event.getDisplayId());
         }
@@ -1321,6 +1360,31 @@ public class EdgeBackGestureHandler {
         //TODO(b/382774299): Make sure we're updating mBackAnimation with the right thresholds for
         // gestures on connected displays
         mBackAnimation.setSwipeThresholds(linearDistance, maxDistance, mNonLinearFactor);
+    }
+
+    private boolean allowLongSwipe(int action) {
+        final long blocked = QuickStepContract.SYSUI_STATE_SCREEN_PINNING
+                | QuickStepContract.SYSUI_STATE_BOUNCER_SHOWING
+                | QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING
+                | QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING_OCCLUDED
+                | QuickStepContract.SYSUI_STATE_DEVICE_DOZING
+                | QuickStepContract.SYSUI_STATE_IME_VISIBLE;
+        return action >= 1 && action <= 4 && mInGestureNavMode && !mIsTrackpadThreeFingerSwipe
+                && (mSysUiFlags & blocked) == 0;
+    }
+
+    private void runLongSwipeAction() {
+        if (!allowLongSwipe(mLongSwipeAction)) return;
+        if (mLongSwipeAction <= 2) {
+            int key = mLongSwipeAction == 1 ? KeyEvent.KEYCODE_HOME : KeyEvent.KEYCODE_APP_SWITCH;
+            sendEvent(KeyEvent.ACTION_DOWN, key);
+            sendEvent(KeyEvent.ACTION_UP, key);
+        } else {
+            StatusBarManager bar = mContext.getSystemService(StatusBarManager.class);
+            if (bar == null) return;
+            if (mLongSwipeAction == 3) bar.expandNotificationsPanel();
+            else bar.expandSettingsPanel();
+        }
     }
 
     private boolean sendEvent(int action, int code) {
