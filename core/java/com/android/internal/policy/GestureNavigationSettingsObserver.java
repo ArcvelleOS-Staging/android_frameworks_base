@@ -34,6 +34,15 @@ import android.util.TypedValue;
  * @hide
  */
 public class GestureNavigationSettingsObserver extends ContentObserver {
+    private static final String LONG_SWIPE_LEFT = "edge_long_swipe_left";
+    private static final String LONG_SWIPE_RIGHT = "edge_long_swipe_right";
+
+    /** Shortcut for a long swipe from the given physical edge, or 0 for normal Back. */
+    public int getLongSwipeAction(boolean left, int userId) {
+        return Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                left ? LONG_SWIPE_LEFT : LONG_SWIPE_RIGHT, 0, userId);
+    }
+
     private Context mContext;
     private Runnable mOnChangeRunnable;
     private Handler mMainHandler;
@@ -65,6 +74,10 @@ public class GestureNavigationSettingsObserver extends ContentObserver {
     public void register() {
         mBgHandler.post(() -> {
             ContentResolver r = mContext.getContentResolver();
+            r.registerContentObserver(Settings.Secure.getUriFor(LONG_SWIPE_LEFT),
+                    false, this, UserHandle.USER_ALL);
+            r.registerContentObserver(Settings.Secure.getUriFor(LONG_SWIPE_RIGHT),
+                    false, this, UserHandle.USER_ALL);
             r.registerContentObserver(
                     Settings.Secure.getUriFor(Settings.Secure.BACK_GESTURE_INSET_SCALE_LEFT),
                     false, this, UserHandle.USER_ALL);
