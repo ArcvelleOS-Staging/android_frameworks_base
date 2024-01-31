@@ -283,6 +283,7 @@ constructor(
                         onTouchListener,
                     )
             } else {
+                view.setOnTouchListener(null)
                 view.setOnClickListener(OnClickListener(viewModel, checkNotNull(falsingManager)))
                 view.updateLongClickListener(null)
             }

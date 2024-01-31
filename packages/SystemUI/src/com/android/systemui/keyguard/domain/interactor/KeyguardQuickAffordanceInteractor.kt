@@ -115,8 +115,13 @@ constructor(
      *
      * If `false`, the UI goes back to using single taps.
      */
-    fun useLongPress(): Flow<Boolean> =
-        combine(
+    fun useLongPress(): Flow<Boolean> {
+        val requireLongPress =
+            appContext.resources.getBoolean(R.bool.config_keyguardQuickAffordanceRequiresLongPress)
+        if (!requireLongPress) {
+            return flowOf(false)
+        }
+        return combine(
             dockManager.retrieveIsDocked(),
             accessibilityInteractor.isEnabledFiltered,
             pointerDeviceInteractor.isAnyPointerDeviceConnected,
@@ -131,6 +136,7 @@ constructor(
                     !isAccessibilityEnabled
                 }
         }
+    }
 
     /** Returns an observable for the quick affordance at the given position. */
     suspend fun quickAffordance(

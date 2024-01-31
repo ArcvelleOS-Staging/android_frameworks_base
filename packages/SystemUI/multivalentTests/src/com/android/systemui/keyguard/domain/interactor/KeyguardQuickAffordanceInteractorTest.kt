@@ -122,6 +122,7 @@ class KeyguardQuickAffordanceInteractorTest : SysuiTestCase() {
         MockitoAnnotations.initMocks(this)
 
         overrideResource(R.bool.custom_lockscreen_shortcuts_enabled, true)
+        overrideResource(R.bool.config_keyguardQuickAffordanceRequiresLongPress, true)
         overrideResource(
             R.array.config_keyguardQuickAffordanceDefaults,
             arrayOf(
@@ -729,6 +730,15 @@ class KeyguardQuickAffordanceInteractorTest : SysuiTestCase() {
             whenever(accessibilityInteractor.isEnabledFiltered).thenReturn(MutableStateFlow(false))
             val useLongPress by collectLastValue(underTest.useLongPress())
             assertThat(useLongPress).isTrue()
+        }
+
+    @Test
+    fun useLongPress_whenDisabledByOverlay_isFalse() =
+        testScope.runTest {
+            overrideResource(R.bool.config_keyguardQuickAffordanceRequiresLongPress, false)
+            dockManager.setIsDocked(false)
+            val useLongPress by collectLastValue(underTest.useLongPress())
+            assertThat(useLongPress).isFalse()
         }
 
     @Test
