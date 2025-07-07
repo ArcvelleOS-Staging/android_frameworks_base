@@ -52,6 +52,9 @@ data class DisableFlagsModel(
         return (disable2 and DISABLE2_NOTIFICATION_SHADE) == 0
     }
 
+    fun withoutQuickSettings(): DisableFlagsModel =
+        copy(disable2 = disable2 or DISABLE2_QUICK_SETTINGS)
+
     /** Returns true if full quick settings are allowed based on the flags. */
     fun isQuickSettingsEnabled(): Boolean {
         return (disable2 and DISABLE2_QUICK_SETTINGS) == 0

@@ -20,7 +20,9 @@ import com.android.app.displaylib.PerDisplayRepository
 import com.android.app.tracing.FlowTracing.traceEach
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Background
+import com.android.systemui.deviceentry.data.repository.DeviceEntryRepository
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent
+import com.android.systemui.shared.settings.data.repository.SystemSettingsRepository
 import com.android.systemui.statusbar.chips.ui.viewmodel.OngoingActivityChipsViewModel
 import com.android.systemui.statusbar.data.repository.HomeStatusBarComponentsRepository
 import com.android.systemui.statusbar.disableflags.data.repository.DisableFlagsRepository
@@ -48,6 +50,8 @@ class ShadeStatusBarComponentsInteractor
 @Inject
 constructor(
     @Background private val bgScope: CoroutineScope,
+    deviceEntryRepository: DeviceEntryRepository,
+    systemSettingsRepository: SystemSettingsRepository,
     shadeDisplaysInteractor: ShadeDisplaysInteractor,
     homeStatusBarComponentsRepository: HomeStatusBarComponentsRepository,
     private val perDisplaySubcomponentRepository: PerDisplayRepository<SystemUIDisplaySubcomponent>,
@@ -92,6 +96,14 @@ constructor(
                     .getOrDefault(displayId)
                     .disableFlagsInteractor
                     .disableFlags
+            }
+            .combine(
+                combine(
+                    deviceEntryRepository.deviceUnlockStatus,
+                    systemSettingsRepository.boolSetting("secure_lockscreen_qs_disabled"),
+                ) { status, hide -> hide && !status.isUnlocked }
+            ) { flags, hide ->
+                if (hide) flags.withoutQuickSettings() else flags
             }
             .traceEach("$TAG#disableFlagsInteractor", logcat = true)
             .stateIn(

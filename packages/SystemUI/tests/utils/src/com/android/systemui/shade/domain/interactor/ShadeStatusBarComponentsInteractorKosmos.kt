@@ -16,15 +16,19 @@
 
 package com.android.systemui.shade.domain.interactor
 
+import com.android.systemui.deviceentry.data.repository.deviceEntryRepository
 import com.android.systemui.display.data.repository.displaySubcomponentPerDisplayRepository
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.applicationCoroutineScope
+import com.android.systemui.shared.settings.data.repository.systemSettingsRepository
 import com.android.systemui.statusbar.data.repository.homeStatusBarComponentsRepository
 
 val Kosmos.shadeStatusBarComponentsInteractor by
     Kosmos.Fixture {
         ShadeStatusBarComponentsInteractor(
             applicationCoroutineScope,
+            deviceEntryRepository,
+            systemSettingsRepository,
             shadeDisplaysInteractor,
             homeStatusBarComponentsRepository,
             displaySubcomponentPerDisplayRepository,

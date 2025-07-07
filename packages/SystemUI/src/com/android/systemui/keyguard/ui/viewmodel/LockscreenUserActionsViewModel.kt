@@ -59,7 +59,8 @@ constructor(
                     deviceEntryInteractor.isUnlocked,
                     communalInteractor.isCommunalAvailable,
                     shadeModeInteractor.shadeMode,
-                ) { isDeviceUnlocked, isCommunalAvailable, shadeMode ->
+                    shadeInteractor.isQsEnabled,
+                ) { isDeviceUnlocked, isCommunalAvailable, shadeMode, qsEnabled ->
                     buildList {
                             if (isCommunalAvailable) {
                                 add(Swipe.Start to Scenes.Communal)
@@ -71,13 +72,25 @@ constructor(
                                 add(Swipe.Up to Overlays.Bouncer)
                             }
 
-                            addAll(
+                            val actions =
                                 when (shadeMode) {
                                     ShadeMode.Single -> singleShadeActions()
                                     ShadeMode.Split -> splitShadeActions()
                                     ShadeMode.Dual -> dualShadeActions()
                                 }
-                            )
+                            for ((action, result) in actions) {
+                                val target = when {
+                                    qsEnabled -> result
+                                    result is UserActionResult.ChangeScene &&
+                                        result.toScene == Scenes.QuickSettings ->
+                                        UserActionResult(Scenes.Shade)
+                                    result is UserActionResult.ShowOverlay &&
+                                        result.overlay == Overlays.QuickSettingsShade ->
+                                        result.copy(overlay = Overlays.NotificationsShade)
+                                    else -> result
+                                }
+                                add(action to target)
+                            }
                         }
                         .associate { it }
                 }
