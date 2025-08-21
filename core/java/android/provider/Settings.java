@@ -14842,6 +14842,11 @@ public final class Settings {
          */
         public static final String QS_SHOW_DATA_USAGE = "qs_show_data_usage";
 
+        /** Quick Settings data usage period, daily (0) or weekly (1).
+         * @hide
+         */
+        public static final String QS_DATA_USAGE_CYCLE_TYPE = "qs_data_usage_cycle_type";
+
         /**
          * boolean value. toggles swipe up hint in gestural nav mode
          * @hide
