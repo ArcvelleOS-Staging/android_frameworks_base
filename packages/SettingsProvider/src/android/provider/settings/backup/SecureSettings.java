@@ -352,6 +352,8 @@ public class SecureSettings {
         Settings.Secure.DOZE_PICK_UP_GESTURE_AMBIENT,
         Settings.Secure.DOZE_TAP_GESTURE_AMBIENT,
         Settings.Secure.DOZE_ON_CHARGE,
+        Settings.Secure.QS_SHOW_DATA_USAGE,
+        Settings.Secure.QS_DATA_USAGE_CYCLE_TYPE,
         Settings.Secure.NAVIGATION_BAR_HINT,
         Settings.Secure.DISPLAY_COLOR_BALANCE_RED,
         Settings.Secure.DISPLAY_COLOR_BALANCE_GREEN,

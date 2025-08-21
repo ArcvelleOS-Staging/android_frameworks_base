@@ -72,6 +72,7 @@
 
     <string name="screenshot_save_to_storage_label">Save to storage</string>
     <string name="usage_data">%1$s used today</string>
+    <string name="usage_data_weekly">%1$s used this week</string>
     <string name="usage_data_default_suffix">Data</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
 </resources>

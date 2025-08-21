@@ -68,6 +68,10 @@ class FooterActionsDataUsageViewModel @Inject constructor(
             resolver.registerContentObserver(
                 Settings.Secure.getUriFor(Settings.Secure.QS_SHOW_DATA_USAGE), false, observer, user
             )
+            resolver.registerContentObserver(
+                Settings.Secure.getUriFor(Settings.Secure.QS_DATA_USAGE_CYCLE_TYPE),
+                false, observer, user
+            )
             trySend(Unit)
             awaitClose()
         } finally {
@@ -133,7 +137,7 @@ class FooterActionsDataUsageViewModel @Inject constructor(
         }
         if (bytes < 0 || network != cm.activeNetwork) return null
         val size = Formatter.formatFileSize(context, bytes, Formatter.FLAG_IEC_UNITS)
-        val label = context.getString(R.string.usage_data, size)
+        val label = context.getString(if (weekly) R.string.usage_data_weekly else R.string.usage_data, size)
         return Usage(if (index == 0) label else "$label ($suffix)", if (index >= count) 0 else index + 1)
     }
 
@@ -154,7 +158,9 @@ class FooterActionsDataUsageViewModel @Inject constructor(
                         if (Settings.Secure.getIntForUser(
                                 resolver, Settings.Secure.QS_SHOW_DATA_USAGE, 1, user
                             ) != 1) return@settings
-                        val weekly = false
+                        val weekly = Settings.Secure.getIntForUser(
+                            resolver, Settings.Secure.QS_DATA_USAGE_CYCLE_TYPE, 0, user
+                        ) == 1
                         val controller = withContext(Dispatchers.IO) { DataUsageController(context) }
                         combine(networks(context), selection) { _, index -> index }
                             .collectLatest { index ->
