@@ -24,10 +24,13 @@ import android.annotation.IntRange;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SystemApi;
+import android.app.AppGlobals;
 import android.os.Bundle;
 import android.os.Parcel;
 import android.os.Parcelable;
+import android.os.Process;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Printer;
 import android.util.TimeUtils;
 
@@ -805,7 +808,12 @@ public class Location implements Parcelable {
      * @see LocationManager#addTestProvider
      */
     public boolean isMock() {
-        return (mFieldsMask & HAS_MOCK_PROVIDER_MASK) != 0;
+        if ((mFieldsMask & HAS_MOCK_PROVIDER_MASK) == 0) {
+            return false;
+        }
+        // The system needs the original flag to clear cached test locations.
+        return !Process.isApplicationUid(Process.myUid())
+                || AppGlobals.getIntCoreSetting(Settings.Secure.OVERRIDE_MOCK_LOCATION, 0) != 1;
     }
 
     /**

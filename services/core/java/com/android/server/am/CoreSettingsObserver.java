@@ -108,6 +108,7 @@ class CoreSettingsObserver extends ContentObserver {
                 int.class);
         sSecureSettingToTypeMap.put(Settings.Secure.STYLUS_POINTER_ICON_ENABLED, int.class);
         sSecureSettingToTypeMap.put(Settings.Secure.DISABLE_FLASH_SMS, int.class);
+        sSecureSettingToTypeMap.put(Settings.Secure.OVERRIDE_MOCK_LOCATION, int.class);
         // add other secure settings here...
 
         sSystemSettingToTypeMap.put(Settings.System.TIME_12_24, String.class);

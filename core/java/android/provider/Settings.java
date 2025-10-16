@@ -14867,6 +14867,12 @@ public final class Settings {
         public static final String DISABLE_FLASH_SMS = "disable_flash_sms";
 
         /**
+         * Whether to report mock locations as ordinary locations to applications.
+         * @hide
+         */
+        public static final String OVERRIDE_MOCK_LOCATION = "override_mock_location";
+
+        /**
          * These entries are considered common between the personal and the managed profile,
          * since the managed profile doesn't get to change them.
          */
