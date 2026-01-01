@@ -536,6 +536,7 @@ constructor(
             canConfigWifi,
             coroutineScope,
         )
+        internetDetailsContentController.bindHotspot(contentView)
         if (!canConfigWifi) {
             hideWifiViews()
         }

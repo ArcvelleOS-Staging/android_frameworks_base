@@ -109,6 +109,8 @@ import com.android.systemui.statusbar.core.NewStatusBarIcons;
 import com.android.systemui.statusbar.policy.FiveGServiceClient;
 import com.android.systemui.statusbar.policy.FiveGServiceClient.FiveGServiceState;
 import com.android.systemui.statusbar.policy.FiveGServiceClient.IFiveGStateListener;
+import com.android.systemui.statusbar.policy.DataSaverController;
+import com.android.systemui.statusbar.policy.HotspotController;
 import com.android.systemui.statusbar.policy.KeyguardStateController;
 import com.android.systemui.statusbar.policy.LocationController;
 import com.android.systemui.toast.SystemUIToast;
@@ -235,6 +237,9 @@ public class InternetDetailsContentController implements AccessPointController.A
     private LocationController mLocationController;
     private DialogTransitionAnimator mDialogTransitionAnimator;
     private boolean mHasWifiEntries;
+    private final HotspotController mHotspotController;
+    private final DataSaverController mDataSaverController;
+    private InternetHotspotRow mHotspotRow;
     private WifiStateWorker mWifiStateWorker;
     private boolean mHasActiveSubIdOnDds;
     private int mNonDdsCallState = TelephonyManager.CALL_STATE_IDLE;
@@ -365,6 +370,7 @@ public class InternetDetailsContentController implements AccessPointController.A
             LocationController locationController,
             DialogTransitionAnimator dialogTransitionAnimator,
             WifiStateWorker wifiStateWorker,
+            HotspotController hotspotController, DataSaverController dataSaverController,
             FeatureFlags featureFlags,
             ShadeDialogContextInteractor shadeDialogContextInteractor,
             UserRepository userRepository,
@@ -403,6 +409,8 @@ public class InternetDetailsContentController implements AccessPointController.A
         mDialogTransitionAnimator = dialogTransitionAnimator;
         mConnectedWifiInternetMonitor = new ConnectedWifiInternetMonitor();
         mWifiStateWorker = wifiStateWorker;
+        mHotspotController = hotspotController;
+        mDataSaverController = dataSaverController;
         mFeatureFlags = featureFlags;
         mCarrierNameCustomization = carrierNameCustomization;
         mShadeDialogContextInteractor = shadeDialogContextInteractor;
@@ -466,6 +474,10 @@ public class InternetDetailsContentController implements AccessPointController.A
     }
 
     void onStop() {
+        if (mHotspotRow != null) {
+            mHotspotRow.stop();
+            mHotspotRow = null;
+        }
         if (DEBUG) {
             Log.d(TAG, "onStop");
         }
@@ -1044,6 +1056,15 @@ public class InternetDetailsContentController implements AccessPointController.A
 
     void startActivityForDialog(Intent intent) {
         mActivityStarter.startActivity(intent, false /* dismissShade */);
+    }
+
+    void bindHotspot(View root) {
+        View row = root.findViewById(R.id.hotspot_layout);
+        if (row == null || !mCanConfigWifi) return;
+        if (mHotspotRow != null) mHotspotRow.stop();
+        mHotspotRow = new InternetHotspotRow(row, this, mHotspotController, mDataSaverController,
+                UserHandle.of(mUserRepository.getSelectedUserInfo().id));
+        mHotspotRow.start();
     }
 
     void launchNetworkSetting(View view) {
