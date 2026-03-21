@@ -26,9 +26,11 @@ import static com.android.internal.telephony.SmsConstants.MAX_USER_DATA_SEPTETS;
 import static com.android.internal.telephony.SmsConstants.MessageClass;
 
 import android.annotation.Nullable;
+import android.app.AppGlobals;
 import android.compat.annotation.UnsupportedAppUsage;
 import android.content.res.Resources;
 import android.os.Build;
+import android.provider.Settings;
 import android.telephony.NetworkSecurityEvent;
 import android.telephony.PhoneNumberUtils;
 import android.text.TextUtils;
@@ -1688,7 +1690,10 @@ public class SmsMessage extends SmsMessageBase {
         } else {
             switch (mDataCodingScheme & 0x3) {
             case 0:
-                messageClass = MessageClass.CLASS_0;
+                // Keep the text, but skip class 0 presentation when requested.
+                messageClass = AppGlobals.getIntCoreSetting(
+                        Settings.Secure.DISABLE_FLASH_SMS, 0) == 1
+                        ? MessageClass.CLASS_1 : MessageClass.CLASS_0;
                 break;
             case 1:
                 messageClass = MessageClass.CLASS_1;
