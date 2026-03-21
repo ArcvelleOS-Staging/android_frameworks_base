@@ -14861,6 +14861,12 @@ public final class Settings {
         public static final String WINDOW_IGNORE_SECURE = "window_ignore_secure";
 
         /**
+         * Whether GSM class 0 messages should be handled as ordinary text messages.
+         * @hide
+         */
+        public static final String DISABLE_FLASH_SMS = "disable_flash_sms";
+
+        /**
          * These entries are considered common between the personal and the managed profile,
          * since the managed profile doesn't get to change them.
          */
