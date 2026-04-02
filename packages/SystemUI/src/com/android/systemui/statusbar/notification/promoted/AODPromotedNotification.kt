@@ -91,7 +91,7 @@ import com.android.systemui.statusbar.notification.promoted.ui.viewmodel.AODProm
 import com.android.systemui.statusbar.notification.row.shared.ImageModel
 import com.android.systemui.statusbar.notification.row.shared.isNullOrEmpty
 import com.android.systemui.statusbar.notification.shared.Metric
-import com.android.systemui.util.dpToPx
+import com.android.systemui.util.dimens.dpToPx
 import java.time.Instant
 import kotlin.math.ceil
 import kotlin.math.min
