@@ -50,10 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
@@ -84,6 +82,7 @@ import com.android.compose.modifiers.height
 import com.android.compose.modifiers.padding
 import com.android.compose.modifiers.thenIf
 import com.android.internal.jank.InteractionJankMonitor
+import com.android.systemui.blur.ui.composable.blur
 import com.android.systemui.brightness.ui.compose.WithBrightnessMirrorFade
 import com.android.systemui.common.ui.compose.windowinsets.CutoutLocation
 import com.android.systemui.common.ui.compose.windowinsets.LocalDisplayCutout
@@ -208,7 +207,7 @@ constructor(
             remember(layoutState) {
                 derivedStateOf { viewModel.calculateBlur(layoutState.transitionState) }
             }
-        val animatedBlurRadiusPx: Float by
+        val animatedBlurRadiusPxState: Float by
             animateFloatAsState(targetValue = targetBlur, label = "Shade-blurRadius")
         SceneTileOptions(headerViewModel) {
             ShadeScene(
@@ -218,7 +217,7 @@ constructor(
                 notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
                 notificationRulesParentViewModel = notificationRulesParentViewModel,
                 jankMonitor = jankMonitor,
-                modifier = modifier.blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }),
+                modifier = modifier.blur { animatedBlurRadiusPxState },
                 shadeSession = shadeSession,
             )
         }
