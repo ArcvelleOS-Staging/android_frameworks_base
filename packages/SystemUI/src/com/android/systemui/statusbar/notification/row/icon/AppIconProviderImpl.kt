@@ -39,7 +39,7 @@ import com.android.systemui.dump.DumpManager
 import com.android.systemui.notifications.content.icon.AppIconProvider
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.util.asIndenting
-import com.android.systemui.util.dpToPx
+import com.android.systemui.util.dimens.dpToPx
 import com.android.systemui.util.printSection
 import com.android.systemui.util.time.SystemClock
 import java.io.PrintWriter
