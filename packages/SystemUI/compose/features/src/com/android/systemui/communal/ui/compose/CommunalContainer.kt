@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -50,6 +49,7 @@ import com.android.compose.animation.scene.observableTransitionState
 import com.android.compose.animation.scene.rememberMutableSceneTransitionLayoutState
 import com.android.compose.animation.scene.transitions
 import com.android.compose.modifiers.thenIf
+import com.android.systemui.blur.ui.composable.blur
 import com.android.systemui.Flags
 import com.android.systemui.communal.shared.model.CommunalBackgroundType
 import com.android.systemui.communal.shared.model.CommunalSceneDataSourceDelegator
@@ -340,13 +340,12 @@ fun ContentScope.CommunalScene(
 ) {
     val isFocusable by viewModel.isFocusable.collectAsStateWithLifecycle(initialValue = false)
     val isBlurred by viewModel.isUiBlurred.collectAsStateWithLifecycle()
-    val blurRadius = with(LocalDensity.current) { viewModel.blurRadiusPx.toDp() }
 
     Box(
         modifier =
             Modifier.element(Communal.Elements.Scrim)
                 .fillMaxSize()
-                .thenIf(isBlurred) { Modifier.blur(blurRadius) }
+                .thenIf(isBlurred) { Modifier.blur { viewModel.blurRadiusPx } }
                 .then(
                     if (isFocusable) {
                         Modifier.focusable()

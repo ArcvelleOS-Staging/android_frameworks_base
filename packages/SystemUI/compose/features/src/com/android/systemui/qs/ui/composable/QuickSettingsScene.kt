@@ -44,7 +44,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -70,6 +69,7 @@ import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.compose.modifiers.thenIf
 import com.android.compose.windowsizeclass.LocalWindowSizeClass
 import com.android.internal.jank.InteractionJankMonitor
+import com.android.systemui.blur.ui.composable.blur
 import com.android.systemui.brightness.ui.compose.WithBrightnessMirrorFade
 import com.android.systemui.common.ui.compose.windowinsets.CutoutLocation
 import com.android.systemui.common.ui.compose.windowinsets.LocalDisplayCutout
@@ -228,7 +228,7 @@ private fun ContentScope.QuickSettingsScene(
     Box(
         modifier
             .fillMaxSize()
-            .blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() })
+            .blur { animatedBlurRadiusPx }
             .thenIf(onlyPunchHolesInThisScene) {
                 // Render the scene to an offscreen buffer so that BlendMode.DstOut only clears
                 // this scene (and not the one under it) during a scene transition.
