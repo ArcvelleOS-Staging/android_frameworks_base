@@ -641,16 +641,6 @@ flag {
 }
 
 flag {
-    name: "fix_dialog_anim_collapse_flicker"
-    namespace: "systemui"
-    description: "Fix a flicker in bluetooth tile when it is tapping during dialog collapse animation"
-    bug: "450208234"
-    metadata {
-       purpose: PURPOSE_BUGFIX
-    }
-}
-
-flag {
     name: "fix_notes_role_in_freeform"
     namespace: "note"
     description: "Fix issues related to notes role under the freeform environment."
