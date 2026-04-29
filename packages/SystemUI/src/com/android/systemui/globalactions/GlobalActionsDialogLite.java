@@ -279,7 +279,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     private final boolean mIsTv;
     private final boolean mHasVibrator;
     private final boolean mShowSilentToggle;
-    private final boolean mTranslucentPowerMenu;
+    private final boolean mShowBlur;
     @NonNull
     private final EmergencyAffordanceManager mEmergencyAffordanceManager;
     @NonNull
@@ -463,9 +463,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         mPowerManager = powerManager;
         mPackageManager = packageManager;
         mDelegateFactory = delegateFactory;
-        mTranslucentPowerMenu =
-                resources.getBoolean(
-                        com.android.systemui.res.R.bool.config_translucentStandalonePowerMenu);
+        mShowBlur = isVolumeAndPowerBlurEnabled() && resources.getBoolean(
+                com.android.systemui.res.R.bool.config_translucentStandalonePowerMenu);
 
         mHandler = new Handler(mMainHandler.getLooper()) {
             public void handleMessage(@NonNull Message msg) {
@@ -616,7 +615,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         WindowManager.LayoutParams attrs = dialog.getWindow().getAttributes();
         attrs.setTitle("GlobalActionsDialogLite");
         attrs.layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-        if (isVolumeAndPowerBlurEnabled() && mTranslucentPowerMenu) {
+        if (mShowBlur) {
             attrs.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
             attrs.setBlurBehindRadius(mContext.getResources().getDimensionPixelSize(
                     com.android.systemui.res.R.dimen.global_actions_blur_radius));
@@ -2813,6 +2812,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         @Nullable
         private ListPopupWindow mOverflowPopup;
         private float mInitialWindowDimAmount;
+        private final boolean mShowBlur;
 
         private final OnBackInvokedCallback mOnBackInvokedCallback = () -> {
             logOnBackInvocation();
@@ -2914,6 +2914,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             mSystemUIDialogFactory = systemUIDialogFactory;
             mGestureDetector = new GestureDetector(context, mGestureListener);
             mDeviceEntryInteractor = deviceEntryInteractor;
+            mShowBlur = isVolumeAndPowerBlurEnabled() && mContext.getResources().getBoolean(
+                    com.android.systemui.res.R.bool.config_translucentStandalonePowerMenu);
         }
 
         @NonNull
@@ -3295,6 +3297,14 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         public void hide() {
             if (mCurrentDialog == null) {
                 return;
+            }
+            if (mShowBlur) {
+                WindowManager.LayoutParams attrs = mCurrentDialog.getWindow().getAttributes();
+                if (attrs.getBlurBehindRadius() != 0) {
+                    attrs.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                    attrs.setBlurBehindRadius(0);
+                    mCurrentDialog.getWindow().setAttributes(attrs);
+                }
             }
             mCurrentDialog.hide();
         }
