@@ -487,13 +487,12 @@ class TextInterpolator(
                         }
                     }
 
-                    // The passing base font and target font is already interpolatable, so just
-                    // check new font can be interpolatable with base font.
-                    require(FontInterpolator.canInterpolate(newFont, fontRun.baseFont)) {
-                        "New font cannot be interpolated with existing font. $newFont, ${fontRun.baseFont}"
-                    }
-
-                    if (updateBase) {
+                    val currentFont = if (updateBase) fontRun.targetFont else fontRun.baseFont
+                    if (!FontInterpolator.canInterpolate(newFont, currentFont)) {
+                        Log.w(TAG, "Cannot interpolate between $newFont and $currentFont.")
+                        fontRun.baseFont = newFont
+                        fontRun.targetFont = newFont
+                    } else if (updateBase) {
                         fontRun.baseFont = newFont
                     } else {
                         fontRun.targetFont = newFont
