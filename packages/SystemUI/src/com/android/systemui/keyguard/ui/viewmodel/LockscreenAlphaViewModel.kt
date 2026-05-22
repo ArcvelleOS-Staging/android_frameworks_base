@@ -129,7 +129,12 @@ constructor(
             .distinctUntilChanged()
     }
 
-    private val nonAuthUiFlows: Flow<Float> = dozingTransitionFlows.nonAuthUIAlpha
+    private val nonAuthUiFlows: Flow<Float> =
+        dozingTransitionFlows.nonAuthUIAlpha(
+            from = null,
+            useDelay = true,
+            viewState = viewStateAccessor,
+        )
 
     val nonAuthUIAlpha: Float by
         nonAuthUiFlows.hydratedStateOf(traceName = "nonAuthUI", initialValue = 1f)
