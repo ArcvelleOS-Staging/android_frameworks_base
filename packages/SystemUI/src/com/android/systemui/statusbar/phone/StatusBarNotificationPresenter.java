@@ -201,7 +201,12 @@ class StatusBarNotificationPresenter implements NotificationPresenter, CommandQu
                 && !isCollapsing()) {
             // wait for child animations before we close the shade to have a smooth transition
             mNsslController.runAfterAnimationFinished(
-                    () -> mStatusBarStateController.setState(StatusBarState.KEYGUARD));
+                    () -> {
+                        // Make sure the state hasn't changed since the animation started
+                        if (mStatusBarStateController.getState() == StatusBarState.SHADE_LOCKED) {
+                            mStatusBarStateController.setState(StatusBarState.KEYGUARD);
+                        }
+                    });
         }
     }
 
