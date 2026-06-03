@@ -16,6 +16,8 @@
 
 package com.android.systemui.blur.ui.composable
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -24,15 +26,18 @@ import androidx.compose.ui.graphics.graphicsLayer
  * A blur modifier that takes a lambda for the radius in pixels instead of a value. This prevents
  * unnecessary recompositions when the blur radius changes during animations.
  */
+@Composable
 fun Modifier.blur(radiusProvider: () -> Float): Modifier {
-    return graphicsLayer {
-        val radius = radiusProvider()
-        this.renderEffect =
-            // Only non-zero blur radii are valid BlurEffect parameters
-            if (radius > 0f) {
-                BlurEffect(radius, radius)
-            } else {
-                null
-            }
+    return remember(radiusProvider) {
+        this.graphicsLayer {
+            val radius = radiusProvider()
+            this.renderEffect =
+                // Only non-zero blur radii are valid BlurEffect parameters
+                if (radius > 0f) {
+                    BlurEffect(radius, radius)
+                } else {
+                    null
+                }
+        }
     }
 }
