@@ -7355,6 +7355,10 @@ public final class Settings {
         @Readable
         public static final String ENABLE_ROTATION_BUTTON = "enable_rotation_button";
 
+        /** Copy screenshots to the clipboard instead of automatically saving them.
+         * @hide */
+        public static final String SCREENSHOT_CLIPBOARD_ONLY = "screenshot_clipboard_only";
+
         /**
          * @hide
          */

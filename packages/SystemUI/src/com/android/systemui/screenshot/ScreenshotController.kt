@@ -16,8 +16,12 @@
 package com.android.systemui.screenshot
 
 import android.animation.Animator
+import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -28,6 +32,7 @@ import android.graphics.Bitmap
 import android.graphics.Insets
 import android.graphics.Rect
 import android.net.Uri
+import android.os.PersistableBundle
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
@@ -40,11 +45,13 @@ import android.view.ViewRootImpl.ActivityConfigCallback
 import android.view.WindowManager.TAKE_SCREENSHOT_PROVIDED_IMAGE
 import android.widget.Toast
 import android.window.WindowContext
+import androidx.core.content.FileProvider
 import androidx.core.animation.doOnEnd
 import com.android.internal.logging.UiEventLogger
 import com.android.settingslib.applications.InterestingConfigChanges
 import com.android.systemui.broadcast.BroadcastDispatcher
 import com.android.systemui.broadcast.BroadcastSender
+import com.android.systemui.clipboardoverlay.ClipboardListener
 import com.android.systemui.clipboardoverlay.ClipboardOverlayController
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.res.R
@@ -55,6 +62,7 @@ import com.android.systemui.util.Assert
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
@@ -206,12 +214,30 @@ internal constructor(
         currentBitmap.prepareToDraw()
 
         prepareViewForNewScreenshot(screenshot, oldPackageName)
-        val requestId = actionsController.setCurrentScreenshot(screenshot)
-        saveScreenshotInBackground(screenshot, requestId, finisher) { result ->
-            if (result.uri != null) {
-                val savedScreenshot =
-                    ScreenshotSavedResult(result.uri, screenshot.userHandle, result.timestamp)
-                actionsController.setCompletedScreenshot(requestId, savedScreenshot)
+        // A SystemUI FileProvider URI must belong to the same user as the capture.
+        val clipboardOnly =
+            screenshot.customSaveUri == null &&
+                screenshot.type != TAKE_SCREENSHOT_PROVIDED_IMAGE &&
+                screenshot.userHandle == Process.myUserHandle() &&
+                screenshot.userHandle.identifier == ActivityManager.getCurrentUser() &&
+                Settings.System.getIntForUser(
+                    context.contentResolver,
+                    Settings.System.SCREENSHOT_CLIPBOARD_ONLY,
+                    0,
+                    screenshot.userHandle.identifier,
+                ) == 1
+        val requestId = actionsController.setCurrentScreenshot(
+            if (clipboardOnly) screenshot.copy(clipboardOnly = true) else screenshot
+        )
+        if (clipboardOnly) {
+            copyScreenshot(screenshot, requestId, currentBitmap, finisher)
+        } else {
+            saveScreenshotInBackground(screenshot, requestId, finisher) { result ->
+                if (result.uri != null) {
+                    val savedScreenshot =
+                        ScreenshotSavedResult(result.uri, screenshot.userHandle, result.timestamp)
+                    actionsController.setCompletedScreenshot(requestId, savedScreenshot)
+                }
             }
         }
 
@@ -507,6 +533,57 @@ internal constructor(
         viewProxy.reset()
         removeWindow()
         screenshotHandler.cancelTimeout()
+    }
+
+    private fun copyScreenshot(
+        screenshot: ScreenshotData,
+        requestId: UUID,
+        bitmap: Bitmap,
+        finisher: Consumer<Uri?>,
+    ) {
+        val owner = screenshot.userHandle
+        val app = context.applicationContext
+        bgExecutor.execute {
+            val directory = File(app.cacheDir, "screenshot")
+            val file = File(directory, "$requestId.png")
+            val timestamp = System.currentTimeMillis()
+            val uri = try {
+                check(directory.isDirectory || directory.mkdirs())
+                // A second capture must not invalidate an active share or paste.
+                directory.listFiles()?.forEach {
+                    if (timestamp - it.lastModified() > 3_600_000L) it.delete()
+                }
+                file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                val contentUri =
+                    FileProvider.getUriForFile(app, "com.android.systemui.fileprovider", file)
+                check(owner.identifier == ActivityManager.getCurrentUser())
+                val clip = ClipData.newUri(app.contentResolver, "Screenshot", contentUri)
+                clip.description.extras = PersistableBundle().apply {
+                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    putBoolean(ClipboardListener.EXTRA_SUPPRESS_OVERLAY, true)
+                }
+                checkNotNull(app.getSystemService(ClipboardManager::class.java)).setPrimaryClip(clip)
+                android.os.Handler(app.mainLooper).postDelayed(
+                    { java.util.concurrent.ForkJoinPool.commonPool().execute { file.delete() } },
+                    3_600_000L,
+                )
+                contentUri
+            } catch (e: Exception) {
+                file.delete()
+                Log.e(TAG, "Failed to copy screenshot", e)
+                null
+            }
+            mainExecutor.execute {
+                if (uri == null) {
+                    logScreenshotResultStatus(null, owner)
+                } else {
+                    actionsController.setCompletedScreenshot(
+                        requestId, ScreenshotSavedResult(uri, owner, timestamp)
+                    )
+                }
+                finisher.accept(uri)
+            }
+        }
     }
 
     private fun saveScreenshotInBackground(
