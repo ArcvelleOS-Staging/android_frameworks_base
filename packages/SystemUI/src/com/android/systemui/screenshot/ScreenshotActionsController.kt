@@ -42,6 +42,7 @@ constructor(
 
     fun setCurrentScreenshot(screenshot: ScreenshotData): UUID {
         val screenshotId = UUID.randomUUID()
+        actionProviders.clear()
         currentScreenshotId = screenshotId
         actionProviders[screenshotId] =
             actionsProviderFactory.create(
@@ -55,6 +56,7 @@ constructor(
 
     fun endScreenshotSession() {
         currentScreenshotId = null
+        actionProviders.clear()
     }
 
     fun onAssistContent(screenshotId: UUID, assistContent: AssistContent?) {
