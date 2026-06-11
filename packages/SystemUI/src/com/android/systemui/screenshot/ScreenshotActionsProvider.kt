@@ -135,7 +135,7 @@ constructor(
             }
         }
 
-        if (screenCaptureRecordFeaturesInteractor.isLargeScreenScreencaptureEnabled) {
+        if (!request.clipboardOnly && screenCaptureRecordFeaturesInteractor.isLargeScreenScreencaptureEnabled) {
             actionsCallback.provideActionButton(
                 ActionButtonAppearance(
                     AppCompatResources.getDrawable(context, R.drawable.ic_content_copy),
@@ -193,7 +193,8 @@ constructor(
         // Check if there is an appropriate package to open up the screenshot's directory before
         // showing the open button.
         if (
-            screenCaptureRecordFeaturesInteractor.isLargeScreenScreencaptureEnabled &&
+            !request.clipboardOnly &&
+                screenCaptureRecordFeaturesInteractor.isLargeScreenScreencaptureEnabled &&
                 shouldShowOpenButton()
         ) {
             actionsCallback.provideActionButton(

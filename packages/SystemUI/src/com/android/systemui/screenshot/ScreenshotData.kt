@@ -28,6 +28,7 @@ data class ScreenshotData(
     val displayId: Int,
     val customSaveUri: Uri? = null,
     val suppressLongScreenshot: Boolean = false,
+    val clipboardOnly: Boolean = false,
 ) {
     val packageNameString
         get() = topComponent?.packageName ?: ""
