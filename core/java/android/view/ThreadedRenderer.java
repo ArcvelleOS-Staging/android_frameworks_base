@@ -24,6 +24,7 @@ import android.content.res.TypedArray;
 import android.graphics.BLASTBufferQueue;
 import android.graphics.FrameInfo;
 import android.graphics.HardwareRenderer;
+import android.graphics.HardwareRenderer.CpuLoadResetReason;
 import android.graphics.Outline;
 import android.graphics.Path;
 import android.graphics.Picture;
@@ -613,9 +614,9 @@ public final class ThreadedRenderer extends HardwareRenderer {
     }
 
     @Override
-    public void notifyCallbackPending() {
+    public void notifyCallbackPending(@CpuLoadResetReason int reason) {
         if (isEnabled()) {
-            super.notifyCallbackPending();
+            super.notifyCallbackPending(reason);
         }
     }
 
