@@ -154,6 +154,22 @@ public class HardwareRenderer {
     public @interface DumpFlags {
     }
 
+    /** @hide */
+    public static final int CPU_LOAD_RESET_REASON_OTHER = 0;
+
+    /** @hide */
+    public static final int CPU_LOAD_RESET_REASON_POINTER_MOVE = 1;
+
+    /** @hide */
+    @IntDef(
+            prefix = {"CPU_LOAD_RESET_REASON_"},
+            value = {
+                CPU_LOAD_RESET_REASON_OTHER,
+                CPU_LOAD_RESET_REASON_POINTER_MOVE
+            })
+    @Retention(RetentionPolicy.SOURCE)
+    public @interface CpuLoadResetReason {}
+
 
     /**
      * Trims all Skia caches.
@@ -1179,8 +1195,8 @@ public class HardwareRenderer {
      *
      * @hide
      */
-    public void notifyCallbackPending() {
-        nNotifyCallbackPending(mNativeProxy);
+    public void notifyCallbackPending(@CpuLoadResetReason int reason) {
+        nNotifyCallbackPending(mNativeProxy, reason);
     }
 
     /**
@@ -1956,7 +1972,7 @@ public class HardwareRenderer {
     private static native void nSetRtAnimationsEnabledForContext(long nativeProxy,
             boolean rtAnimationsEnabled);
 
-    private static native void nNotifyCallbackPending(long nativeProxy);
+    private static native void nNotifyCallbackPending(long nativeProxy, int reason);
 
     private static native void nNotifyExpensiveFrame(long nativeProxy);
 
