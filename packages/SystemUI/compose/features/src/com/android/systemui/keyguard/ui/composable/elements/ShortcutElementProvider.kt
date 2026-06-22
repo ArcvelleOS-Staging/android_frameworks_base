@@ -293,7 +293,10 @@ constructor(
         if (enableLockscreenBlur()) {
             val viewRootImpl = LocalView.current.viewRootImpl
             val drawable = remember {
-                viewRootImpl.createBackgroundBlurDrawable().apply { setBlurRadius(0) }
+                viewRootImpl.createBackgroundBlurDrawable().apply {
+                    setBlurRadius(0)
+                    setXfermode(null)
+                }
             }
             DisposableEffect(Unit) {
                 onDispose { drawable.setBlurRadius(0) }
