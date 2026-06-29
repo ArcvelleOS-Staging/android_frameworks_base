@@ -411,6 +411,21 @@ public final class SystemServiceRegistry {
                 return new CaptioningManager(ctx);
             }});
 
+        registerService(Context.APP_DATA_BACKUP_SERVICE,
+                android.app.appbackup.AppDataBackupRestoreManager.class,
+                new CachedServiceFetcher<android.app.appbackup.AppDataBackupRestoreManager>() {
+                    @Override
+                    public android.app.appbackup.AppDataBackupRestoreManager createService(
+                            ContextImpl ctx) throws ServiceNotFoundException {
+                        IBinder binder = ServiceManager.getServiceOrThrow(
+                                Context.APP_DATA_BACKUP_SERVICE);
+                        return new android.app.appbackup.AppDataBackupRestoreManager(
+                                ctx,
+                                android.app.appbackup.IAppDataBackupService.Stub
+                                        .asInterface(binder));
+                    }
+                });
+
         registerService(Context.ACCOUNT_SERVICE, AccountManager.class,
                 new CachedServiceFetcher<AccountManager>() {
             @Override

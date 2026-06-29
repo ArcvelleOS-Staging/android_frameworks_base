@@ -146,6 +146,7 @@ import com.android.server.art.DexUseManagerLocal;
 import com.android.server.attention.AttentionManagerService;
 import com.android.server.audio.AudioService;
 import com.android.server.autofill.AutofillManagerService;
+import com.android.server.appbackup.AppDataBackupService;
 import com.android.server.backup.BackupManagerService;
 import com.android.server.biometrics.AuthService;
 import com.android.server.biometrics.BiometricService;
@@ -2731,6 +2732,14 @@ public final class SystemServer implements Dumpable {
             if (mPackageManager.hasSystemFeature(PackageManager.FEATURE_BACKUP)) {
                 t.traceBegin("StartBackupManager");
                 mSystemServiceManager.startService(BackupManagerService.Lifecycle.class);
+                t.traceEnd();
+            }
+
+            final String backupFlavor = android.os.SystemProperties.get("ro.aospa.build.flavor");
+            if (("vanilla".equals(backupFlavor) || "gapps".equals(backupFlavor))
+                    && mPackageManager.hasSystemFeature(PackageManager.FEATURE_BACKUP)) {
+                t.traceBegin("StartAppDataBackupService");
+                mSystemServiceManager.startService(AppDataBackupService.class);
                 t.traceEnd();
             }
 

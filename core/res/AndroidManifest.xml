@@ -10659,6 +10659,14 @@
         android:protectionLevel="signature"
         android:featureFlag="com.android.internal.telephony.flags.message_promotion" />
 
+    <!-- Read app data for local backup. @hide -->
+    <permission android:name="android.permission.APP_DATA_BACKUP"
+                android:protectionLevel="signature" />
+
+    <!-- Restore locally backed up app data. @hide -->
+    <permission android:name="android.permission.APP_DATA_RESTORE"
+                android:protectionLevel="signature" />
+
     <!-- Attribution for Geofencing service. -->
     <attribution android:tag="GeofencingService" android:label="@string/geofencing_service"/>
     <!-- Attribution for Country Detector. -->
