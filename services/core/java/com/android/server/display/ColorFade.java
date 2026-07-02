@@ -405,6 +405,7 @@ final class ColorFade {
 
         if (mPrepared) {
             dismissResources();
+            destroyEglSurface();
             destroySurface();
             mPrepared = false;
         }
@@ -422,16 +423,20 @@ final class ColorFade {
         }
         if (mPrepared) {
             if (mCreatedResources) {
-                attachEglContext();
-                try {
-                    destroyScreenshotTexture();
-                    destroyGLShaders();
-                    destroyGLBuffers();
-                    destroyEglSurface();
-                } finally {
-                    detachEglContext();
+                if (attachEglContext()) {
+                    try {
+                        destroyScreenshotTexture();
+                        destroyGLShaders();
+                        destroyGLBuffers();
+                    } finally {
+                        detachEglContext();
+                    }
                 }
             }
+            // destroyEglContext() destroys the context (and associated GL resources).
+            // To prevent EGL surface leaks, we must also explicitly destroy the EGL surface
+            // regardless of the mCreatedResources flag.
+            destroyEglSurface();
             destroyEglContext();
             destroySurface();
         }
@@ -760,7 +765,7 @@ final class ColorFade {
     }
 
     private void destroyEglSurface() {
-        if (mEglSurface != null) {
+        if (mEglDisplay != null && mEglSurface != null) {
             if (!EGL14.eglDestroySurface(mEglDisplay, mEglSurface)) {
                 logEglError("eglDestroySurface");
             }
@@ -823,7 +828,12 @@ final class ColorFade {
 
     private void destroyEglContext() {
         if (mEglDisplay != null && mEglContext != null) {
-            EGL14.eglDestroyContext(mEglDisplay, mEglContext);
+            EGL14.eglMakeCurrent(mEglDisplay,
+                    EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+            if (!EGL14.eglDestroyContext(mEglDisplay, mEglContext)) {
+                logEglError("eglDestroyContext");
+            }
+            mEglContext = null;
         }
     }
 
