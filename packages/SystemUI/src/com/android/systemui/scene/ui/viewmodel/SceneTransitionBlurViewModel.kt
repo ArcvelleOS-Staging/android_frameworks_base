@@ -25,6 +25,7 @@ import com.android.compose.animation.scene.ContentKey
 import com.android.compose.animation.scene.OverlayKey
 import com.android.compose.animation.scene.SceneKey
 import com.android.compose.animation.scene.content.state.TransitionState
+import com.android.systemui.Flags.lockscreenBlurThrottling
 import com.android.systemui.Flags.spatialModelBouncerPushback
 import com.android.systemui.communal.domain.interactor.CommunalSettingsInteractor
 import com.android.systemui.communal.shared.model.CommunalBackgroundType
@@ -91,11 +92,21 @@ constructor(
     }
 
     override suspend fun onDeactivated() {
+        if (lockscreenBlurThrottling()) blurChoreographer.applyBlurThrottling(false)
         blurChoreographer.clearOnBlurAppliedListener()
         windowRootViewBlurInteractor.clearShadeBlurChangedListener()
     }
 
     fun requestWindowBackgroundBlur(transitionState: TransitionState, transitionProgress: Float) {
+        // An open shade may have no scene blur request. Always clear the cap before that path.
+        if (lockscreenBlurThrottling()) {
+            blurChoreographer.applyBlurThrottling(
+                transitionState is TransitionState.Idle &&
+                    transitionState.currentScene == Scenes.Lockscreen &&
+                    transitionState.currentOverlays.isEmpty() &&
+                    windowRootViewBlurInteractor.isBlurCurrentlySupported.value
+            )
+        }
         val blurRadius =
             when (transitionState) {
                 is TransitionState.Idle -> transitionState.toBlurRadius()
