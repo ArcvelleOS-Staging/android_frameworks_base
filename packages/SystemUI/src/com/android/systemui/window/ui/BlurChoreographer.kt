@@ -37,6 +37,9 @@ typealias BlurAppliedListener = (BlurEffect) -> Unit
  * change is applied per frame.
  */
 interface BlurChoreographer {
+    /** Only the lock screen requests throttling. Test and no-op implementations can ignore it. */
+    fun applyBlurThrottling(throttled: Boolean) = Unit
+
     /** Apply the specific blur effect */
     fun applyBlur(blurEffect: BlurEffect)
 
@@ -125,6 +128,20 @@ class DefaultBlurChoreographer(
         wasUpdateScheduledForThisFrame = true
         blurUtils.prepareBlur(newBlurRadius)
         choreographer.postFrameCallback(newFrameCallback)
+    }
+
+    private var lastThrottleLayerId = -1
+    private var lastThrottled = false
+
+    override fun applyBlurThrottling(throttled: Boolean) {
+        val root = rootView.viewRootImpl ?: return
+        val surface = root.surfaceControl
+        if (!surface.isValid) return
+        val layerId = surface.layerId
+        if (lastThrottleLayerId == layerId && lastThrottled == throttled) return
+        blurUtils.applyBlurThrottling(root, throttled)
+        lastThrottleLayerId = layerId
+        lastThrottled = throttled
     }
 
     override fun setPersistentEarlyWakeup(persistentEarlyWakeup: Boolean) {

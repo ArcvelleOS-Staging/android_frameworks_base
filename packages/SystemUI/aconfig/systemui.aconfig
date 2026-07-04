@@ -1980,3 +1980,13 @@ flag {
 }
 
 # go/keep-sorted end
+
+flag {
+    name: "lockscreen_blur_throttling"
+    namespace: "systemui"
+    description: "Throttle blur fps on the lockscreen"
+    bug: "530345246"
+    metadata {
+         purpose: PURPOSE_BUGFIX
+    }
+}
