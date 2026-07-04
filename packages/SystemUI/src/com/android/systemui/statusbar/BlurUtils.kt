@@ -168,6 +168,16 @@ constructor(
         transactionApplier.scheduleApply(builder.build())
     }
 
+    /** Change only the blur cadence. The normal transaction still owns radius and scale. */
+    fun applyBlurThrottling(viewRootImpl: ViewRootImpl, throttled: Boolean) {
+        updateTransactionApplier(viewRootImpl)
+        val params =
+            SyncRtSurfaceTransactionApplier.SurfaceParams.Builder(viewRootImpl.surfaceControl)
+                .withBlurThrottlingTargetFps(if (throttled) 30 else 0)
+                .build()
+        transactionApplier.scheduleApply(params)
+    }
+
     private fun updateTransactionApplier(viewRootImpl: ViewRootImpl) {
         if (lastTargetViewRootImpl == viewRootImpl) return
         _transactionApplier = SyncRtSurfaceTransactionApplier(viewRootImpl.view)
