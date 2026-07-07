@@ -16,6 +16,7 @@
 
 #include "RenderThread.h"
 
+#include <algorithm>
 #include <android-base/properties.h>
 #include <com_android_graphics_hwui_flags.h>
 #include <dlfcn.h>
@@ -97,13 +98,11 @@ void RenderThread::frameCallback(int64_t vsyncId, int64_t frameDeadline, int64_t
             }
 
             const auto callbacksDuration = estimateCallbacksExpectedDuration();
-            // If the estimate is greater than the time we have left, assume this is due
-            // to the previous frame transiently taking longer than it should and give the
-            // UI thread a chance to produce this frame.
-            if (callbacksDuration > timeUntilDeadline) {
-                return defaultRunAt;
-            }
-            return (frameTimeTimePoint + (timeUntilDeadline - callbacksDuration));
+            const auto calculatedRunAt =
+                    frameTimeTimePoint + (timeUntilDeadline - callbacksDuration);
+            // Clamp so runAt is never earlier than defaultRunAt, ensuring the UI thread
+            // is always given at least the default time window to produce a frame.
+            return std::max(defaultRunAt, calculatedRunAt);
         }();
 
         ATRACE_FORMAT_INSTANT("queue mFrameCallbackTask to run after %.2fms",
