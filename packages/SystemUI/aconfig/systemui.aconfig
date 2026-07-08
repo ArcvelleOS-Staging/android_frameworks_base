@@ -58,6 +58,13 @@ flag {
 }
 
 flag {
+    name: "animation_library_spring_wobble"
+    namespace: "systemui"
+    description: "Add wobbly landing functionality to spring-based animations."
+    bug: "449677047"
+}
+
+flag {
     name: "aod_notif_icon_outline"
     namespace: "systemui"
     description: "Adds a hairline circle around the app icon for promoted notifications on AOD."
