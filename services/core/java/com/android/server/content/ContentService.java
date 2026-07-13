@@ -1848,7 +1848,8 @@ public final class ContentService extends IContentService.Stub {
                     mObservers.remove(i);
                     // We no longer need to listen for death notifications. Remove it.
                     sObserverDeathDispatcher.unlinkToDeath(observer, entry);
-                    break;
+                    i--;
+                    size--;
                 }
             }
 
