@@ -206,7 +206,7 @@ constructor(
                         aboveNotifications = { modifier ->
                             if (viewModel.showMedia) {
                                 Element(
-                                    key = Media.Elements.MediaCarousel,
+                                    key = LockscreenElementKeys.MediaCarousel,
                                     modifier = modifier.padding(horizontal = notificationStackPadding),
                                 ) {
                                     Media(
