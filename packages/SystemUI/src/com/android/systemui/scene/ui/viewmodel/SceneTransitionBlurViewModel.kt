@@ -46,6 +46,8 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import javax.inject.Named
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /**
@@ -77,8 +79,16 @@ constructor(
             .map { it == CommunalBackgroundType.BLUR }
             .hydratedStateOf(false)
 
-    private val ambientModeSupported: Boolean by
-        wallpaperInteractor.wallpaperSupportsAmbientMode.hydratedStateOf(false)
+    private val isFinishedOnAmbientAod: Boolean by
+        wallpaperInteractor.wallpaperSupportsAmbientMode
+            .flatMapLatest { supported ->
+                if (supported) {
+                    keyguardTransitionInteractor.transitionValue(AOD).map { it == 1f }
+                } else {
+                    flowOf(false)
+                }
+            }
+            .hydratedStateOf(false)
 
     override suspend fun onActivated() {
         blurChoreographer.registerOnBlurAppliedListener { blurEffect ->
@@ -163,10 +173,7 @@ constructor(
                             blurConfig.minBlurRadiusPx
                         }
                     Scenes.Lockscreen ->
-                        if (
-                            ambientModeSupported &&
-                                keyguardTransitionInteractor.currentKeyguardState.value == AOD
-                        ) {
+                        if (isFinishedOnAmbientAod) {
                             blurConfig.maxBlurRadiusPx / 2
                         } else {
                             blurConfig.minBlurRadiusPx
