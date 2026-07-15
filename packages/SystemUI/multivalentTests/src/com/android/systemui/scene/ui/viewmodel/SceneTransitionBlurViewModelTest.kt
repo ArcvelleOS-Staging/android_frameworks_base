@@ -119,6 +119,30 @@ class SceneTransitionBlurViewModelTest : SysuiTestCase() {
         }
 
     @Test
+    fun leavingAod_withAmbientModeEnabled_mapsToMinBlur() =
+        kosmos.runTest {
+            fakeWallpaperRepository.setWallpaperSupportsAmbientMode(true)
+            runCurrent()
+            fakeKeyguardTransitionRepository.sendTransitionSteps(
+                from = KeyguardState.LOCKSCREEN,
+                to = KeyguardState.AOD,
+                testScope = testScope,
+            )
+            runCurrent()
+            fakeKeyguardTransitionRepository.sendTransitionStepsThroughRunning(
+                from = KeyguardState.AOD,
+                to = KeyguardState.LOCKSCREEN,
+                testScope = testScope,
+                throughValue = 0.5f,
+            )
+            runCurrent()
+            underTest.requestWindowBackgroundBlur(TransitionState.Idle(Scenes.Lockscreen), 1f)
+
+            assertThat(fakeBlurChoreographer.lastAppliedBlurEffect)
+                .isEqualTo(BlurEffect(blurConfig.minBlurRadiusPx, 1f))
+        }
+
+    @Test
     fun idleOnBouncerOnCommunal_mapsToCorrectBlurValue() =
         kosmos.runTest {
             underTest.requestWindowBackgroundBlur(
