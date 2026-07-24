@@ -140,7 +140,7 @@ public:
     void fence();
     static int maxTextureSize();
     void stopDrawing();
-    void notifyFramePending();
+    void notifyFramePending(HintSessionWrapper::CpuLoadResetReason reason);
     void notifyCallbackPending(HintSessionWrapper::CpuLoadResetReason reason);
     void notifyExpensiveFrame();
     void notifyGpuLoadUp();
