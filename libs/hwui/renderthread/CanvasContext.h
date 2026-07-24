@@ -195,7 +195,7 @@ public:
     DeferredLayerUpdater* createTextureLayer();
 
     void stopDrawing();
-    void notifyFramePending();
+    void notifyFramePending(HintSessionWrapper::CpuLoadResetReason reason);
 
     FrameInfoVisualizer& profiler() { return mProfiler; }
     std::mutex& profilerLock() { return mFrameInfoMutex; }

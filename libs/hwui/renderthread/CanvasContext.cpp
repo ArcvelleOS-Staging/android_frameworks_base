@@ -655,10 +655,10 @@ void CanvasContext::stopDrawing() {
     mGenerationID++;
 }
 
-void CanvasContext::notifyFramePending() {
+void CanvasContext::notifyFramePending(HintSessionWrapper::CpuLoadResetReason reason) {
     ATRACE_CALL();
     mRenderThread.pushBackFrameCallback(this);
-    sendCpuLoadResetHint(HintSessionWrapper::CpuLoadResetReason::Other);
+    sendCpuLoadResetHint(reason);
 }
 
 Frame CanvasContext::getFrame() {
