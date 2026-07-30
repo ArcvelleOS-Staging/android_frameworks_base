@@ -59,6 +59,28 @@ constructor(
         actionProviders.clear()
     }
 
+    fun offerSave(
+        screenshotId: UUID,
+        appearance: ActionButtonAppearance,
+        save: ((Boolean) -> Unit) -> Unit,
+    ) {
+        if (screenshotId != currentScreenshotId) return
+        var started = false
+        var id = 0
+        id = viewModel.addAction(appearance, false) {
+            if (!started && screenshotId == currentScreenshotId) {
+                started = true
+                viewModel.setActionVisibility(id, false)
+                save { success ->
+                    if (!success && screenshotId == currentScreenshotId) {
+                        started = false
+                        viewModel.setActionVisibility(id, true)
+                    }
+                }
+            }
+        }
+    }
+
     fun onAssistContent(screenshotId: UUID, assistContent: AssistContent?) {
         actionProviders[screenshotId]?.onAssistContent(assistContent)
     }
