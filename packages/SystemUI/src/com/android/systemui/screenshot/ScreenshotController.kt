@@ -58,6 +58,7 @@ import com.android.systemui.res.R
 import com.android.systemui.screenshot.ScreenshotShelfViewProxy.ScreenshotViewCallback
 import com.android.systemui.screenshot.scroll.ScrollCaptureController.LongScreenshot
 import com.android.systemui.screenshot.scroll.ScrollCaptureExecutor
+import com.android.systemui.screenshot.ui.viewmodel.ActionButtonAppearance
 import com.android.systemui.util.Assert
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -543,6 +544,7 @@ internal constructor(
     ) {
         val owner = screenshot.userHandle
         val app = context.applicationContext
+        val captureLabel = packageLabel
         bgExecutor.execute {
             val directory = File(app.cacheDir, "screenshot")
             val file = File(directory, "$requestId.png")
@@ -580,6 +582,34 @@ internal constructor(
                     actionsController.setCompletedScreenshot(
                         requestId, ScreenshotSavedResult(uri, owner, timestamp)
                     )
+                    actionsController.offerSave(
+                        requestId,
+                        ActionButtonAppearance(
+                            context.getDrawable(R.drawable.ic_screenshot_save),
+                            null,
+                            context.getString(R.string.screenshot_save_to_storage_label),
+                        ),
+                    ) { done ->
+                        if (owner.identifier != ActivityManager.getCurrentUser()) {
+                            done(false)
+                        } else {
+                            saveScreenshotInBackground(
+                                screenshot, requestId, Consumer { saved ->
+                                    if (saved != null) {
+                                        Toast.makeText(app, R.string.screenshot_saved_title,
+                                            Toast.LENGTH_SHORT).show()
+                                    }
+                                    done(saved != null)
+                                }, captureLabel,
+                            ) { saved ->
+                                if (saved.uri != null) {
+                                    actionsController.setCompletedScreenshot(
+                                        requestId, ScreenshotSavedResult(saved.uri, owner, saved.timestamp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 finisher.accept(uri)
             }
@@ -590,6 +620,7 @@ internal constructor(
         screenshot: ScreenshotData,
         requestId: UUID,
         finisher: Consumer<Uri?>,
+        captureLabel: String = packageLabel,
         onResult: Consumer<ImageExporter.Result>,
     ) {
         val future =
@@ -600,7 +631,7 @@ internal constructor(
                 screenshot.userHandle,
                 display.displayId,
                 screenshot.customSaveUri,
-                packageLabel,
+                captureLabel,
             )
         future.addListener(
             {

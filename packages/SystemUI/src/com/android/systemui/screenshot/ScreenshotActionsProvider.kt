@@ -246,11 +246,17 @@ constructor(
 
     override fun setCompletedScreenshot(result: ScreenshotSavedResult) {
         if (this.result != null) {
+            // The explicit Save action promotes this request from a cache URI to MediaStore.
+            if (request.clipboardOnly) {
+                this.result = result
+                return
+            }
             Log.e(TAG, "Got a second completed screenshot for existing request!")
             return
         }
         this.result = result
         pendingAction?.also { applicationScope.launch { it.invoke(result) } }
+        pendingAction = null
     }
 
     override fun onAssistContent(assistContent: AssistContent?) {
