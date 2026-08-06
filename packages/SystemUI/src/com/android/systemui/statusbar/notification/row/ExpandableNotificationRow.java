@@ -4723,7 +4723,8 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     protected boolean usesTransparentBackground() {
-        // Make our heads-up notifications transparent too!
+        // A pulsing heads-up needs its own opaque background while blur is off.
+        if (mDozingForBackground && isHeadsUpState()) return false;
         return super.usesTransparentBackground()
                 && (!mustStayOnScreen() || (isHeadsUpState() && lockscreenBlurForNotifications()))
                 && !(isChildInGroup() && !mNotificationParent.usesTransparentBackground());
