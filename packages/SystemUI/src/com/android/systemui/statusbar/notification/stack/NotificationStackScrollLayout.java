@@ -3504,6 +3504,7 @@ public class NotificationStackScrollLayout
             if (SceneContainerFlag.isEnabled()) {
                 row.setOnKeyguard(mIsOnLockscreen);
             }
+            row.setDozing(mAmbientState.isDozing());
         }
         generateAddAnimation(child, false /* fromMoreCard */);
         updateAnimationState(child);
@@ -5418,6 +5419,14 @@ public class NotificationStackScrollLayout
     public void setDozing(boolean dozing) {
         if (mAmbientState.isDozing() == dozing) {
             return;
+        }
+        if (lockscreenBlurForNotifications()) {
+            for (int i = 0; i < getChildCount(); i++) {
+                if (getChildAt(i) instanceof ExpandableNotificationRow row) {
+                    row.setDozing(dozing);
+                }
+            }
+            if (mShelf != null) mShelf.setDozing(dozing);
         }
         mAmbientState.setDozing(dozing);
         requestChildrenUpdate();

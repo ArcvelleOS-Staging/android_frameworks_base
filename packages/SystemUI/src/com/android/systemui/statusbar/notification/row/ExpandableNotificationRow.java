@@ -1112,6 +1112,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         mChildrenContainer.addNotification(row, childIndex);
         onAttachedChildrenCountChanged();
         row.setIsChildInGroup(true, this);
+        row.setDozing(mDozingForBackground);
     }
 
     public void removeChildNotification(ExpandableNotificationRow row) {
@@ -3147,6 +3148,15 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     }
 
     @Override
+    public void setDozing(boolean isDozing) {
+        super.setDozing(isDozing);
+
+        if (mIsSummaryWithChildren) {
+            mChildrenContainer.setDozing(isDozing);
+        }
+    }
+
+    @Override
     public int getHeightWithoutLockscreenConstraints() {
         mIgnoreLockscreenConstraints = true;
         final int height = getIntrinsicHeight();
@@ -4721,7 +4731,8 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     protected boolean usesBlurredBackground() {
-        if (!usesTransparentBackground() || !lockscreenBlurForNotifications()) return false;
+        if (mDozingForBackground || !usesTransparentBackground()
+                || !lockscreenBlurForNotifications()) return false;
 
         // blur drawable replaces row background, so only keyguard or active HUNs may use it
         return mOnKeyguard || isPinned() || isHeadsUpState() || mIsTrackingHeadsUp
