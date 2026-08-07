@@ -134,6 +134,7 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
      * expansion.
      */
     protected boolean mOnKeyguard;
+    protected boolean mDozingForBackground;
     protected boolean mIsBlurSupported;
 
     public ActivatableNotificationView(Context context, AttributeSet attrs) {
@@ -391,7 +392,8 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     }
 
     protected boolean usesBlurredBackground() {
-        return mOnKeyguard && usesTransparentBackground() && lockscreenBlurForNotifications();
+        return mOnKeyguard && !mDozingForBackground && usesTransparentBackground()
+                && lockscreenBlurForNotifications();
     }
 
     protected boolean usesTransparentBackground() {
@@ -916,6 +918,12 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
      */
     public boolean isOnKeyguard() {
         return mOnKeyguard;
+    }
+
+    public void setDozing(boolean dozing) {
+        if (!lockscreenBlurForNotifications() || mDozingForBackground == dozing) return;
+        mDozingForBackground = dozing;
+        if (notificationRowTransparency()) updateBackgroundState();
     }
 
     @Override
