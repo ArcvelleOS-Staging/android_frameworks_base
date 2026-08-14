@@ -28,16 +28,17 @@ import androidx.compose.ui.graphics.graphicsLayer
  */
 @Composable
 fun Modifier.blur(radiusProvider: () -> Float): Modifier {
-    return remember(radiusProvider) {
-        this.graphicsLayer {
-            val radius = radiusProvider()
-            this.renderEffect =
-                // Only non-zero blur radii are valid BlurEffect parameters
-                if (radius > 0f) {
-                    BlurEffect(radius, radius)
-                } else {
-                    null
-                }
+    return this then
+        remember(radiusProvider) {
+            Modifier.graphicsLayer {
+                val radius = radiusProvider()
+                this.renderEffect =
+                    // Only non-zero blur radii are valid BlurEffect parameters
+                    if (radius > 0f) {
+                        BlurEffect(radius, radius)
+                    } else {
+                        null
+                    }
+            }
         }
-    }
 }
