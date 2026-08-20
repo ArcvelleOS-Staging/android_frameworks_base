@@ -391,7 +391,13 @@ public class NotificationBackgroundView extends View implements Dumpable,
     @Override
     public void onVisibilityAggregated(boolean isVisible) {
         super.onVisibilityAggregated(isVisible);
-        if (mBackgroundBlurDrawable != null) mBackgroundBlurDrawable.setVisible(isVisible, false);
+        if (mBackgroundBlurDrawable != null) {
+            boolean changed = mBackgroundBlurDrawable.setVisible(isVisible, false);
+            if (changed && isVisible) {
+                // Refresh the render node bounds when the drawable starts tracking position again.
+                invalidate();
+            }
+        }
     }
 
     public Drawable getBaseBackgroundLayer() {
