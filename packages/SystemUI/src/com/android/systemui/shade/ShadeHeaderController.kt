@@ -174,6 +174,13 @@ constructor(
     private var cutout: DisplayCutout? = null
     private var lastInsets: WindowInsets? = null
 
+    private val clockPivotListener =
+        View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val newPivot = if (v.isLayoutRtl) v.width.toFloat() else 0f
+            v.pivotX = newPivot
+            v.pivotY = v.height.toFloat() / 2
+        }
+
     private val headerLayoutChangeListener =
         View.OnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft) {
@@ -440,11 +447,7 @@ constructor(
         header.setOnApplyWindowInsetsListener(insetListener)
         header.addOnLayoutChangeListener(headerLayoutChangeListener)
 
-        clock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            val newPivot = if (v.isLayoutRtl) v.width.toFloat() else 0f
-            v.pivotX = newPivot
-            v.pivotY = v.height.toFloat() / 2
-        }
+        clock.addOnLayoutChangeListener(clockPivotListener)
         clock.setOnClickListener { launchClockActivity() }
 
         dumpManager.registerDumpable(this)
@@ -459,6 +462,7 @@ constructor(
 
     override fun onViewDetached() {
         header.removeOnLayoutChangeListener(headerLayoutChangeListener)
+        clock.removeOnLayoutChangeListener(clockPivotListener)
         clock.setOnClickListener(null)
         privacyIconsController.chipVisibilityListener = null
         dumpManager.unregisterDumpable(this::class.java.simpleName)
