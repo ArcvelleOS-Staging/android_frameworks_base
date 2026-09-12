@@ -32,6 +32,7 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
+import android.net.TetheringManager;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.HandlerExecutor;
@@ -40,11 +41,14 @@ import android.os.PowerManager;
 import android.os.UserHandle;
 import android.provider.Settings;
 import android.telephony.SubscriptionManager;
+import android.telephony.TelephonyCallback;
 import android.telephony.TelephonyManager;
 import android.util.Slog;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
 
@@ -53,6 +57,9 @@ public class Smart5gService extends SystemService {
 
     private static final String TAG = "Smart5gService";
     private static final boolean DEBUG = true;
+    private static final int CALL_STATE_UNKNOWN = -1;
+    private static final long CALL_STATE_REGISTRATION_RETRY_MS = 10_000;
+    private static final long POST_CALL_GUARD_MS = 4_000;
 
     // from org.codeaurora.telephony.utils.EnhancedRadioCapabilityResponse
     private static final int NETWORK_TYPE_NR_NSA = 20; // = TelephonyManager.NETWORK_TYPE_NR
@@ -83,8 +90,16 @@ public class Smart5gService extends SystemService {
     private int mDefaultDataSubId = INVALID_SUBSCRIPTION_ID;
 
     private boolean mIsScreenOff;
+    private boolean mIsTetheringActive;
+    private boolean mPostCallGuardActive;
 
     private final ContentObserver mSettingObserver;
+    private final Map<Integer, CallStateCallback> mCallStateCallbacks = new HashMap<>();
+    private final Runnable mRetryCallStateCallbacks = this::syncCallStateCallbacks;
+    private final Runnable mEndPostCallGuard = () -> {
+        mPostCallGuardActive = false;
+        update();
+    };
 
     private final BroadcastReceiver mIntentReceiver = new BroadcastReceiver() {
         @Override
@@ -178,7 +193,7 @@ public class Smart5gService extends SystemService {
                             Settings.Global.getUriFor(MOBILE_DATA + subId), false, mSettingObserver);
                 }
                 mActiveSubIds = subs;
-                update();
+                syncCallStateCallbacks();
             }
         }
     };
@@ -238,6 +253,137 @@ public class Smart5gService extends SystemService {
         mConnectivityManager.registerNetworkCallback(INTERNET_NETWORK_REQUEST, mNetworkCallback,
                 mHandler);
         mSubManager.addOnSubscriptionsChangedListener(mExecutor, mSubListener);
+        registerTetheringCallbacks();
+    }
+
+    private final TetheringManager.TetheringEventCallback mTetheringCallback =
+            new TetheringManager.TetheringEventCallback() {
+                @Override
+                public void onTetheredInterfacesChanged(List<String> interfaces) {
+                    final boolean active = !interfaces.isEmpty();
+                    if (active != mIsTetheringActive) {
+                        mIsTetheringActive = active;
+                        update();
+                    }
+                }
+            };
+
+    private final class ActiveDataCallback extends TelephonyCallback implements
+            TelephonyCallback.ActiveDataSubscriptionIdListener {
+        @Override
+        public void onActiveDataSubscriptionIdChanged(int subId) {
+            if (mIsTetheringActive) {
+                update();
+            }
+        }
+    }
+
+    private final ActiveDataCallback mActiveDataCallback = new ActiveDataCallback();
+
+    private void registerTetheringCallbacks() {
+        final TetheringManager tetheringManager =
+                mContext.getSystemService(TetheringManager.class);
+        if (tetheringManager == null) {
+            return;
+        }
+        try {
+            tetheringManager.registerTetheringEventCallback(mExecutor, mTetheringCallback);
+            mTelephonyManager.registerTelephonyCallback(mExecutor, mActiveDataCallback);
+        } catch (SecurityException | IllegalStateException | IllegalArgumentException e) {
+            Slog.w(TAG, "Unable to monitor tethering or active data changes", e);
+        }
+    }
+
+    private void syncCallStateCallbacks() {
+        mHandler.removeCallbacks(mRetryCallStateCallbacks);
+        final boolean hadActiveCall = hasActiveCall();
+        for (int subId : new ArrayList<>(mCallStateCallbacks.keySet())) {
+            if (Arrays.stream(mActiveSubIds).noneMatch(activeSubId -> activeSubId == subId)) {
+                final CallStateCallback callback = mCallStateCallbacks.remove(subId);
+                try {
+                    callback.mTelephonyManager.unregisterTelephonyCallback(callback);
+                } catch (SecurityException | IllegalStateException | IllegalArgumentException e) {
+                    Slog.w(TAG, "Unable to unregister call state for subId " + subId, e);
+                }
+            }
+        }
+
+        boolean retry = false;
+        for (int subId : mActiveSubIds) {
+            if (mCallStateCallbacks.containsKey(subId)) {
+                continue;
+            }
+            try {
+                final TelephonyManager tm = mTelephonyManager.createForSubscriptionId(subId);
+                final CallStateCallback callback = new CallStateCallback(subId, tm);
+                tm.registerTelephonyCallback(mExecutor, callback);
+                mCallStateCallbacks.put(subId, callback);
+            } catch (SecurityException | IllegalStateException | IllegalArgumentException e) {
+                Slog.w(TAG, "Unable to monitor call state for subId " + subId, e);
+                retry = true;
+            }
+        }
+        if (retry) {
+            mHandler.postDelayed(mRetryCallStateCallbacks, CALL_STATE_REGISTRATION_RETRY_MS);
+        }
+        onCallActivityChanged(hadActiveCall);
+    }
+
+    private boolean hasActiveCall() {
+        return mCallStateCallbacks.values().stream().anyMatch(callback ->
+                callback.mCallState != CALL_STATE_UNKNOWN
+                        && callback.mCallState != TelephonyManager.CALL_STATE_IDLE);
+    }
+
+    private boolean hasActiveOrUnknownCall() {
+        for (int subId : mActiveSubIds) {
+            final CallStateCallback callback = mCallStateCallbacks.get(subId);
+            if (callback == null || callback.mCallState != TelephonyManager.CALL_STATE_IDLE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void onCallActivityChanged(boolean hadActiveCall) {
+        if (hasActiveCall()) {
+            mHandler.removeCallbacks(mEndPostCallGuard);
+            mPostCallGuardActive = false;
+        } else if (hadActiveCall) {
+            mHandler.removeCallbacks(mEndPostCallGuard);
+            mPostCallGuardActive = true;
+            mHandler.postDelayed(mEndPostCallGuard, POST_CALL_GUARD_MS);
+        }
+        update();
+    }
+
+    private final class CallStateCallback extends TelephonyCallback implements
+            TelephonyCallback.CallStateListener, TelephonyCallback.DataEnabledListener {
+        private final int mSubId;
+        private final TelephonyManager mTelephonyManager;
+        private int mCallState = CALL_STATE_UNKNOWN;
+
+        CallStateCallback(int subId, TelephonyManager telephonyManager) {
+            mSubId = subId;
+            mTelephonyManager = telephonyManager;
+        }
+
+        @Override
+        public void onDataEnabledChanged(boolean enabled, int reason) {
+            if (mCallStateCallbacks.get(mSubId) == this) {
+                update();
+            }
+        }
+
+        @Override
+        public void onCallStateChanged(int state) {
+            if (mCallStateCallbacks.get(mSubId) != this || mCallState == state) {
+                return;
+            }
+            final boolean hadActiveCall = hasActiveCall();
+            mCallState = state;
+            onCallActivityChanged(hadActiveCall);
+        }
     }
 
     private boolean isEnabled(int subId) {
@@ -258,16 +404,26 @@ public class Smart5gService extends SystemService {
             dlog("update: return, no active subs!");
             return;
         }
+        if (mPostCallGuardActive || hasActiveOrUnknownCall()) {
+            dlog("Holding radio policy for call state");
+            return;
+        }
+        final int activeDataSubId = mIsTetheringActive
+                ? SubscriptionManager.getActiveDataSubscriptionId() : INVALID_SUBSCRIPTION_ID;
+        final int tetheringSubId = mIsTetheringActive
+                ? (SubscriptionManager.isValidSubscriptionId(activeDataSubId)
+                        ? activeDataSubId : mDefaultDataSubId)
+                : INVALID_SUBSCRIPTION_ID;
         for (int subId : mActiveSubIds) {
             try {
-                updateSubscription(subId);
+                updateSubscription(subId, tetheringSubId);
             } catch (SecurityException | IllegalStateException | IllegalArgumentException e) {
                 Slog.w(TAG, "Unable to update radio policy for subId " + subId, e);
             }
         }
     }
 
-    private void updateSubscription(int subId) {
+    private void updateSubscription(int subId, int tetheringSubId) {
         final TelephonyManager tm = mTelephonyManager.createForSubscriptionId(subId);
         final long supportedNrBitmask = getSupportedNrBitmask(tm);
         if (supportedNrBitmask == 0) {
@@ -275,7 +431,7 @@ public class Smart5gService extends SystemService {
         }
         final long allowedNetworkTypes = tm.getAllowedNetworkTypesForReason(
                 ALLOWED_NETWORK_TYPES_REASON_POWER);
-        final long updatedNetworkTypes = shouldDisable5g(subId)
+        final long updatedNetworkTypes = shouldDisable5g(subId, tetheringSubId)
                 ? allowedNetworkTypes & ~supportedNrBitmask
                 : allowedNetworkTypes | supportedNrBitmask;
         if (updatedNetworkTypes != allowedNetworkTypes) {
@@ -284,13 +440,16 @@ public class Smart5gService extends SystemService {
         }
     }
 
-    private boolean shouldDisable5g(int subId) {
+    private boolean shouldDisable5g(int subId, int tetheringSubId) {
         if (!isEnabled(subId)) {
             dlog("shouldDisable5g: smart 5g is disabled for subId " + subId);
             return false;
         } else if (!isMobileDataEnabled(subId)) {
             dlog("shouldDisable5g: mobile data is disabled for subId " + subId);
             return true;
+        } else if (subId == tetheringSubId) {
+            dlog("shouldDisable5g: preserving NR on the tethering data subscription");
+            return false;
         } else if (mIsScreenOff) {
             dlog("shouldDisable5g: screen is off");
             return true;
