@@ -912,6 +912,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
     final PendingPackageBroadcasts mPendingBroadcasts;
 
     ArrayList<ComponentName> mDisabledComponentsList;
+    private final ArraySet<ComponentName> mForceEnabledComponents = new ArraySet<>();
 
     static final int SEND_PENDING_BROADCAST = 1;
     // public static final int UNUSED = 5;
@@ -2699,6 +2700,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
                 continue;
             }
             if (enable) {
+                mForceEnabledComponents.add(cn);
                 pkgSetting.enableComponentLPw(className, UserHandle.USER_OWNER);
             } else {
                 pkgSetting.disableComponentLPw(className, UserHandle.USER_OWNER);
@@ -4344,6 +4346,15 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
                                 + className + " does not exist in " + packageName);
                         updateAllowed[i] = false;
                     }
+                }
+                // Keep the owner's product override when an app resets or disables its own
+                // component. Validate the whole batch first, including the skipped entries.
+                if (userId == UserHandle.USER_OWNER && UserHandle.getUserId(callingUid) == userId
+                        && setting.getEnabledState() != COMPONENT_ENABLED_STATE_ENABLED
+                        && mForceEnabledComponents.contains(setting.getComponentName())
+                        && UserHandle.isSameAppIdWithPcc(callingUid,
+                                pkgSettings.get(packageName).getAppId())) {
+                    updateAllowed[i] = false;
                 }
             }
         }
