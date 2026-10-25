@@ -58,7 +58,7 @@ constructor(
      */
     var lockscreenSmartspace: View? = null
 
-    private var launcherAnimationController: ILauncherUnlockAnimationController? = null
+    @Volatile private var launcherAnimationController: ILauncherUnlockAnimationController? = null
 
     /**
      * Whether we've called [ILauncherUnlockAnimationController.prepareForUnlock], and have *not*
@@ -80,15 +80,19 @@ constructor(
      * Called from Launcher to provide us with the launcher unlock animation controller, which can
      * be used to start and update the unlock animation in the launcher process.
      */
+    @Synchronized
     override fun setLauncherUnlockController(
         activityClass: String,
         launcherController: ILauncherUnlockAnimationController,
     ) {
         interactor.setLauncherActivityClass(activityClass)
+        val firstConnection = launcherAnimationController == null
         launcherAnimationController = launcherController
 
-        // Bind once we have a launcher controller.
-        InWindowLauncherAnimationViewBinder.bind(viewModel, this, scope)
+        // Collectors live in the application scope and use the latest controller.
+        if (firstConnection) {
+            InWindowLauncherAnimationViewBinder.bind(viewModel, this, scope)
+        }
     }
 
     /**
