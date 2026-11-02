@@ -22,6 +22,7 @@
 
 package com.android.systemui.statusbar.pipeline.mobile.domain.interactor
 import android.content.Context
+import android.provider.Settings
 import android.telephony.ims.stub.ImsRegistrationImplBase.REGISTRATION_TECH_CROSS_SIM
 import android.telephony.ims.stub.ImsRegistrationImplBase.REGISTRATION_TECH_IWLAN
 import android.telephony.TelephonyDisplayInfo
@@ -31,6 +32,7 @@ import com.android.settingslib.graph.SignalDrawable
 import com.android.settingslib.mobile.MobileIconCarrierIdOverrides
 import com.android.settingslib.mobile.MobileIconCarrierIdOverridesImpl
 import com.android.settingslib.mobile.MobileMappings
+import com.android.systemui.Dependency
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.logDiffsForTable
@@ -49,8 +51,14 @@ import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconMod
 import com.android.systemui.statusbar.pipeline.satellite.ui.model.SatelliteIconModel
 import com.android.systemui.statusbar.pipeline.shared.data.model.DataActivityModel
 import com.android.systemui.statusbar.policy.FiveGServiceClient.FiveGServiceState
+import com.android.systemui.tuner.TunerService
 import com.android.systemui.util.CarrierNameCustomization
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -221,6 +229,23 @@ class MobileIconInteractorImpl(
     override val isDataEnabled: StateFlow<Boolean> = connectionRepository.dataEnabled
     override val carrierNetworkChangeActive: StateFlow<Boolean> =
         connectionRepository.carrierNetworkChangeActive
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val showDataDisabledIcon: Flow<Boolean> =
+        callbackFlow<Boolean> {
+                val key = "system:" + Settings.System.DATA_DISABLED_ICON
+                val tuner = Dependency.get(TunerService::class.java)
+                val callback = TunerService.Tunable { changedKey, value ->
+                    if (changedKey == key) {
+                        trySend(TunerService.parseIntegerSwitch(value, true))
+                    }
+                }
+                tuner.addTunable(callback, key)
+                awaitClose { tuner.removeTunable(callback) }
+            }
+            .conflate()
+            .flowOn(Dispatchers.Main.immediate)
+
     // True if there exists _any_ icon override for this carrierId. Note that overrides can include
     // any or none of the icon groups defined in MobileMappings, so we still need to check on a
     // per-network-type basis whether or not the given icon group is overridden
@@ -576,15 +601,13 @@ class MobileIconInteractorImpl(
     /** Whether or not to show the error state of [SignalDrawable] for cellular connections */
     private val showExclamationMarkForCellular: StateFlow<Boolean> =
         combine(
-                isDataEnabled,
+                combine(isDataEnabled, showDataDisabledIcon) { enabled, show -> !enabled && show },
                 isDataConnected,
                 isConnectionFailed,
                 isInService,
-                hideNoInternetState
-            ) { isDataEnabled, isDataConnected, isConnectionFailed, isInService,
-                        hideNoInternetState ->
-                !hideNoInternetState && (!isDataEnabled || (isDataConnected && isConnectionFailed)
-                        || !isInService)
+                hideNoInternetState,
+            ) { disabled, connected, failed, inService, hideNoInternet ->
+                !hideNoInternet && (disabled || (connected && failed) || !inService)
             }
             .stateIn(scope, SharingStarted.WhileSubscribed(), true)
 
