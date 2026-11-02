@@ -7105,6 +7105,13 @@ public final class Settings {
         public static final String SCREENSHOT_SHUTTER_SOUND = "screenshot_shutter_sound";
 
         /**
+         * Whether to show the mobile data disabled indicator.
+         * @hide
+         */
+        @Readable
+        public static final String DATA_DISABLED_ICON = "data_disabled_icon";
+
+        /**
          * Which Vibration Pattern to use
          * 0: dzzz-dzzz
          * 1: dzzz-da
