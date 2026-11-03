@@ -86,6 +86,14 @@ public final class AttestationUtils {
         if (sBootHashFallback) sBootHash = null;
     }
 
+    public static boolean isNullOrZeroBootHash(byte[] hash) {
+        if (hash == null || hash.length != 32) return true;
+        for (byte value : hash) {
+            if (value != 0) return false;
+        }
+        return true;
+    }
+
     public static boolean isNullOrZeroBootKey(byte[] key) {
         if (key == null) return true;
         for (byte value : key) {
@@ -342,6 +350,10 @@ public final class AttestationUtils {
                                     + hash.length);
                             return null;
                         }
+                        if (isNullOrZeroBootHash(hash)) {
+                            Log.i(TAG, "TEE reports a zeroed verifiedBootHash");
+                            return null;
+                        }
                         Log.i(TAG, "TEE probe returned a hardware-level verifiedBootHash");
                         return hash;
                     }
@@ -369,7 +381,8 @@ public final class AttestationUtils {
             return null;
         }
         try {
-            return hexStringToByteArray(digest);
+            byte[] hash = hexStringToByteArray(digest);
+            return isNullOrZeroBootHash(hash) ? null : hash;
         } catch (Exception e) {
             Log.e(TAG, "Failed to parse vbmeta.digest", e);
             return null;
