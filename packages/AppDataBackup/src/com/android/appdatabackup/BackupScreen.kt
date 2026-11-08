@@ -186,6 +186,19 @@ fun BackupScreen(viewModel: BackupViewModel, openBackups: Boolean, onBack: () ->
                                     if (library) archivedBytes else selectedBytes, library)
                             }
                         }
+                        if (!library) item(key = "system_data") {
+                            SystemDataCards(enabled = !state.busy, onBackup = { systemType = it })
+                        }
+                        if (library) {
+                            item(key = "swift_import") {
+                                OutlinedButton(onClick = { showSwiftImport = true }, enabled = !state.busy,
+                                    modifier = Modifier.padding(bottom = 12.dp)) {
+                                    Icon(Icons.Rounded.FolderOpen, null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.swift_import))
+                                }
+                            }
+                        }
                         if (!allEmpty || query.isNotEmpty()) {
                             item(key = "search") {
                                 OutlinedTextField(value = query, onValueChange = {
