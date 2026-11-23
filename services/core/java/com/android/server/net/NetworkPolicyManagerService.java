@@ -668,6 +668,10 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
     /** Defined UID policies. */
     @GuardedBy("mUidRulesFirstLock") final SparseIntArray mUidPolicy = new SparseIntArray();
 
+    // Installed app UID -> Private Compute Core UID, including the Android user.
+    @GuardedBy("mUidRulesFirstLock")
+    private final SparseIntArray mPccUids = new SparseIntArray();
+
     @GuardedBy("mUidRulesFirstLock")
     final SparseIntArray mUidFirewallStandbyRules = new SparseIntArray();
     @GuardedBy("mDisallowedUidsDenylist")
@@ -1536,6 +1540,21 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                         addUidPolicy(uid, POLICY_REJECT_ALL);
                     }
                     updateRestrictionRulesForUidUL(uid);
+                    if (intent.getData() != null && Process.isApplicationUid(uid)) {
+                        final var state = LocalServices.getService(PackageManagerInternal.class)
+                                .getPackageStateInternal(intent.getData().getSchemeSpecificPart());
+                        final int userId = UserHandle.getUserId(uid);
+                        if (state != null && state.getAppId() == UserHandle.getAppId(uid)
+                                && state.getUserStateOrDefault(userId).isInstalled()) {
+                            final int pccUid = UserHandle.getUid(userId, state.getPccId());
+                            if (pccUid == Process.INVALID_UID) {
+                                removePccRuleUL(uid);
+                            } else {
+                                mPccUids.put(uid, pccUid);
+                                updateRestrictedModeForUidUL(pccUid);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -3714,6 +3733,10 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
             mUidPolicy.put(uid, policy);
         }
         updateRestrictedModeForUidUL(uid);
+        final int pccUid = mPccUids.get(uid, Process.INVALID_UID);
+        if (pccUid != Process.INVALID_UID) {
+            updateRestrictedModeForUidUL(pccUid);
+        }
         // uid policy changed, recompute rules and persist policy.
         updateRulesForDataUsageRestrictionsUL(uid);
         if (persist) {
@@ -5173,7 +5196,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
     @GuardedBy("mUidRulesFirstLock")
     void updateRestrictedModeAllowlistUL() {
         final SparseIntArray uidRules = new SparseIntArray();
-        forEachUid("updateRestrictedModeAllowlist", uid -> {
+        final IntConsumer updateRule = uid -> {
             synchronized (mUidRulesFirstLock) {
                 final int effectiveBlockedReasons = updateBlockedReasonsForRestrictedModeUL(
                         uid);
@@ -5184,6 +5207,22 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                 if (newFirewallRule != FIREWALL_RULE_DEFAULT) {
                     uidRules.append(uid, newFirewallRule);
                 }
+            }
+        };
+        forEachUid("updateRestrictedModeAllowlist", updateRule);
+
+        // Only the restricted firewall needs the PCC UID. Leave idle, power and
+        // metered policy walks on their existing application UIDs.
+        mPccUids.clear();
+        final List<UserInfo> users = mUserManager.getUsers();
+        LocalServices.getService(PackageManagerInternal.class).forEachPackageState(state -> {
+            if (state.getPccId() == Process.INVALID_UID || state.getPkg() == null) return;
+            for (UserInfo user : users) {
+                if (!state.getUserStateOrDefault(user.id).isInstalled()) continue;
+                final int uid = UserHandle.getUid(user.id, state.getAppId());
+                final int pccUid = UserHandle.getUid(user.id, state.getPccId());
+                mPccUids.put(uid, pccUid);
+                updateRule.accept(pccUid);
             }
         });
         if (mRestrictedNetworkingMode) {
@@ -5216,9 +5255,13 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
 
     @GuardedBy("mUidRulesFirstLock")
     private int updateBlockedReasonsForRestrictedModeUL(int uid) {
-        final boolean isBlockedOnAllNetworks = isUidBlockedOnAllNetworks(uid);
-        final boolean hasRestrictedModeAccess = hasRestrictedModeAccess(uid)
-                || !isBlockedOnAllNetworks;
+        // A sandbox has a separate UID, but must respect the host app's network block.
+        final boolean isPcc = Process.isPrivateComputeCoreUid(uid);
+        final boolean isBlockedOnAllNetworks = isUidBlockedOnAllNetworks(uid)
+                || (isPcc && isUidBlockedOnAllNetworks(
+                        Process.getAppUidForPrivateComputeCoreUid(uid)));
+        final boolean allowNetwork = !isBlockedOnAllNetworks
+                || (!isPcc && (hasRestrictedModeAccess(uid) || !hasInternetPermissionUL(uid)));
         final int oldEffectiveBlockedReasons;
         final int newEffectiveBlockedReasons;
         final int uidRules;
@@ -5231,7 +5274,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
             } else {
                 uidBlockedState.blockedReasons &= ~BLOCKED_REASON_RESTRICTED_MODE;
             }
-            if (hasRestrictedModeAccess || !hasInternetPermissionUL(uid)) {
+            if (allowNetwork) {
                 uidBlockedState.allowedReasons |= ALLOWED_REASON_RESTRICTED_MODE_PERMISSIONS;
             } else {
                 uidBlockedState.allowedReasons &= ~ALLOWED_REASON_RESTRICTED_MODE_PERMISSIONS;
@@ -5806,6 +5849,12 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
     }
 
     @GuardedBy("mUidRulesFirstLock")
+    private boolean isUidValidForFirewallUL(int chain, int uid) {
+        return (chain == FIREWALL_CHAIN_RESTRICTED && Process.isPrivateComputeCoreUid(uid))
+                || isUidValidForRulesUL(uid);
+    }
+
+    @GuardedBy("mUidRulesFirstLock")
     private boolean isUidValidForRulesUL(int uid) {
         return UserHandle.isApp(uid) && hasInternetPermissionUL(uid);
     }
@@ -5909,11 +5958,25 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         return true;
     }
 
+    @GuardedBy("mUidRulesFirstLock")
+    private void removePccRuleUL(int uid) {
+        final int pccUid = mPccUids.get(uid, Process.INVALID_UID);
+        if (pccUid == Process.INVALID_UID) return;
+        mPccUids.delete(uid);
+        synchronized (mUidBlockedState) {
+            mUidBlockedState.delete(pccUid);
+        }
+        if (mRestrictedNetworkingMode) {
+            setUidFirewallRuleUL(FIREWALL_CHAIN_RESTRICTED, pccUid, FIREWALL_RULE_DEFAULT);
+        }
+    }
+
     /**
      * Clears all state - internal and external - associated with an UID.
      */
     @GuardedBy("mUidRulesFirstLock")
     private void onUidDeletedUL(int uid) {
+        removePccRuleUL(uid);
         // First cleanup in-memory state synchronously...
         synchronized (mUidBlockedState) {
             mUidBlockedState.delete(uid);
@@ -6850,7 +6913,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
             final IntArray rules = new IntArray(size);
             for(int index = size - 1; index >= 0; --index) {
                 final int uid = uidRules.keyAt(index);
-                if (mNeverApplyRulesToCoreUids && !isUidValidForRulesUL(uid)) {
+                if (mNeverApplyRulesToCoreUids && !isUidValidForFirewallUL(chain, uid)) {
                     continue;
                 }
                 uids.add(uid);
@@ -6876,7 +6939,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
      */
     @GuardedBy("mUidRulesFirstLock")
     private void setUidFirewallRuleUL(int chain, int uid, int rule) {
-        if (mNeverApplyRulesToCoreUids && !isUidValidForRulesUL(uid)) {
+        if (mNeverApplyRulesToCoreUids && !isUidValidForFirewallUL(chain, uid)) {
             return;
         }
         if (Trace.isTagEnabled(Trace.TRACE_TAG_NETWORK)) {
