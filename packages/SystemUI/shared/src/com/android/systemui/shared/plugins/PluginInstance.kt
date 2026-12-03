@@ -22,6 +22,7 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.text.TextUtils
 import android.view.LayoutInflater
 import androidx.core.content.edit
@@ -98,6 +99,7 @@ class PluginInstance<T : Plugin>(
         getSharedPreferences().edit(commit = true) {
             clear()
             putLong(FAIL_TIME, System.currentTimeMillis())
+            putString(FAIL_BUILD, failureBuild())
             putString(FAIL_MESSAGE, failure.message)
             var i = 0
             while (i < failure.stackTrace.size && i < FAIL_MAX_STACK) {
@@ -105,6 +107,17 @@ class PluginInstance<T : Plugin>(
                 i++
             }
         }
+    }
+
+    /** The system build and plugin version a failure was seen with. */
+    private fun failureBuild(): String {
+        val version =
+            try {
+                hostContext.packageManager.getPackageInfo(packageName, 0).longVersionCode
+            } catch (e: PackageManager.NameNotFoundException) {
+                -1L
+            }
+        return "${Build.FINGERPRINT}/$version"
     }
 
     /** Loads a persisted failure if it's still within the timeout. */
@@ -117,9 +130,15 @@ class PluginInstance<T : Plugin>(
             return false
         }
 
-        // TODO(b/438515243): Check apk checksums for differences (systemui & plugin)
         // If the failure occurred too long ago, we ignore it to check if it's still happening.
         if (sharedPrefs.getLong(FAIL_TIME, 0) < System.currentTimeMillis() - FAIL_TIMEOUT_MILLIS) {
+            hasError = false
+            return false
+        }
+        // A system update or a new plugin version may have fixed it: try again once.
+        if (sharedPrefs.getString(FAIL_BUILD, null) != failureBuild()) {
+            logger.i({ "Retrying plugin '$str1' after an update" }) { str1 = debugName }
+            sharedPrefs.edit(commit = true) { clear() }
             hasError = false
             return false
         }
@@ -447,6 +466,7 @@ class PluginInstance<T : Plugin>(
         private const val TAG = "PluginInstance"
         private const val FAIL_TIME = "FailureTime"
         private const val FAIL_MESSAGE = "ErrorMessage"
+        private const val FAIL_BUILD = "FailureBuild"
         private const val FAIL_MAX_STACK = 20
         private const val FAIL_TIMEOUT_MILLIS = (24 * 60 * 60 * 1000).toLong()
 
