@@ -285,6 +285,22 @@ fun ContentScope.Tile(
                 // Bounce the tile's container if it is toggleable and is not a large
                 // dual target tile. These don't toggle on main click.
                 val bounceContainer = uiState.isToggleable && (iconOnly || !isDualTarget)
+                val smallTileLabel = uiState.labelInIconMode.takeIf { iconOnly && it.isNotBlank() }
+                val accessibility = uiState.accessibilityUiState
+                val tileAccessibility =
+                    if (
+                        smallTileLabel != null &&
+                            !accessibility.stateDescription.contains(smallTileLabel)
+                    ) {
+                        accessibility.copy(
+                            stateDescription =
+                                listOf(accessibility.stateDescription, smallTileLabel)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(", ")
+                        )
+                    } else {
+                        accessibility
+                    }
                 TileContainer(
                     interactionSource = interactionSource.takeIf { bounceContainer },
                     onClick = onClick@{
@@ -321,21 +337,31 @@ fun ContentScope.Tile(
                             }
                         },
                     onLongClick = longClick,
-                    accessibilityUiState = uiState.accessibilityUiState,
+                    accessibilityUiState = tileAccessibility,
                     iconOnly = iconOnly,
                     isDualTarget = isDualTarget,
                     modifier = contentRevealModifier,
                 ) {
                     val iconProvider: Context.() -> Icon = { getTileIcon(icon = icon) }
                     if (iconOnly) {
-                        SmallTileContent(
-                            iconProvider = iconProvider,
-                            color = colors.icon,
-                            modifier =
-                                Modifier.align(Alignment.Center).bounceScale {
-                                    currentBounceableInfo.bounceable.iconBounceScale
-                                },
-                        )
+                        val iconModifier =
+                            Modifier.align(Alignment.Center).bounceScale {
+                                currentBounceableInfo.bounceable.iconBounceScale
+                            }
+                        if (smallTileLabel != null) {
+                            SmallTileContentWithLabel(
+                                label = smallTileLabel,
+                                iconProvider = iconProvider,
+                                color = colors.icon,
+                                modifier = iconModifier,
+                            )
+                        } else {
+                            SmallTileContent(
+                                iconProvider = iconProvider,
+                                color = colors.icon,
+                                modifier = iconModifier,
+                            )
+                        }
                     } else {
                         val iconShape by TileDefaults.animateIconShapeAsState(uiState)
                         val secondaryClick: (() -> Unit)? =

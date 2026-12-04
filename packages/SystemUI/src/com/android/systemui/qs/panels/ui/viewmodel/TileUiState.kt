@@ -69,6 +69,7 @@ data class TileUiState(
     val handlesToggleClick: Boolean,
     val sideDrawable: Drawable?,
     val accessibilityUiState: AccessibilityUiState,
+    val labelInIconMode: String = "",
 ) {
     val isToggleable: Boolean
         get() = accessibilityUiState.toggleableState != null
@@ -125,6 +126,7 @@ fun QSTile.State.toUiState(resources: Resources): TileUiState {
     return TileUiState(
         label = label?.toString() ?: "",
         secondaryLabel = secondaryLabel?.toString() ?: "",
+        labelInIconMode = labelInIconMode?.toString().orEmpty(),
         // This is used for the colors, [disabledByPolicy] needs to look UNAVAILABLE
         visualState = if (disabledByPolicy) Tile.STATE_UNAVAILABLE else state,
         handlesSettingsClick = handlesLongClick,
