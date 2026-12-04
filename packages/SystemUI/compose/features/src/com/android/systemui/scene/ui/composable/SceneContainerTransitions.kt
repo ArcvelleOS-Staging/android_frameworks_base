@@ -52,6 +52,7 @@ import com.android.systemui.scene.ui.composable.transitions.lockscreenToQuickSet
 import com.android.systemui.scene.ui.composable.transitions.lockscreenToSingleShadeTransition
 import com.android.systemui.scene.ui.composable.transitions.lockscreenToSplitShadeTransition
 import com.android.systemui.scene.ui.composable.transitions.quickSettingsToAlwaysOnDisplayTransition
+import com.android.systemui.scene.ui.composable.transitions.notificationsToQuickSettingsShadeTransition
 import com.android.systemui.scene.ui.composable.transitions.quickSettingsToShadeTransition
 import com.android.systemui.scene.ui.composable.transitions.shadeToAlwaysOnDisplayTransition
 import com.android.systemui.scene.ui.composable.transitions.shadeToQuickSettingsTransition
@@ -506,6 +507,9 @@ class SceneContainerTransitions(
                 preview = { fromBouncerPreview() },
             ) {
                 fromBouncerTransition()
+            }
+            from(Overlays.NotificationsShade, to = Overlays.QuickSettingsShade) {
+                notificationsToQuickSettingsShadeTransition()
             }
             to(
                 Overlays.NotificationsShade,
