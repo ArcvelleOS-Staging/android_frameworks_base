@@ -23,6 +23,7 @@ import androidx.test.filters.SmallTest
 import com.android.compose.animation.scene.Back
 import com.android.compose.animation.scene.Swipe
 import com.android.compose.animation.scene.UserActionResult.HideOverlay
+import com.android.compose.animation.scene.UserActionResult.ReplaceByOverlay
 import com.android.compose.animation.scene.UserActionResult.ShowOverlay
 import com.android.compose.animation.scene.UserActionResult.ShowOverlay.HideCurrentOverlays
 import com.android.systemui.Flags.FLAG_DUAL_SHADE
@@ -67,10 +68,8 @@ class QuickSettingsShadeOverlayActionsViewModelTest : SysuiTestCase() {
     fun swipeEnd_switchesToNotificationsShade() =
         kosmos.runTest {
             enableDualShade(wideLayout = false)
-            val action = actions?.get(Swipe.End) as ShowOverlay
-            assertThat(action.overlay).isEqualTo(Overlays.NotificationsShade)
-            assertThat((action.hideCurrentOverlays as HideCurrentOverlays.Some).overlays)
-                .containsExactly(Overlays.QuickSettingsShade)
+            assertThat(actions?.get(Swipe.End))
+                .isEqualTo(ReplaceByOverlay(Overlays.NotificationsShade))
         }
 
     @Test
