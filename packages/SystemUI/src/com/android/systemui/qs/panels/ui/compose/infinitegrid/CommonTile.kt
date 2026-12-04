@@ -86,6 +86,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -309,6 +311,35 @@ fun SmallTileContent(
         )
     } else {
         Icon(icon = icon, tint = animatedColor, modifier = iconModifier)
+    }
+}
+
+@Composable
+internal fun SmallTileContentWithLabel(
+    label: String,
+    iconProvider: Context.() -> Icon,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val animatedColor by animateColorAsState(color, label = "QSTileIconColor")
+    Column(
+        modifier = modifier.width(CommonTileDefaults.TileHeight).padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        SmallTileContent(
+            iconProvider = iconProvider,
+            color = color,
+            size = { minOf(24.dp, CommonTileDefaults.SmallTileIconSize) },
+        )
+        BasicText(
+            text = label,
+            color = { animatedColor },
+            style = MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+        )
     }
 }
 

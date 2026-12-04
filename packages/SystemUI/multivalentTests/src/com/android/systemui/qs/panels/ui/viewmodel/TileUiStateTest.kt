@@ -64,6 +64,23 @@ class TileUiStateTest : SysuiTestCase() {
     }
 
     @Test
+    fun iconModeLabel_survivesCopyAndClearsWhenUnset() {
+        val state = QSTile.State()
+        val copy = state.copy()
+
+        assertThat(copy.toUiState().labelInIconMode).isEmpty()
+
+        state.labelInIconMode = "04:59"
+        assertThat(state.copyTo(copy)).isTrue()
+        assertThat(copy.toUiState().labelInIconMode).isEqualTo("04:59")
+        assertThat(state.copyTo(copy)).isFalse()
+
+        state.labelInIconMode = null
+        assertThat(state.copyTo(copy)).isTrue()
+        assertThat(copy.toUiState().labelInIconMode).isEmpty()
+    }
+
+    @Test
     fun stateInactive_handlesMainClick() {
         val state = QSTile.State().apply { state = Tile.STATE_INACTIVE }
 
