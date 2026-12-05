@@ -311,27 +311,27 @@ class QSPreferencesRepositoryTest : SysuiTestCase() {
     @Test
     @EnableFlags(QsSplitInternetTile.FLAG_NAME)
     @DisableFlags(QsSplitInternetTile.SUPPRESSION_FLAG_NAME)
-    fun flagEnabled_storedInternet_replacedWithWifi() =
+    fun flagEnabled_storedInternet_preserved() =
         kosmos.runTest {
             val storedLargeTiles = setOf("internet", "a")
             setLargeTilesSpecsInSharedPreferences(storedLargeTiles)
 
             val largeTiles by collectLastValue(underTest.largeTilesSpecs)
 
-            assertThat(largeTiles!!).containsExactly(TileSpec.create("wifi"), TileSpec.create("a"))
+            assertThat(largeTiles!!).containsExactly(TileSpec.create("internet"), TileSpec.create("a"))
         }
 
     @Test
     @EnableFlags(QsSplitInternetTile.FLAG_NAME)
     @DisableFlags(QsSplitInternetTile.SUPPRESSION_FLAG_NAME)
-    fun flagEnabled_migrationStored_defaultNotChanged() =
+    fun flagEnabled_storedInternet_defaultNotChanged() =
         kosmos.runTest {
             val storedLargeTiles = setOf("internet", "a")
             setLargeTilesSpecsInSharedPreferences(storedLargeTiles)
 
             collectLastValue(underTest.largeTilesSpecs).invoke() // make sure a value is collected
 
-            assertThat(getLargeTilesSpecsFromSharedPreferences()).containsExactly("wifi", "a")
+            assertThat(getLargeTilesSpecsFromSharedPreferences()).containsExactly("internet", "a")
             assertThat(getSharedPreferences().getAll()).doesNotContainKey(LARGE_TILES_DEFAULT_KEY)
         }
 

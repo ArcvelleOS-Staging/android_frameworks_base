@@ -8,6 +8,7 @@ import com.android.systemui.Flags.hsuQsChanges
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.qs.pipeline.data.model.RestoreData
+import com.android.systemui.qs.flags.QsSplitInternetTile
 import com.android.systemui.qs.pipeline.shared.InternetTileMigration.migrateInternetTile
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.pipeline.shared.TilesUpgradePath
@@ -79,10 +80,8 @@ constructor(
                     .scan(loadTilesFromSettingsAndParse(userId)) { current, change ->
                         change
                             .apply(current)
-                            // Apply this here in case a Change operation produced an `internet`
-                            // tile. We know that that should never happen and it should always
-                            // be replaced with `wifi`.
-                            .migrateInternetTile()
+                            // Preserve an explicit Internet tile when split tiles are available.
+                            .let { if (QsSplitInternetTile.isEnabled) it else it.migrateInternetTile() }
                             .also { afterRestore ->
                                 if (current != afterRestore) {
                                     if (change is RestoreTiles) {
@@ -196,7 +195,7 @@ constructor(
             }
             .toTilesList()
             .run {
-                migrateInternetTile().also { migrated ->
+                (if (QsSplitInternetTile.isEnabled) this else migrateInternetTile()).also { migrated ->
                     if (migrated != this) {
                         logger.logInternetTileMigrationOnTileLoad(userId)
                     }
