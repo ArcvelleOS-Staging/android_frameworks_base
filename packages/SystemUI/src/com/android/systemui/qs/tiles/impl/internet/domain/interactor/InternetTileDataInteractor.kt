@@ -24,7 +24,6 @@ import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.ContentDescription.Companion.loadContentDescription
 import com.android.systemui.common.shared.model.Text
 import com.android.systemui.dagger.qualifiers.Application
-import com.android.systemui.qs.flags.QsSplitInternetTile
 import com.android.systemui.qs.tiles.base.domain.interactor.QSTileDataInteractor
 import com.android.systemui.qs.tiles.base.domain.model.DataUpdateTrigger
 import com.android.systemui.qs.tiles.impl.internet.domain.model.InternetTileModel
@@ -292,8 +291,8 @@ constructor(
             }
         }
 
-    override fun availability(user: UserHandle): Flow<Boolean> =
-        flowOf(!QsSplitInternetTile.isEnabled)
+    // Offered next to the split Wi-Fi and Mobile data tiles, for users who prefer one tile.
+    override fun availability(user: UserHandle): Flow<Boolean> = flowOf(true)
 
     private companion object {
         val NOT_CONNECTED_NETWORKS_UNAVAILABLE =
