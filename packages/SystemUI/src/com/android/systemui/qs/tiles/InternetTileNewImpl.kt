@@ -32,7 +32,6 @@ import com.android.systemui.plugins.qs.TileDetailsViewModel
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.qs.QSHost
 import com.android.systemui.qs.QsEventLogger
-import com.android.systemui.qs.flags.QsSplitInternetTile
 import com.android.systemui.qs.logging.QSLogger
 import com.android.systemui.qs.tileimpl.QSTileImpl
 import com.android.systemui.qs.tiles.dialog.InternetDetailsViewModel
@@ -81,9 +80,7 @@ constructor(
         }
     }
 
-    override fun isAvailable(): Boolean {
-        return !QsSplitInternetTile.isEnabled
-    }
+    override fun isAvailable(): Boolean = true
 
     override fun getTileLabel(): CharSequence =
         mContext.getString(R.string.quick_settings_internet_label)

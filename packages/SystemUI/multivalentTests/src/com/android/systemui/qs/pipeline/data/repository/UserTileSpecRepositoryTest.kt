@@ -488,7 +488,7 @@ class UserTileSpecRepositoryTest(flags: FlagsParameterization) : SysuiTestCase()
     @Test
     @EnableFlags(QsSplitInternetTile.FLAG_NAME)
     @DisableFlags(QsSplitInternetTile.SUPPRESSION_FLAG_NAME)
-    fun flagEnabled_readFromSettings_internetTileBecomesWifi() =
+    fun flagEnabled_readFromSettings_internetTilePreserved() =
         testScope.runTest {
             val storedInSettings = "a,b,internet,c"
             storeTiles(storedInSettings)
@@ -499,7 +499,7 @@ class UserTileSpecRepositoryTest(flags: FlagsParameterization) : SysuiTestCase()
                 .containsExactly(
                     TileSpec.create("a"),
                     TileSpec.create("b"),
-                    TileSpec.create("wifi"),
+                    TileSpec.create("internet"),
                     TileSpec.create("c"),
                 )
                 .inOrder()
@@ -508,7 +508,7 @@ class UserTileSpecRepositoryTest(flags: FlagsParameterization) : SysuiTestCase()
     @Test
     @EnableFlags(QsSplitInternetTile.FLAG_NAME)
     @DisableFlags(QsSplitInternetTile.SUPPRESSION_FLAG_NAME)
-    fun flagEnabled_readFromSettings_thenRestoredInternetAccidentally_internetTileBecomesWifi() =
+    fun flagEnabled_readFromSettings_thenRestoredInternet_preservesInternet() =
         testScope.runTest {
             val storedInSettings = "a,wifi,b,c"
             storeTiles(storedInSettings)
@@ -525,7 +525,7 @@ class UserTileSpecRepositoryTest(flags: FlagsParameterization) : SysuiTestCase()
             )
 
             assertThat(tiles!!)
-                .containsExactly(TileSpec.create("a"), TileSpec.create("wifi"))
+                .containsExactly(TileSpec.create("a"), TileSpec.create("internet"))
                 .inOrder()
         }
 
