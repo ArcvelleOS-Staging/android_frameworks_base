@@ -45,6 +45,7 @@ public class SyncRtSurfaceTransactionApplier {
     public static final int FLAG_EARLY_WAKEUP_START = 1 << 9;
     public static final int FLAG_EARLY_WAKEUP_END = 1 << 10;
     public static final int FLAG_OPAQUE = 1 << 11;
+    private static final int FLAG_BLUR_THROTTLING = 1 << 12;
 
     private SurfaceControl mTargetSc;
     private final ViewRootImpl mTargetViewRootImpl;
@@ -129,6 +130,9 @@ public class SyncRtSurfaceTransactionApplier {
         if ((params.flags & FLAG_BACKGROUND_BLUR_RADIUS) != 0) {
             t.setBackgroundBlurRadius(params.surface, params.backgroundBlurRadius);
         }
+        if ((params.flags & FLAG_BLUR_THROTTLING) != 0) {
+            t.setBlurThrottlingTargetFps(params.surface, params.blurThrottlingTargetFps);
+        }
         if ((params.flags & FLAG_BACKGROUND_BLUR_SCALE) != 0) {
             t.setBackgroundBlurScale(params.surface, params.backgroundBlurScale);
         }
@@ -188,6 +192,7 @@ public class SyncRtSurfaceTransactionApplier {
             float cornerRadius;
             int backgroundBlurRadius;
             float backgroundBlurScale;
+            int blurThrottlingTargetFps;
             Matrix matrix;
             Rect windowCrop;
             int layer;
@@ -273,6 +278,13 @@ public class SyncRtSurfaceTransactionApplier {
                 return this;
             }
 
+            /** Sets the target frame rate for blur generation. Zero disables throttling. */
+            public Builder withBlurThrottlingTargetFps(int fps) {
+                blurThrottlingTargetFps = fps;
+                flags |= FLAG_BLUR_THROTTLING;
+                return this;
+            }
+
             /**
              * @param visible The visibility to apply to the surface.
              * @return this Builder
@@ -330,14 +342,18 @@ public class SyncRtSurfaceTransactionApplier {
              */
             public SurfaceParams build() {
                 return new SurfaceParams(surface, flags, alpha, matrix, windowCrop, layer,
-                        cornerRadius, backgroundBlurRadius, backgroundBlurScale, visible,
+                        cornerRadius, backgroundBlurRadius, backgroundBlurScale,
+                        blurThrottlingTargetFps, visible,
                         mergeTransaction, opaque, earlyWakeupInfo);
             }
         }
 
+        private final int blurThrottlingTargetFps;
+
         private SurfaceParams(SurfaceControl surface, int params, float alpha, Matrix matrix,
                 Rect windowCrop, int layer, float cornerRadius,
-                int backgroundBlurRadius, float backgroundBlurScale, boolean visible,
+                int backgroundBlurRadius, float backgroundBlurScale, int blurThrottlingTargetFps,
+                boolean visible,
                 Transaction mergeTransaction, boolean opaque, EarlyWakeupInfo earlyWakeupInfo) {
             this.flags = params;
             this.surface = surface;
@@ -348,6 +364,7 @@ public class SyncRtSurfaceTransactionApplier {
             this.cornerRadius = cornerRadius;
             this.backgroundBlurRadius = backgroundBlurRadius;
             this.backgroundBlurScale = backgroundBlurScale;
+            this.blurThrottlingTargetFps = blurThrottlingTargetFps;
             this.visible = visible;
             this.mergeTransaction = mergeTransaction;
             this.opaque = opaque;
