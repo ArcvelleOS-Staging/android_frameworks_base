@@ -1255,6 +1255,14 @@ static void nativeSetBackgroundBlurRadius(JNIEnv* env, jclass clazz, jlong trans
     transaction->setBackgroundBlurRadius(ctrl, scaleWindowBlur(blurRadius, percent));
 }
 
+static void nativeSetBlurThrottlingTargetFps(JNIEnv* env, jclass clazz, jlong transactionObj,
+                                             jlong nativeObject, jint blurThrottlingTargetFps) {
+    auto transaction = reinterpret_cast<SurfaceComposerClient::Transaction*>(transactionObj);
+
+    auto ctrl = SpFromRawPtr<SurfaceControl>(nativeObject);
+    transaction->setBlurThrottlingTargetFps(ctrl, blurThrottlingTargetFps);
+}
+
 static void nativeSetBackgroundBlurScale(JNIEnv* env, jclass clazz, jlong transactionObj,
          jlong nativeObject, jfloat blurScale) {
     auto transaction = reinterpret_cast<SurfaceComposerClient::Transaction*>(transactionObj);
@@ -2891,6 +2899,8 @@ static const JNINativeMethod sSurfaceControlMethods[] = {
     {"setWindowBlurIntensity", "(I)V", (void*)setWindowBlurIntensity},
     {"nativeSetBackgroundBlurRadius", "(JJI)V",
             (void*)nativeSetBackgroundBlurRadius },
+    {"nativeSetBlurThrottlingTargetFps", "(JJI)V",
+            (void*)nativeSetBlurThrottlingTargetFps },
     {"nativeSetBackgroundBlurScale", "(JJF)V",
             (void*)nativeSetBackgroundBlurScale },
     {"nativeSetLayerStack", "(JJI)V",
