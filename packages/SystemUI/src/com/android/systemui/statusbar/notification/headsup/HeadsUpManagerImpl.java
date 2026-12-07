@@ -120,6 +120,7 @@ public class HeadsUpManagerImpl
     private final int mMinimumDisplayTimeForUserInitiated;
     private final int mStickyForSomeTimeAutoDismissTime;
     private final int mAutoDismissTime;
+    private boolean mDozing;
     private final DelayableExecutor mExecutor;
 
     private final int mExtensionTime;
@@ -229,6 +230,7 @@ public class HeadsUpManagerImpl
                 /* notifyForDescendants= */ false,
                 settingsObserver);
 
+        mDozing = statusBarStateController.isDozing();
         statusBarStateController.addCallback(mStatusBarStateListener);
         updateResources();
         configurationController.addCallback(new ConfigurationController.ConfigurationListener() {
@@ -1238,12 +1240,11 @@ public class HeadsUpManagerImpl
 
         @Override
         public void onDozingChanged(boolean isDozing) {
-            if (!isDozing) {
-                // Let's make sure all huns we got while dozing time out within the normal timeout
-                // duration. Otherwise they could get stuck for a very long time
-                for (HeadsUpEntry entry : getHeadsUpEntryList()) {
-                    entry.updateEntry(true /* updatePostTime */, "onDozingChanged(false)");
-                }
+            if (mDozing == isDozing) return;
+            mDozing = isDozing;
+            // A heads-up posted immediately before screen-off still has the awake deadline.
+            for (HeadsUpEntry entry : getHeadsUpEntryList()) {
+                entry.updateEntry(true /* updatePostTime */, "onDozingChanged(" + isDozing + ")");
             }
         }
     };
@@ -1410,7 +1411,10 @@ public class HeadsUpManagerImpl
 
             FinishTimeUpdater finishTimeCalculator = () -> {
                 RemainingDuration remainingDuration =
-                        mAvalancheController.getDuration(this, mAutoDismissTime);
+                        mAvalancheController.getDuration(this, mDozing
+                                ? mContext.getResources().getInteger(
+                                        R.integer.doze_pulse_duration_visible)
+                                : mAutoDismissTime);
 
                 if (remainingDuration instanceof RemainingDuration.HideImmediately) {
                     if (AvalancheReplaceHunWhenCritical.isEnabled()) {
