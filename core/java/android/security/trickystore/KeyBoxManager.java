@@ -53,8 +53,11 @@ public class KeyBoxManager {
 
     private volatile Map<String, KeyBox> mKeyboxes = Collections.emptyMap();
 
+    private static final int MAX_KEYBOX_XML_CHARS = 1024 * 1024;
     private static final Pattern PEM_HEADER = Pattern.compile("-----BEGIN ([^-]+)-----");
     private static final Pattern XML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
+    private static final Pattern UNSAFE_XML_DECL = Pattern.compile(
+            "<!\\s*(?:DOCTYPE|ENTITY)\\b", Pattern.CASE_INSENSITIVE);
     // Remove invisible copy/paste markers before XML and PEM parsing.
     private static final Pattern ZERO_WIDTH = Pattern.compile("[\\u200B-\\u200D\\u2060\\uFEFF]");
 
@@ -124,12 +127,20 @@ public class KeyBoxManager {
         return true;
     }
 
+    private static boolean unsafeXml(String xml) {
+        if (xml.length() > MAX_KEYBOX_XML_CHARS) return true;
+        return UNSAFE_XML_DECL.matcher(sanitizeXml(xml)).find();
+    }
+
     /**
      * Validate a prospective keybox without replacing the active configuration or
      * writing files. Returns null when it can be loaded, a reason otherwise.
      */
     public static String validate(String xmlContent) {
         if (xmlContent == null || xmlContent.trim().isEmpty()) return "Keybox is empty";
+        if (unsafeXml(xmlContent)) {
+            return "Keybox XML exceeds maximum size or contains disallowed DTD/ENTITY declarations";
+        }
         Map<String, KeyBox> checked = new java.util.HashMap<>();
         return new KeyBoxManager().parseInto(checked, xmlContent)
                 ? null : "Keybox is incomplete or contains invalid key material";
@@ -142,6 +153,10 @@ public class KeyBoxManager {
         boolean rootClosed = false;
 
         try {
+            if (unsafeXml(xmlContent)) {
+                Log.w(TAG, "Rejecting oversized or unsafe keybox XML, preserving loaded keyboxes");
+                return false;
+            }
             xmlContent = sanitizeXml(xmlContent);
             XmlPullParserFactory factory = XmlPullParserFactory.newInstance();
             XmlPullParser parser = factory.newPullParser();
@@ -554,7 +569,7 @@ public class KeyBoxManager {
         return Base64.getDecoder().decode(base64);
     }
 
-    private String sanitizeXml(String content) {
+    private static String sanitizeXml(String content) {
         content = content.trim();
         String[] boms = {"﻿", "￾", "\u0000﻿"};
         for (String bom : boms) {
