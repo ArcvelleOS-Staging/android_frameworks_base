@@ -283,8 +283,8 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
     private static Certificate[] hackCertificateChainIfNeeded(
             String alias, Certificate[] chain) {
         // Leave probe aliases alone â€” they want the real hardware answer.
-        if ((alias != null && alias.startsWith("TrickyStoreTeeCheck"))
-                || "trickystore_attestation_key".equals(alias)) {
+        if ((alias != null && (alias.startsWith("TrickyStoreTeeCheck")
+                || alias.startsWith("trickystore_attestation_key")))) {
             return chain;
         }
         return AttestationClient.processChain(chain);

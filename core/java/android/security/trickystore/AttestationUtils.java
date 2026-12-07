@@ -262,7 +262,7 @@ public final class AttestationUtils {
     }
 
     private static byte[] extractBootHashFromTee() {
-        final String alias = "trickystore_attestation_key";
+        final String alias = "trickystore_attestation_key_" + java.util.UUID.randomUUID();
         KeyStore ks = null;
         try {
             ks = KeyStore.getInstance("AndroidKeyStore");
