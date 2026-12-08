@@ -2,6 +2,7 @@
 
 package com.android.systemui.statusbar.pipeline.ims.ui
 
+import android.animation.ValueAnimator
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -28,13 +29,31 @@ internal class ImsBindableIcon(
                     lifecycleScope.launch {
                         repeatOnLifecycle(Lifecycle.State.STARTED) {
                             val image = view.iconView
-                            icon.collect { current ->
-                                if (current == null) {
-                                    image.setImageDrawable(null)
-                                    image.contentDescription = null
-                                } else {
-                                    IconViewBinder.bind(current, image)
+                            var previous: Icon.Resource? = null
+                            try {
+                                icon.collect { current ->
+                                    image.animate().cancel()
+                                    image.alpha = 1f
+                                    if (current == null) {
+                                        image.setImageDrawable(null)
+                                        image.contentDescription = null
+                                    } else {
+                                        IconViewBinder.bind(current, image)
+                                        if (
+                                            previous != null &&
+                                                previous != current &&
+                                                image.isShown &&
+                                                ValueAnimator.areAnimatorsEnabled()
+                                        ) {
+                                            image.alpha = 0f
+                                            image.animate().alpha(1f).setDuration(150L).start()
+                                        }
+                                    }
+                                    previous = current
                                 }
+                            } finally {
+                                image.animate().cancel()
+                                image.alpha = 1f
                             }
                         }
                     }

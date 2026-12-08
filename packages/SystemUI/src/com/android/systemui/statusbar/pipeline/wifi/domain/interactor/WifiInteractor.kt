@@ -146,7 +146,7 @@ constructor(
         .stateIn(scope, SharingStarted.WhileSubscribed(), VoWifiState.Disabled)
 
     override val isVoWifiForceHidden: Flow<Boolean> =
-        commonImsRepo.imsIconState.map { !it.showVowifiIcon }
+        commonImsRepo.imsIconState.map { !it.showVowifiIcon || it.detailed }
 
     private fun anyNonMatchingNetworkExists(
         currentNetwork: WifiNetworkModel.Active,

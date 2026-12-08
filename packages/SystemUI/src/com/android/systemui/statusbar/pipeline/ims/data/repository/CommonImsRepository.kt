@@ -109,6 +109,7 @@ constructor(
     override val imsIconState: StateFlow<ImsIconModel> = conflatedCallbackFlow {
         var showHdIcon = false
         var showVowifiIcon = false
+        var detailed = false
         val callback =
             object : TunerService.Tunable {
                 override fun onTuningChanged(key: String, newValue: String?) {
@@ -123,19 +124,21 @@ constructor(
                                 TunerService.parseIntegerSwitch(newValue, false)
                         }
 
+                        KEY_DETAILED -> detailed = TunerService.parseIntegerSwitch(newValue, false)
                         else -> return
                     }
                     trySend(
                         ImsIconModel(
                             showHdIcon = showHdIcon,
                             showVowifiIcon = showVowifiIcon,
+                            detailed = detailed,
                         )
                     )
                 }
             }
 
         tunerService.run {
-            addTunable(callback, KEY_HD_ICON, KEY_VOWIFI_ICON)
+            addTunable(callback, KEY_HD_ICON, KEY_VOWIFI_ICON, KEY_DETAILED)
         }
 
         awaitClose { tunerService.removeTunable(callback) }
@@ -157,6 +160,7 @@ constructor(
     }
 
     private companion object {
+        const val KEY_DETAILED = "status_bar_detailed_calling_icons"
         const val KEY_HD_ICON = "status_bar_show_hd_calling"
         const val KEY_VOWIFI_ICON = "status_bar_show_vowifi"
     }
