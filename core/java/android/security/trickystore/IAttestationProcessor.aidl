@@ -14,4 +14,5 @@ interface IAttestationProcessor {
     int getAttestationMode();
     AttestationResult processCertificateChain(in byte[] leafCertificate, in byte[] remainingChain);
     AttestationResult generateSoftwareAttestation(in Bundle request);
+    void noteTeeBroken();
 }

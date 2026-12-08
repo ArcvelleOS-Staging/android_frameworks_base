@@ -824,14 +824,16 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
 
 
             // Only attested, standard RSA/EC keys are eligible. Ordinary keys,
-            // StrongBox keys, internal hardware probes and oversized challenges
-            // must follow stock Keystore.
+            // StrongBox keys, AttestKey-backed keys, Curve25519, internal hardware probes,
+            // and oversized challenges must follow stock Keystore.
             final boolean eligible = mSpec.getAttestationChallenge() != null
                     && mSpec.getAttestationChallenge().length
                         <= MAX_ATTESTATION_CHALLENGE_SIZE_BYTES
                     && !mSpec.isStrongBoxBacked()
                     && (mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_EC
                         || mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_RSA)
+                    && mAttestKeyDescriptor == null
+                    && !isCurve25519(mEcCurveName)
                     && !mEntryAlias.startsWith("TrickyStoreTeeCheck")
                     && !mEntryAlias.startsWith("trickystore_attestation_key");
             final int mode = eligible
@@ -852,16 +854,34 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
                     hardwareMetadata = iSecurityLevel.generateKey(descriptor,
                             mAttestKeyDescriptor, generationArgs, flags, additionalEntropy);
                 } catch (KeyStoreException e) {
-                    hwError = e;
-                    final int code = e.getErrorCode();
-                    final boolean attestError =
-                            code == KeymasterDefs.KM_ERROR_ATTESTATION_KEYS_NOT_PROVISIONED
-                            || code == KeymasterDefs.KM_ERROR_CANNOT_ATTEST_IDS;
-                    if (mode != AttestationClient.MODE_LEAF_HACK && !(eligible && attestError)) {
-                        throw e;
+                    if (mode != AttestationClient.MODE_NONE
+                            && e.getErrorCode() == KeymasterDefs.KM_ERROR_CANNOT_ATTEST_IDS
+                            && mSpec.isDevicePropertiesAttestationIncluded()) {
+                        try {
+                            Log.w(TAG, "Hardware ID attestation rejected (-66); retrying without device properties");
+                            hardwareMetadata = iSecurityLevel.generateKey(descriptor,
+                                    mAttestKeyDescriptor,
+                                    constructKeyGenerationArgumentsWithoutDeviceProps(),
+                                    flags, additionalEntropy);
+                        } catch (KeyStoreException retryEx) {
+                            e = retryEx;
+                        }
                     }
-                    Log.w(TAG, "Hardware key generation failed (" + code
-                            + "); falling back to system_server attestation for " + mEntryAlias);
+                    if (hardwareMetadata == null) {
+                        hwError = e;
+                        final int code = e.getErrorCode();
+                        final boolean attestError =
+                                code == KeymasterDefs.KM_ERROR_ATTESTATION_KEYS_NOT_PROVISIONED
+                                || code == KeymasterDefs.KM_ERROR_CANNOT_ATTEST_IDS;
+                        if (mode != AttestationClient.MODE_LEAF_HACK && !(eligible && attestError)) {
+                            throw e;
+                        }
+                        if (attestError && mode != AttestationClient.MODE_NONE) {
+                            AttestationClient.noteTeeBroken();
+                        }
+                        Log.w(TAG, "Hardware key generation failed (" + code
+                                + "); falling back to system_server attestation for " + mEntryAlias);
+                    }
                 }
 
                 if (hardwareMetadata == null || hardwareMetadata.certificate == null
@@ -1276,6 +1296,26 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
         addAttestationParameters(params);
 
         return params;
+    }
+
+    private Collection<KeyParameter> constructKeyGenerationArgumentsWithoutDeviceProps()
+            throws DeviceIdAttestationException, IllegalArgumentException,
+            InvalidAlgorithmParameterException {
+        List<KeyParameter> filtered = new ArrayList<>();
+        for (KeyParameter param : constructKeyGenerationArguments()) {
+            switch (param.tag) {
+                case Tag.ATTESTATION_ID_BRAND:
+                case Tag.ATTESTATION_ID_DEVICE:
+                case Tag.ATTESTATION_ID_PRODUCT:
+                case Tag.ATTESTATION_ID_MANUFACTURER:
+                case Tag.ATTESTATION_ID_MODEL:
+                    break;
+                default:
+                    filtered.add(param);
+                    break;
+            }
+        }
+        return filtered;
     }
 
     private Collection<KeyParameter> constructKeyImportArguments()

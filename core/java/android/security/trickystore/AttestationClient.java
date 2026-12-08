@@ -108,6 +108,22 @@ public final class AttestationClient {
         }
     }
 
+    public static void noteTeeBroken() {
+        final long token = Binder.clearCallingIdentity();
+        try {
+            IAttestationProcessor processor = getProcessor();
+            if (processor != null) {
+                processor.noteTeeBroken();
+            }
+        } catch (DeadObjectException e) {
+            sProcessor = null;
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to report broken TEE state", e);
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
     /** Re-signs an attested chain if needed; returns {@code chain} itself otherwise. */
     public static Certificate[] processChain(Certificate[] chain) {
         if (chain == null || chain.length == 0 || !(chain[0] instanceof X509Certificate)

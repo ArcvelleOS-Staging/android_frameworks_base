@@ -2652,10 +2652,17 @@ public class SettingsProvider extends ContentProvider {
     }
 
     private void enforceSettingReadable(String settingName, int settingsType, int userId) {
-        if (UserHandle.getAppId(Binder.getCallingUid()) < Process.FIRST_APPLICATION_UID) {
+        final int callingAppId = UserHandle.getAppId(Binder.getCallingUid());
+        if (callingAppId < Process.FIRST_APPLICATION_UID) {
             return;
         }
         ApplicationInfo ai = getCallingApplicationInfoOrThrow();
+        if (settingsType == SETTINGS_TYPE_SECURE
+                && Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX.equals(settingName)
+                && !ai.isSignedWithPlatformKey()) {
+            throw new SecurityException(
+                    "Settings key: <" + settingName + "> is restricted to platform-signed callers.");
+        }
         if (ai.isSystemApp() || ai.isSignedWithPlatformKey()) {
             return;
         }

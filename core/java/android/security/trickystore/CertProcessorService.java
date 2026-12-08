@@ -101,6 +101,20 @@ public final class CertProcessorService extends IAttestationProcessor.Stub {
     }
 
     @Override
+    public void noteTeeBroken() {
+        final int uid = Binder.getCallingUid();
+        final long token = Binder.clearCallingIdentity();
+        try {
+            final TrickyStoreService ts = TrickyStoreService.getInstance();
+            if (ts.isAttestationTarget(uid, packagesForUid(uid))) {
+                ts.noteTeeBroken();
+            }
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    @Override
     public AttestationResult processCertificateChain(byte[] leafBytes, byte[] remainingBytes) {
         final int uid = Binder.getCallingUid();
         final long token = Binder.clearCallingIdentity();
