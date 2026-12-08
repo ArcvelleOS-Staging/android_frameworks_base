@@ -11,6 +11,11 @@
     <string name="status_bar_nfc">NFC</string>
     <string name="status_bar_roaming">Roaming indicator</string>
     <string name="status_bar_vowifi">Wi-Fi calling (VoWiFi)</string>
+    <string name="status_bar_detailed_calling_icons">ColorOS icons</string>
+    <string name="status_bar_detailed_calling_icons_summary">Use ColorOS-style icons for VoLTE, VoNR and VoWiFi.</string>
+    <string name="status_bar_volte" translatable="false">VoLTE</string>
+    <string name="status_bar_vonr" translatable="false">VoNR</string>
+    <string name="status_bar_vo5g" translatable="false">Vo5G</string>
     <string name="status_bar_calling_sim">%1$s, SIM %2$d</string>
     <string name="status_bar_calling_dual_sim">%1$s, SIM 1 and SIM 2</string>
     <string name="status_bar_wifi_standard">Wi-Fi standard number</string>

@@ -455,7 +455,7 @@ constructor(
     }
 
     override val isMobileHdForceHidden: State<Boolean> = buildState {
-        commonImsRepo.imsIconState.toState().map { !it.showHdIcon }
+        commonImsRepo.imsIconState.toState().map { !it.showHdIcon || it.detailed }
     }
 
     override val isVoWifiForceHidden: State<Boolean> = buildState {
