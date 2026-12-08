@@ -5,6 +5,9 @@
 -->
 <resources>
 
+    <!-- Use Vo5G lettering for NR voice registrations instead of VoNR. -->
+    <bool name="config_useVo5gIcon">false</bool>
+
     <!-- Color of the UDFPS pressed view -->
     <color name="config_udfpsColor">#ffffffff</color>
 

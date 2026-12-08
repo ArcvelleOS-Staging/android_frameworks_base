@@ -17,5 +17,6 @@ package com.android.systemui.statusbar.pipeline.ims.data.model
 
 data class ImsIconModel(
     val showHdIcon: Boolean = false,
-    val showVowifiIcon: Boolean = false
+    val showVowifiIcon: Boolean = false,
+    val detailed: Boolean = false,
 )

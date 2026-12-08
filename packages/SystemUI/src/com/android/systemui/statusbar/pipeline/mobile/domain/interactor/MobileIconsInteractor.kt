@@ -444,7 +444,7 @@ constructor(
             .stateIn(scope, SharingStarted.WhileSubscribed(), false)
     override val isMobileHdForceHidden: Flow<Boolean> =
         commonImsRepo.imsIconState
-            .map { !it.showHdIcon }
+            .map { !it.showHdIcon || it.detailed }
             .stateIn(scope, SharingStarted.WhileSubscribed(), true)
     override val isVoWifiForceHidden: Flow<Boolean> =
         commonImsRepo.imsIconState
