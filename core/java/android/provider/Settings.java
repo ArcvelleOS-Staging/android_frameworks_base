@@ -7330,6 +7330,18 @@ public final class Settings {
         public static final String LOCKSCREEN_SHOW_CARRIER = "lockscreen_show_carrier";
 
         /**
+         * Whether to use alternate background color for QS tiles (pre-QPR shade)
+         * @hide
+         */
+        public static final String QS_TILE_ALTERNATE_COLOR = "qs_tile_alternate_color";
+
+        /**
+         * Whether to use alternate background color for notification rows
+         * @hide
+         */
+        public static final String NOTIFICATION_BG_ALTERNATE_COLOR = "notification_bg_alternate_color";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
