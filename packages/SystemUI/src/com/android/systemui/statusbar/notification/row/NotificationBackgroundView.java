@@ -318,6 +318,10 @@ public class NotificationBackgroundView extends View implements Dumpable,
         if (!lockscreenBlurForNotifications()) {
             return;
         }
+        if (!enabled && !isAttachedToWindow()
+                && mBackgroundBlurDrawable == null && mOnAttachStateChangeListener == null) {
+            return;
+        }
         Assert.isMainThread();
 
         if (enabled && mBackgroundBlurDrawable == null) {
