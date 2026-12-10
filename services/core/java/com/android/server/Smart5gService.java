@@ -134,7 +134,9 @@ public class Smart5gService extends SystemService {
                     update();
                     break;
                 case Intent.ACTION_BATTERY_CHANGED:
-                    update();
+                    if (isAnySubEnabled()) {
+                        update();
+                    }
                     break;
                 default:
                     Slog.e(TAG, "Unhandled intent: " + action);
@@ -169,7 +171,9 @@ public class Smart5gService extends SystemService {
             final boolean isOnMobileData = isMobileDataActive || !isInternetConnected;
             if (isOnMobileData != mIsOnMobileData) {
                 mIsOnMobileData = isOnMobileData;
-                update();
+                if (isAnySubEnabled()) {
+                    update();
+                }
             }
         }
     };
@@ -389,6 +393,18 @@ public class Smart5gService extends SystemService {
     private boolean isEnabled(int subId) {
         return Settings.System.getIntForUser(mContext.getContentResolver(), SMART_5G + subId, 0,
                 UserHandle.USER_CURRENT) == 1;
+    }
+
+    private boolean isAnySubEnabled() {
+        if (mActiveSubIds == null || mActiveSubIds.length == 0) {
+            return false;
+        }
+        for (int subId : mActiveSubIds) {
+            if (isEnabled(subId)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isMobileDataEnabled(int subId) {
