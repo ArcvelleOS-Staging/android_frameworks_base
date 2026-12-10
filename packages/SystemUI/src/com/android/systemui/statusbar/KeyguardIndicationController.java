@@ -242,6 +242,9 @@ public class KeyguardIndicationController {
     private final FaceHelpMessageDeferral mFaceAcquiredMessageDeferral;
     private boolean mInited;
     private int mDetailsGeneration;
+    private LockscreenBatteryDetails.Ambient mAmbientDetails;
+    private boolean mShowAmbientIcons;
+    private int mAmbientMode = 1;
     private int mDetailsUser = UserHandle.USER_NULL;
     private String mChargingDetails = "";
     private final Runnable mRefreshDetails = this::refreshBatteryDetails;
@@ -685,10 +688,39 @@ public class KeyguardIndicationController {
         mHandler.removeCallbacks(mRefreshDetails);
         final int generation = ++mDetailsGeneration;
         final int user = getCurrentUser();
-        if (mDetailsUser != user) mChargingDetails = "";
-        mDetailsUser = user;
-        if (!mInited || !mVisible || !mPowerPluggedIn || mDozing || mPowerCharged
-                || mBatteryDead || mBatteryDefender || mIncompatibleCharger
+        if (mDetailsUser != user || !mInited || !mVisible) {
+            mChargingDetails = "";
+            mAmbientDetails = null;
+            mDetailsUser = user;
+        }
+        if (!mInited || !mVisible) return;
+        if (mDozing) {
+            mChargingDetails = "";
+            final int previousMode = mAmbientMode;
+            mAmbientMode = Settings.System.getIntForUser(mContext.getContentResolver(),
+                    Settings.System.AMBIENT_SHOW_SETTINGS, 1, user);
+            mShowAmbientIcons = Settings.System.getIntForUser(mContext.getContentResolver(),
+                    Settings.System.AMBIENT_SHOW_SETTINGS_ICONS, 0, user) != 0;
+            if (mPowerPluggedIn || mEnableBatteryDefender || mAmbientMode < 2) {
+                mAmbientDetails = null;
+                return;
+            }
+            if (previousMode != mAmbientMode) mAmbientDetails = null;
+            final boolean includeCpu = mAmbientMode == 3;
+            mBackgroundExecutor.execute(() -> {
+                LockscreenBatteryDetails.Ambient details =
+                        LockscreenBatteryDetails.ambient(mContext, includeCpu);
+                mExecutor.execute(() -> {
+                    if (generation != mDetailsGeneration || user != getCurrentUser()) return;
+                    mAmbientDetails = details;
+                    updateDeviceEntryIndication(false);
+                });
+            });
+            return;
+        }
+        mAmbientDetails = null;
+        if (!mPowerPluggedIn || mPowerCharged || mBatteryDead || mBatteryDefender
+                || mIncompatibleCharger
                 || Settings.System.getIntForUser(mContext.getContentResolver(),
                         Settings.System.LOCKSCREEN_BATTERY_INFO, 0, user) == 0) {
             mChargingDetails = "";
@@ -1262,8 +1294,17 @@ public class KeyguardIndicationController {
             } else if (mPowerPluggedIn || mEnableBatteryDefender) {
                 newIndication = computePowerIndication();
             } else {
-                newIndication = NumberFormat.getPercentInstance()
-                        .format(mBatteryLevel / 100f);
+                if (mAmbientMode == 0) {
+                    mTopIndicationView.setVisibility(GONE);
+                    return;
+                }
+                String level = NumberFormat.getPercentInstance().format(mBatteryLevel / 100f);
+                LockscreenBatteryDetails.Ambient details = mAmbientDetails;
+                if (details == null && mShowAmbientIcons) {
+                    details = new LockscreenBatteryDetails.Ambient("", "");
+                }
+                newIndication = details == null ? level
+                        : details.format(mContext, level, mShowAmbientIcons);
             }
 
             if (!TextUtils.equals(mTopIndicationView.getText(), newIndication)) {
@@ -1499,6 +1540,8 @@ public class KeyguardIndicationController {
     protected class BaseKeyguardCallback extends KeyguardUpdateMonitorCallback {
         @Override
         public void onTimeChanged() {
+            // Piggyback on the existing doze tick instead of scheduling a wakeup.
+            if (mDozing && mAmbientMode >= 2) refreshBatteryDetails();
             if (mVisible) {
                 updateDeviceEntryIndication(false /* animate */);
             }
