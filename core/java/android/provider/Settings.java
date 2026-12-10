@@ -7355,6 +7355,14 @@ public final class Settings {
         @Readable
         public static final String ENABLE_ROTATION_BUTTON = "enable_rotation_button";
 
+        /** Use icons for the ambient battery and temperature readings.
+         * @hide */
+        public static final String AMBIENT_SHOW_SETTINGS_ICONS = "ambient_show_settings_icons";
+
+        /** Battery and temperature information on the ambient display.
+         * @hide */
+        public static final String AMBIENT_SHOW_SETTINGS = "ambient_show_settings";
+
         /** Show battery measurements while charging on the lock screen.
          * @hide */
         public static final String LOCKSCREEN_BATTERY_INFO = "lockscreen_battery_info";
