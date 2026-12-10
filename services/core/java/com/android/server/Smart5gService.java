@@ -86,6 +86,7 @@ public class Smart5gService extends SystemService {
     private PowerManager mPowerManager;
 
     private boolean mIsOnMobileData, mIsPowerSaveMode;
+    private boolean mDefaultIsWifi;
     private int[] mActiveSubIds = new int[0];
     private int mDefaultDataSubId = INVALID_SUBSCRIPTION_ID;
 
@@ -134,10 +135,35 @@ public class Smart5gService extends SystemService {
                     update();
                     break;
                 case Intent.ACTION_BATTERY_CHANGED:
-                    update();
+                    if (isAnySubEnabled()) {
+                        update();
+                    }
                     break;
                 default:
                     Slog.e(TAG, "Unhandled intent: " + action);
+            }
+        }
+    };
+
+    // Cellular can remain foreground while the default switches to or from Wi-Fi.
+    private final ConnectivityManager.NetworkCallback mDefaultNetworkCallback =
+            new ConnectivityManager.NetworkCallback() {
+        @Override
+        public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+            setDefaultWifi(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI));
+        }
+
+        @Override
+        public void onLost(Network network) {
+            setDefaultWifi(false);
+        }
+
+        private void setDefaultWifi(boolean wifi) {
+            if (mDefaultIsWifi != wifi) {
+                mDefaultIsWifi = wifi;
+                if (isAnySubEnabled()) {
+                    update();
+                }
             }
         }
     };
@@ -169,7 +195,9 @@ public class Smart5gService extends SystemService {
             final boolean isOnMobileData = isMobileDataActive || !isInternetConnected;
             if (isOnMobileData != mIsOnMobileData) {
                 mIsOnMobileData = isOnMobileData;
-                update();
+                if (isAnySubEnabled()) {
+                    update();
+                }
             }
         }
     };
@@ -250,6 +278,7 @@ public class Smart5gService extends SystemService {
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_BATTERY_CHANGED);
         mContext.registerReceiver(mIntentReceiver, filter, null, mHandler);
+        mConnectivityManager.registerDefaultNetworkCallback(mDefaultNetworkCallback, mHandler);
         mConnectivityManager.registerNetworkCallback(INTERNET_NETWORK_REQUEST, mNetworkCallback,
                 mHandler);
         mSubManager.addOnSubscriptionsChangedListener(mExecutor, mSubListener);
@@ -391,6 +420,18 @@ public class Smart5gService extends SystemService {
                 UserHandle.USER_CURRENT) == 1;
     }
 
+    private boolean isAnySubEnabled() {
+        if (mActiveSubIds == null || mActiveSubIds.length == 0) {
+            return false;
+        }
+        for (int subId : mActiveSubIds) {
+            if (isEnabled(subId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean isMobileDataEnabled(int subId) {
         return Settings.Global.getInt(mContext.getContentResolver(), MOBILE_DATA + subId, 1) == 1;
     }
@@ -453,7 +494,7 @@ public class Smart5gService extends SystemService {
         } else if (mIsScreenOff) {
             dlog("shouldDisable5g: screen is off");
             return true;
-        } else if (isConnectedToWifi()) { // if both wifi/data are enabled for e.g smart download feature on some apps
+        } else if (mDefaultIsWifi) { // if both wifi/data are enabled for e.g smart download feature on some apps
             dlog("shouldDisable5g: connected to wifi");
             return true;
         } else if (isBatteryLow()) {
@@ -467,12 +508,6 @@ public class Smart5gService extends SystemService {
                 || !mIsOnMobileData // we aren't on mobile data
                 // this isn't the default data sim
                 || (mDefaultDataSubId != INVALID_SUBSCRIPTION_ID && subId != mDefaultDataSubId);
-    }
-
-    private boolean isConnectedToWifi() {
-        NetworkCapabilities capabilities = mConnectivityManager.getNetworkCapabilities(
-                mConnectivityManager.getActiveNetwork());
-        return capabilities != null && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
     }
 
     private boolean isBatteryLow() {
