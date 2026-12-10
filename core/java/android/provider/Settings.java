@@ -7355,6 +7355,10 @@ public final class Settings {
         @Readable
         public static final String ENABLE_ROTATION_BUTTON = "enable_rotation_button";
 
+        /** Ignore wallpaper dimming requests for this user.
+         * @hide */
+        public static final String BLOCK_WALLPAPER_DIMMING = "block_wallpaper_dimming";
+
         /** Pulse ambient display instead of waking for the double-tap key.
          * @hide */
         public static final String DOZE_TRIGGER_DOUBLETAP = "doze_trigger_doubletap";
