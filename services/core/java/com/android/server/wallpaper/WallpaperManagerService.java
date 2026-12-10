@@ -100,6 +100,7 @@ import android.os.ShellCallback;
 import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.os.UserHandle;
+import android.provider.Settings;
 import android.os.UserManager;
 import android.os.storage.StorageManager;
 import android.service.wallpaper.IWallpaperConnection;
@@ -600,6 +601,7 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
 
     private final SparseBooleanArray mUserRestorecon = new SparseBooleanArray();
     private int mCurrentUserId = UserHandle.USER_NULL;
+    private boolean mBlockWallpaperDimming;
     private boolean mInAmbientMode;
     private LocalColorRepository mLocalColorRepo = new LocalColorRepository();
 
@@ -846,8 +848,12 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
         void applyDimming(float nonTemporaryDimAmount) {
             if (mEngine != null) {
                 try {
-                    mEngine.applyDimming(Math.max(nonTemporaryDimAmount, mTemporaryDimAmount),
-                            nonTemporaryDimAmount);
+                    if (mBlockWallpaperDimming) {
+                        mEngine.applyDimming(0f, 0f);
+                    } else {
+                        mEngine.applyDimming(Math.max(nonTemporaryDimAmount, mTemporaryDimAmount),
+                                nonTemporaryDimAmount);
+                    }
                 } catch (RemoteException e) {
                     Slog.w(TAG, "Can't apply dimming on wallpaper display "
                             + "connector", e);
@@ -1655,9 +1661,35 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
         }
     }
 
+    private boolean isWallpaperDimmingBlocked(int userId) {
+        return Settings.System.getIntForUser(mContext.getContentResolver(),
+                Settings.System.BLOCK_WALLPAPER_DIMMING, 0, userId) != 0;
+    }
+
     void systemReady() {
         if (DEBUG) Slog.v(TAG, "systemReady");
         initialize();
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(Settings.System.BLOCK_WALLPAPER_DIMMING), false,
+                new android.database.ContentObserver(mContext.getMainThreadHandler()) {
+                    @Override
+                    public void onChange(boolean selfChange) {
+                        synchronized (mLock) {
+                            int user = mCurrentUserId == UserHandle.USER_NULL
+                                    ? UserHandle.USER_SYSTEM : mCurrentUserId;
+                            boolean block = isWallpaperDimmingBlocked(user);
+                            if (mBlockWallpaperDimming == block) return;
+                            mBlockWallpaperDimming = block;
+                            // Keep per-UID requests intact so toggling off restores their maximum.
+                            for (WallpaperData data : getActiveWallpapers()) {
+                                if (data != null && data.connection != null) {
+                                    data.connection.forEachDisplayConnector(connector ->
+                                            connector.applyDimming(data.mWallpaperDimAmount));
+                                }
+                            }
+                        }
+                    }
+                }, UserHandle.USER_ALL);
 
         WallpaperData wallpaper = mWallpaperMap.get(UserHandle.USER_SYSTEM);
         // If we think we're going to be using the system image wallpaper imagery, make
@@ -1886,6 +1918,7 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
                 boolean isDeviceSecure = km != null && km.isDeviceSecure(userId);
                 mCurrentUserIsUnlocked = !isDeviceSecure;
                 mCurrentUserId = userId;
+                mBlockWallpaperDimming = isWallpaperDimmingBlocked(userId);
                 systemWallpaper = getWallpaperSafeLocked(userId, FLAG_SYSTEM);
                 lockWallpaper =
                         systemWallpaper.mWhich == (FLAG_LOCK | FLAG_SYSTEM)
