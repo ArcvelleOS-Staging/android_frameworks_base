@@ -834,6 +834,8 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
             // Only attested, standard RSA/EC keys are eligible. Ordinary keys,
             // StrongBox keys and internal hardware probes must follow Keystore.
             final boolean eligible = mSpec.getAttestationChallenge() != null
+                    && mSpec.getAttestationChallenge().length
+                        <= MAX_ATTESTATION_CHALLENGE_SIZE_BYTES
                     && !mSpec.isStrongBoxBacked()
                     && (mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_EC
                         || mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_RSA)
