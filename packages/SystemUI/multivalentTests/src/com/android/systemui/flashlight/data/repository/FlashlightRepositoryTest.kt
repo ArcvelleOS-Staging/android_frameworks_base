@@ -562,7 +562,7 @@ class FlashlightRepositoryTest : SysuiTestCase() {
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
 
             injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
+            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
 
             underTest.setEnabled(true)
@@ -585,7 +585,7 @@ class FlashlightRepositoryTest : SysuiTestCase() {
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
 
             injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
+            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
 
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
 
@@ -608,7 +608,7 @@ class FlashlightRepositoryTest : SysuiTestCase() {
 
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
 
-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
+            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
             runCurrent()
 
             injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
@@ -632,7 +632,7 @@ class FlashlightRepositoryTest : SysuiTestCase() {
             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
 
             injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds - 1000)
+            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN.inWholeMilliseconds - 1000)
 
             underTest.setLevel(BASE_TORCH_LEVEL)
 
@@ -709,7 +709,7 @@ class FlashlightRepositoryTest : SysuiTestCase() {
         private const val DEFAULT_DEFAULT_LEVEL = 21
         private const val DEFAULT_MAX_LEVEL = 45
         private const val DEFAULT_ID = "ID"
-        private val RECONNECT_COOLDOWN = 30.seconds
+        private val INITIAL_RECONNECT_COOLDOWN = 2.seconds
         private val USER_INFOS =
             listOf(
                 UserInfo(/* id= */ 100, /* name= */ "First user", /* flags= */ 0),
