@@ -271,7 +271,7 @@ constructor(
                 get() = dataModel.state
 
             override val positionMs: Long
-                get() = dataModel.positionMs
+                get() = dataModel.playbackPositionMs.longValue
 
             override val durationMs: Long
                 get() = dataModel.durationMs
