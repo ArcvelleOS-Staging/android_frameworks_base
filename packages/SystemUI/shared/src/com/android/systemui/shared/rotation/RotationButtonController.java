@@ -16,7 +16,9 @@
 
 package com.android.systemui.shared.rotation;
 
+import static android.Manifest.permission.INTERACT_ACROSS_USERS_FULL;
 import static android.content.pm.PackageManager.FEATURE_PC;
+import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 import static android.view.Display.DEFAULT_DISPLAY;
 
 import static com.android.internal.view.RotationPolicy.NATURAL_ROTATION;
@@ -39,7 +41,6 @@ import android.content.IntentFilter;
 import android.database.ContentObserver;
 import android.graphics.drawable.AnimatedVectorDrawable;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.RemoteException;
 import android.os.SystemProperties;
@@ -125,6 +126,8 @@ public class RotationButtonController {
     private boolean mSkipOverrideUserLockPrefsOnce;
     private final int mLightIconColor;
     private final int mDarkIconColor;
+    private final ContentObserver mSuggestionObserver;
+    private final boolean mCanObserveAllUsers;
     private boolean mButtonEnabled = true;
 
     @DrawableRes
@@ -238,20 +241,24 @@ public class RotationButtonController {
 
         mBgExecutor = context.getMainExecutor();
 
-        mButtonEnabled = Settings.System.getIntForUser(mContext.getContentResolver(),
-            Settings.System.ENABLE_ROTATION_BUTTON, 1, UserHandle.USER_CURRENT) == 1;
-        mContext.getContentResolver().registerContentObserver(
-            Settings.System.getUriFor(Settings.System.ENABLE_ROTATION_BUTTON), false,
-            new ContentObserver(mUiHandler) {
-                @Override
-                public void onChange(boolean selfChange, Uri uri) {
-                    if (uri.getLastPathSegment().equals(Settings.System.ENABLE_ROTATION_BUTTON)) {
-                        mButtonEnabled = Settings.System.getIntForUser(mContext.getContentResolver(),
-                            Settings.System.ENABLE_ROTATION_BUTTON, 1, UserHandle.USER_CURRENT) == 1;
-                    }
-                }
+        // SystemUI follows the foreground user. Quickstep runs in its own user.
+        mCanObserveAllUsers = context.checkSelfPermission(INTERACT_ACROSS_USERS_FULL)
+                == PERMISSION_GRANTED;
+        mSuggestionObserver = new ContentObserver(mUiHandler) {
+            @Override
+            public void onChange(boolean selfChange) {
+                if (mListenersRegistered) updateSuggestionSetting();
             }
-        );
+        };
+    }
+
+    private void updateSuggestionSetting() {
+        mButtonEnabled = Settings.System.getIntForUser(mContext.getContentResolver(),
+                Settings.System.ENABLE_ROTATION_BUTTON, 1,
+                mCanObserveAllUsers ? UserHandle.USER_CURRENT : UserHandle.myUserId()) == 1;
+        if (!mButtonEnabled && mRotationButton != null) {
+            setRotateSuggestionButtonState(false, true);
+        }
     }
 
     public void setRotationButton(RotationButton rotationButton,
@@ -309,6 +316,11 @@ public class RotationButtonController {
         }
 
         mListenersRegistered = true;
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(Settings.System.ENABLE_ROTATION_BUTTON),
+                false, mSuggestionObserver,
+                mCanObserveAllUsers ? UserHandle.USER_ALL : UserHandle.myUserId());
+        updateSuggestionSetting();
 
         mBgExecutor.execute(() -> {
             if (registerRotationWatcher) {
@@ -336,6 +348,7 @@ public class RotationButtonController {
         }
 
         mListenersRegistered = false;
+        mContext.getContentResolver().unregisterContentObserver(mSuggestionObserver);
 
         mBgExecutor.execute(() -> {
             try {
