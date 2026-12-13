@@ -370,6 +370,8 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
     );
 
     private static final String[] ROM_PACKAGE_PREFIXES = {
+            "org.arcvelle.",
+            "com.arcvelle.",
             "org.lineageos.",
             "co.aospa.",
             "org.protonaosp.",
@@ -409,6 +411,11 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
         }
         final PackageStateInternal target = snapshot.getPackageStateInternal(targetPackageName);
         if (target != null && target.getAppId() == callingAppId) {
+            return false;
+        }
+        final PackageStateInternal systemTarget =
+                snapshot.getPackageStateInternal(targetPackageName, Process.SYSTEM_UID);
+        if (systemTarget != null && systemTarget.getAppId() == callingAppId) {
             return false;
         }
         final Pair<PackageStateInternal, SharedUserApi> p =
@@ -495,8 +502,12 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
                 return false;
             }
             final Computer computer = (Computer) snapshot;
+            final int hiddenTargetUid = UserHandle.getUid(userId, targetAppId);
+            // Allow access the target granted explicitly, e.g. via URI grants.
             if (isHiddenPackage(targetPkgSetting.getPackageName())
-                    && !canAccessHiddenPackages(computer, callingUid, callingSetting)) {
+                    && !canAccessHiddenPackages(computer, callingUid, callingSetting)
+                    && !isImplicitlyQueryable(callingUid, hiddenTargetUid)
+                    && !isRetainedImplicitlyQueryable(callingUid, hiddenTargetUid)) {
                 if (DEBUG_LOGGING || mFeatureConfig.isLoggingEnabled(callingAppId)) {
                     log(callingSetting, targetPkgSetting, "BLOCKED (hidden package)");
                 }

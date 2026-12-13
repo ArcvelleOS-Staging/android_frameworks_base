@@ -1832,7 +1832,7 @@ public class ComputerEngine implements Computer {
                 }
             }
 
-            if ("android".equals(p.getPackageName())) {
+            if (ps.isSystem() && (packageInfo.signatures != null || packageInfo.signingInfo != null)) {
                 try {
                     String[] callingPackages = getPackagesForUid(callingUid);
                     boolean isGms = false;
@@ -1847,19 +1847,26 @@ public class ComputerEngine implements Computer {
                     if (isGms) {
                         PlayIntegritySpoofService pifService = PlayIntegritySpoofService.getInstance();
                         if (pifService.isSpoofSignatureEnabled()) {
-                            Signature pifSignature = new Signature(pifService.getRomSignatureBytes());
-                            packageInfo.signatures = new Signature[]{pifSignature};
-                            packageInfo.signingInfo = new SigningInfo(
-                                    new SigningDetails(
-                                            packageInfo.signatures,
-                                            SigningDetails.SignatureSchemeVersion.SIGNING_BLOCK_V3,
-                                            SigningDetails.toSigningKeys(packageInfo.signatures),
-                                            null
-                                    )
-                            );
-                            Slog.d(TAG, "PIF: Spoofed ROM signature for 'android' package to GMS");
+                            final boolean isPlatformSigned = "android".equals(p.getPackageName())
+                                    || checkSignaturesInternal(
+                                            p.getSigningDetails(), getSigningDetails("android"))
+                                        == PackageManager.SIGNATURE_MATCH;
+                            if (isPlatformSigned) {
+                                Signature pifSignature = new Signature(pifService.getRomSignatureBytes());
+                                packageInfo.signatures = new Signature[]{pifSignature};
+                                packageInfo.signingInfo = new SigningInfo(
+                                        new SigningDetails(
+                                                packageInfo.signatures,
+                                                SigningDetails.SignatureSchemeVersion.SIGNING_BLOCK_V3,
+                                                SigningDetails.toSigningKeys(packageInfo.signatures),
+                                                null
+                                        )
+                                );
+                                Slog.d(TAG, "PIF: Spoofed ROM signature for '"
+                                        + p.getPackageName() + "' to GMS");
                             }
                         }
+                    }
                 } catch (Exception e) {
                     Slog.e(TAG, "PIF: Failed to spoof ROM signature", e);
                 }
