@@ -115,7 +115,7 @@ public class OmniJawsClient {
 
     private static final DecimalFormat sNoDigitsFormat = new DecimalFormat("0");
 
-    private static OmniJawsClient sInstance;
+    private static volatile OmniJawsClient sInstance;
 
     private volatile WeatherInfo mCachedInfo;
     private volatile Resources mRes;
@@ -397,7 +397,7 @@ public class OmniJawsClient {
         }
     }
 
-    private static String getFormattedValue(float value) {
+    private static synchronized String getFormattedValue(float value) {
         if (Float.isNaN(value)) return "-";
         String result = sNoDigitsFormat.format(value);
         return result.equals("-0") ? "0" : result;
@@ -423,7 +423,10 @@ public class OmniJawsClient {
     private boolean isAvailableApp(Context context, String pkg) {
         try {
             PackageManager pm = context.getPackageManager();
-            pm.getPackageInfo(pkg, PackageManager.GET_ACTIVITIES);
+            android.content.pm.ApplicationInfo app = pm.getApplicationInfo(pkg, 0);
+            if (!app.enabled || (app.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) {
+                return false;
+            }
             int state = pm.getApplicationEnabledSetting(pkg);
             return state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
                     && state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER;

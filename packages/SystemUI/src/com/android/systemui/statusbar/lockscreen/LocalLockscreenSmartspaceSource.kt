@@ -83,33 +83,9 @@ internal class LocalLockscreenSmartspaceSource(
     private var weatherBmpGen = 0
     private var weatherExtras: Bundle? = null
     private var omniJawsActive = false
-    private var omniJawsObserverRegistered = false
     private var omniJawsContentObserverRegistered = false
     private var omniJawsContentObserverCtx: Context? = null
     private val omniJawsQuerySeq = AtomicInteger(0)
-    private val omniJawsObserver =
-        object : OmniJawsClient.OmniJawsObserver {
-            override fun weatherUpdated() {
-                refreshOmniJawsAsync()
-            }
-
-            override fun weatherError(errorReason: Int) {
-                if (errorReason == OmniJawsClient.EXTRA_ERROR_DISABLED) {
-                    omniJawsQuerySeq.incrementAndGet()
-                    handler.post {
-                        if (!started) return@post
-                        val wasActive = omniJawsActive
-                        omniJawsActive = false
-                        weatherText = null
-                        weatherIcon = null
-                        weatherBmpGen = 0
-                        weatherExtras = null
-                        bindWeatherWidgetIfReady()
-                        if (wasActive) onChanged()
-                    }
-                }
-            }
-        }
     private val omniJawsContentObserver =
         object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
@@ -203,7 +179,7 @@ internal class LocalLockscreenSmartspaceSource(
             } catch (_: Throwable) {}
         }
         receiverRegistered = false
-        unregisterOmniJawsObservers()
+        unregisterOmniJawsContentObserver()
         omniJawsActive = false
         weatherExtras = null
         unbindWeatherWidget()
@@ -218,16 +194,6 @@ internal class LocalLockscreenSmartspaceSource(
         weatherExtras = null
         refreshWeatherSource()
         onChanged()
-    }
-
-    private fun registerOmniJawsBroadcastObserver() {
-        if (omniJawsObserverRegistered) return
-        try {
-            OmniJawsClient.get().addObserver(context, omniJawsObserver)
-            omniJawsObserverRegistered = true
-        } catch (t: Throwable) {
-            Log.w(TAG, "Unable to register OmniJaws broadcast observer", t)
-        }
     }
 
     private fun registerOmniJawsContentObserverIfUnlocked(userCtx: Context) {
@@ -250,6 +216,7 @@ internal class LocalLockscreenSmartspaceSource(
             omniJawsContentObserverRegistered = true
             omniJawsContentObserverCtx = userCtx
         } catch (t: Throwable) {
+            runCatching { userCtx.contentResolver.unregisterContentObserver(omniJawsContentObserver) }
             Log.w(TAG, "Unable to register OmniJaws content observer", t)
         }
     }
@@ -266,43 +233,12 @@ internal class LocalLockscreenSmartspaceSource(
         omniJawsContentObserverCtx = null
     }
 
-    private fun unregisterOmniJawsObservers() {
-        unregisterOmniJawsContentObserver()
-        if (omniJawsObserverRegistered) {
-            try {
-                OmniJawsClient.get().removeObserver(context, omniJawsObserver)
-            } catch (_: Throwable) {}
-        }
-        omniJawsObserverRegistered = false
-    }
-
     private fun refreshWeatherSource() {
         if (!started) return
         val userCtx = userTracker.userContext
-        val um = userCtx.getSystemService(UserManager::class.java)
-        if (um != null && !um.isUserUnlocked) return
-        registerOmniJawsBroadcastObserver()
+        if (userCtx.getSystemService(UserManager::class.java)?.isUserUnlocked != true) return
         registerOmniJawsContentObserverIfUnlocked(userCtx)
-        val client = OmniJawsClient.get()
-        if (client.isOmniJawsServiceInstalled(userCtx)) {
-            client.weatherInfo?.let { cached ->
-                val text = buildOmniJawsText(cached)
-                if (!text.isNullOrBlank()) {
-                    val icon = drawableToBitmap(
-                        client.getWeatherConditionImage(userCtx, cached.conditionCode)
-                    )
-                    val extras = buildWeatherDataBundle(cached)
-                    val bmpGen = icon?.generationId ?: 0
-                    omniJawsActive = true
-                    if (text != weatherText || bmpGen != weatherBmpGen || extras != weatherExtras) {
-                        weatherText = text
-                        weatherIcon = icon
-                        weatherBmpGen = bmpGen
-                        weatherExtras = extras
-                        onChanged()
-                    }
-                }
-            }
+        if (omniJawsContentObserverRegistered) {
             refreshOmniJawsAsync()
         } else {
             bindWeatherWidgetIfReady()
@@ -310,57 +246,49 @@ internal class LocalLockscreenSmartspaceSource(
     }
 
     private fun refreshOmniJawsAsync() {
-        if (!started) return
+        if (!started || !omniJawsContentObserverRegistered) return
         val userCtx = userTracker.userContext
-        val um = userCtx.getSystemService(UserManager::class.java)
-        if (um != null && !um.isUserUnlocked) return
+        val userId = userTracker.userId
         val seq = omniJawsQuerySeq.incrementAndGet()
-        Thread {
-            val client = OmniJawsClient.get()
+        android.os.AsyncTask.THREAD_POOL_EXECUTOR.execute {
+            if (seq != omniJawsQuerySeq.get()) return@execute
+            // A client owns cached location and icon data. Never reuse it across users.
+            val client = OmniJawsClient()
             val enabled = client.isOmniJawsEnabled(userCtx)
-            if (!enabled) {
-                handler.post {
-                    if (!started || seq != omniJawsQuerySeq.get()) return@post
-                    if (omniJawsActive) {
+            if (enabled) client.queryWeather(userCtx)
+            val info = client.weatherInfo
+            val text = info?.let(::buildOmniJawsText)
+            val icon = info?.let {
+                runCatching {
+                    drawableToBitmap(client.getWeatherConditionImage(userCtx, it.conditionCode))
+                }.getOrNull()
+            }
+            val extras = info?.let(::buildWeatherDataBundle)
+            handler.post {
+                if (!started || userId != userTracker.userId || seq != omniJawsQuerySeq.get()) {
+                    return@post
+                }
+                if (text.isNullOrBlank()) {
+                    if (!enabled && omniJawsActive) {
                         omniJawsActive = false
                         weatherText = null
                         weatherIcon = null
                         weatherBmpGen = 0
                         weatherExtras = null
-                        bindWeatherWidgetIfReady()
                         onChanged()
-                    } else {
-                        bindWeatherWidgetIfReady()
                     }
+                    if (!omniJawsActive) bindWeatherWidgetIfReady()
+                    return@post
                 }
-                return@Thread
-            }
-            client.queryWeather(userCtx)
-            val info = client.weatherInfo
-            val text = info?.let(::buildOmniJawsText)
-            val icon =
-                if (!text.isNullOrBlank() && info != null) {
-                    drawableToBitmap(client.getWeatherConditionImage(userCtx, info.conditionCode))
-                } else {
-                    null
-                }
-            val extras = if (!text.isNullOrBlank() && info != null) buildWeatherDataBundle(info) else null
-            handler.post {
-                if (!started || seq != omniJawsQuerySeq.get()) return@post
-                if (widgetBound) {
-                    unbindWeatherWidget()
-                }
+                if (widgetBound) unbindWeatherWidget()
                 omniJawsActive = true
-                if (text.isNullOrBlank()) return@post
-                val bmpGen = icon?.generationId ?: 0
-                if (text == weatherText && bmpGen == weatherBmpGen && extras == weatherExtras) return@post
                 weatherText = text
                 weatherIcon = icon
-                weatherBmpGen = bmpGen
+                weatherBmpGen = icon?.generationId ?: 0
                 weatherExtras = extras
                 onChanged()
             }
-        }.start()
+        }
     }
 
     private fun buildOmniJawsText(info: OmniJawsClient.WeatherInfo): String? {
