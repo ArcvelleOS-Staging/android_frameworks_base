@@ -324,58 +324,59 @@ public class NotificationBackgroundView extends View implements Dumpable,
         }
         Assert.isMainThread();
 
-        if (enabled && mBackgroundBlurDrawable == null) {
-            if (mOnAttachStateChangeListener != null) {
-                removeOnAttachStateChangeListener(mOnAttachStateChangeListener);
-            }
-            mOnAttachStateChangeListener =
-                    new OnAttachStateChangeListener() {
-                        @Override
-                        public void onViewAttachedToWindow(View view) {
-                            if (mBackgroundBlurDrawable == null) {
-                                ViewRootImpl viewRootImpl = view.getViewRootImpl();
-                                if (viewRootImpl == null) return;
-
-                                mBackgroundBlurDrawable =
-                                        viewRootImpl.createBackgroundBlurDrawable();
-                                mBackgroundBlurDrawable.setBlurRadius(
-                                        getResources().getDimensionPixelSize(
-                                                R.dimen.notification_background_blur_radius));
-                                mBackgroundBlurDrawable.setXfermode(null);
-                                mBackgroundBlurDrawable.setCallback(
-                                        NotificationBackgroundView.this);
-                                mBackgroundBlurDrawable.setColor(blurTintColor(mTintColor));
-                                mBackgroundBlurDrawable.setAlpha(mDrawableAlpha);
-                                mBackgroundBlurDrawable.setVisible(isShown(), false);
-
-                                updateBackgroundRadii();
-                                invalidate();
-                            }
-                            NotificationBackgroundView.this.removeOnAttachStateChangeListener(this);
-                            mOnAttachStateChangeListener = null;
-                        }
-
-                        @Override
-                        public void onViewDetachedFromWindow(View view) {}
-                    };
-            addOnAttachStateChangeListener(mOnAttachStateChangeListener);
-
-            if (isAttachedToWindow()) {
-                mOnAttachStateChangeListener.onViewAttachedToWindow(this);
-            }
-        } else if (!enabled) {
+        if (!enabled) {
             if (mOnAttachStateChangeListener != null) {
                 removeOnAttachStateChangeListener(mOnAttachStateChangeListener);
                 mOnAttachStateChangeListener = null;
             }
-            if (mBackgroundBlurDrawable != null) {
-                mBackgroundBlurDrawable.setVisible(false, false);
-                mBackgroundBlurDrawable.setCallback(null);
-                mBackgroundBlurDrawable = null;
-                invalidate();
-            }
+            clearBlurDrawable();
             mBlurClipRect = null;
+            return;
         }
+
+        // Each ViewRootImpl owns its blur regions. A row can move between windows.
+        if (mOnAttachStateChangeListener == null) {
+            mOnAttachStateChangeListener = new OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View view) {
+                    ensureBlurDrawable();
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(View view) {
+                    clearBlurDrawable();
+                }
+            };
+            addOnAttachStateChangeListener(mOnAttachStateChangeListener);
+        }
+        if (isAttachedToWindow()) {
+            ensureBlurDrawable();
+        }
+    }
+
+    private void ensureBlurDrawable() {
+        if (mBackgroundBlurDrawable != null) return;
+        ViewRootImpl root = getViewRootImpl();
+        if (root == null) return;
+
+        mBackgroundBlurDrawable = root.createBackgroundBlurDrawable();
+        mBackgroundBlurDrawable.setBlurRadius(getResources().getDimensionPixelSize(
+                R.dimen.notification_background_blur_radius));
+        mBackgroundBlurDrawable.setXfermode(null);
+        mBackgroundBlurDrawable.setCallback(this);
+        mBackgroundBlurDrawable.setColor(blurTintColor(mTintColor));
+        mBackgroundBlurDrawable.setAlpha(mDrawableAlpha);
+        mBackgroundBlurDrawable.setVisible(isShown(), false);
+        updateBackgroundRadii();
+        invalidate();
+    }
+
+    private void clearBlurDrawable() {
+        if (mBackgroundBlurDrawable == null) return;
+        mBackgroundBlurDrawable.setVisible(false, false);
+        mBackgroundBlurDrawable.setCallback(null);
+        mBackgroundBlurDrawable = null;
+        invalidate();
     }
 
     @Override
