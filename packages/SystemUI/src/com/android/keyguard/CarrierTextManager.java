@@ -108,7 +108,8 @@ public class CarrierTextManager {
 
     @Nullable private String mSatelliteCarrierText;
 
-    private boolean mShowCarrierText = true;
+    private volatile boolean mShowCarrierText = true;
+    private final SettingsObserver mSettingsObserver = new SettingsObserver();
 
     private final Context mContext;
     private final TelephonyManager mTelephonyManager;
@@ -236,6 +237,7 @@ public class CarrierTextManager {
         mSimErrorState = new boolean[mSimSlotsNumber];
         mMainExecutor = mainExecutor;
         mBgExecutor = bgExecutor;
+        mCarrierNameCustomization = carrierNameCustomization;
         mKeyguardUpdateMonitor = keyguardUpdateMonitor;
         mLogger = logger;
         mBgExecutor.execute(() -> {
@@ -248,9 +250,6 @@ public class CarrierTextManager {
                 });
             }
         });
-        mCarrierNameCustomization = carrierNameCustomization;
-        SettingsObserver observer = new SettingsObserver();
-        observer.observe();
     }
 
     private TelephonyManager getTelephonyManager() {
@@ -316,6 +315,7 @@ public class CarrierTextManager {
             if (mNetworkSupported.get()) {
                 // Keyguard update monitor expects callbacks from main thread
                 mMainExecutor.execute(() -> {
+                    mSettingsObserver.observe();
                     mWakefulnessLifecycle.addObserver(mWakefulnessObserver);
                     mCarrierNameCustomization.registerCallback(mCallback);
                 });
@@ -341,6 +341,7 @@ public class CarrierTextManager {
         } else {
             mCarrierTextCallback = null;
             mMainExecutor.execute(() -> {
+                mSettingsObserver.stop();
                 mWakefulnessLifecycle.removeObserver(mWakefulnessObserver);
                 mCarrierNameCustomization.removeCallback(mCallback);
             });
@@ -714,15 +715,26 @@ public class CarrierTextManager {
     }
 
     private class SettingsObserver extends ContentObserver {
+        private boolean mRegistered;
+
         SettingsObserver() {
-            super(new Handler());
+            super(new Handler(android.os.Looper.getMainLooper()));
         }
 
         void observe() {
-            mContext.getContentResolver().registerContentObserver(Settings.System.getUriFor(
-                    Settings.System.LOCKSCREEN_SHOW_CARRIER), false, this,
-                    UserHandle.USER_ALL);
+            if (mRegistered) return;
+            mContext.getContentResolver().registerContentObserver(
+                    Settings.System.getUriFor(Settings.System.LOCKSCREEN_SHOW_CARRIER),
+                    false, this, UserHandle.USER_ALL);
+            mRegistered = true;
             updateSettings();
+            updateCarrierText();
+        }
+
+        void stop() {
+            if (!mRegistered) return;
+            mRegistered = false;
+            mContext.getContentResolver().unregisterContentObserver(this);
         }
 
         void updateSettings() {
@@ -732,7 +744,8 @@ public class CarrierTextManager {
 
         @Override
         public void onChange(boolean selfChange, Uri uri) {
-            if (Settings.System.getUriFor(Settings.System.LOCKSCREEN_SHOW_CARRIER).equals(uri)) {
+            if (mRegistered && Settings.System.getUriFor(
+                    Settings.System.LOCKSCREEN_SHOW_CARRIER).equals(uri)) {
                 mLogger.logUpdateCarrierTextForReason(REASON_CARRIER_ON_LOCKSCREEN_CHANGED);
                 updateSettings();
                 updateCarrierText();
