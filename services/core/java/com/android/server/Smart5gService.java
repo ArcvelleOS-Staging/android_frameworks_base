@@ -56,6 +56,7 @@ import java.util.concurrent.Executor;
 public class Smart5gService extends SystemService {
 
     private static final String TAG = "Smart5gService";
+    private static final String ALLOW_5G_IN_BATTERY_SAVER = "allow_5g_in_battery_saver";
     private static final boolean DEBUG = true;
     private static final int CALL_STATE_UNKNOWN = -1;
     private static final long CALL_STATE_REGISTRATION_RETRY_MS = 10_000;
@@ -123,6 +124,9 @@ public class Smart5gService extends SystemService {
                         update();
                     }
                     break;
+                case Intent.ACTION_USER_SWITCHED:
+                    update();
+                    break;
                 case Intent.ACTION_SCREEN_OFF:
                     mIsScreenOff = true;
                     dlog("screen turned off");
@@ -189,6 +193,9 @@ public class Smart5gService extends SystemService {
                         + ", now: " + Arrays.toString(subs));
                 // re-register content observers
                 mContext.getContentResolver().unregisterContentObserver(mSettingObserver);
+                mContext.getContentResolver().registerContentObserver(
+                        Settings.System.getUriFor(ALLOW_5G_IN_BATTERY_SAVER), false,
+                        mSettingObserver, UserHandle.USER_ALL);
                 for (int subId : subs) {
                     dlog("registering content observer for subId " + subId);
                     mContext.getContentResolver().registerContentObserver(
@@ -250,6 +257,7 @@ public class Smart5gService extends SystemService {
         final IntentFilter filter = new IntentFilter();
         filter.addAction(ACTION_POWER_SAVE_MODE_CHANGED);
         filter.addAction(ACTION_DEFAULT_DATA_SUBSCRIPTION_CHANGED);
+        filter.addAction(Intent.ACTION_USER_SWITCHED);
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_BATTERY_CHANGED);
@@ -472,15 +480,18 @@ public class Smart5gService extends SystemService {
         } else if (isConnectedToWifi()) { // if both wifi/data are enabled for e.g smart download feature on some apps
             dlog("shouldDisable5g: connected to wifi");
             return true;
-        } else if (isBatteryLow()) {
-            dlog("shouldDisable5g: battery is low");
+        }
+        // Keep mobile data, screen, Wi-Fi and default subscription policy intact.
+        final boolean allowInSaver = mIsPowerSaveMode && Settings.System.getIntForUser(
+                mContext.getContentResolver(), ALLOW_5G_IN_BATTERY_SAVER, 0,
+                UserHandle.USER_CURRENT) == 1;
+        if (!allowInSaver && (mIsPowerSaveMode || isBatteryLow())) {
             return true;
         }
         dlog("shouldDisable5g: subId=" + subId + " mIsPowerSaveMode=" + mIsPowerSaveMode
                 + " mIsOnMobileData=" + mIsOnMobileData + " mDefaultDataSubId="
                 + mDefaultDataSubId);
-        return mIsPowerSaveMode // battery saver mode
-                || !mIsOnMobileData // we aren't on mobile data
+        return !mIsOnMobileData // we aren't on mobile data
                 // this isn't the default data sim
                 || (mDefaultDataSubId != INVALID_SUBSCRIPTION_ID && subId != mDefaultDataSubId);
     }
