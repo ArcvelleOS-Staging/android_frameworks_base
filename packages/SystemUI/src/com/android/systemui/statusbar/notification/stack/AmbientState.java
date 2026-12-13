@@ -857,7 +857,15 @@ public class AmbientState implements Dumpable {
     }
 
     public void setTrackedHeadsUpRow(ExpandableNotificationRow row) {
+        // getTrackedHeadsUpRow() hides rows below the shelf. They still need to stop tracking.
+        ExpandableNotificationRow previous = mTrackedHeadsUpRow;
         mTrackedHeadsUpRow = row;
+        if (previous != null && previous != row) {
+            previous.setTrackingHeadsUp(false);
+        }
+        if (row != null) {
+            row.setTrackingHeadsUp(true);
+        }
     }
 
     /**

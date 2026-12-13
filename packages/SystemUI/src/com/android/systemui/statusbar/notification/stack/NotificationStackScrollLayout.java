@@ -5726,10 +5726,7 @@ public class NotificationStackScrollLayout
     }
 
     public void setTrackingHeadsUp(ExpandableNotificationRow row) {
-        ExpandableNotificationRow previous = mAmbientState.getTrackedHeadsUpRow();
         mAmbientState.setTrackedHeadsUpRow(row);
-        if (previous != null && previous != row) previous.setTrackingHeadsUp(false);
-        if (row != null) row.setTrackingHeadsUp(true);
     }
 
     public void forceNoOverlappingRendering(boolean force) {
