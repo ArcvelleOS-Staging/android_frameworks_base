@@ -30,6 +30,12 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.semantics.onLongClick as onSemanticLongClick
+import androidx.compose.ui.unit.LayoutDirection
+import com.android.systemui.res.R
 import kotlin.math.roundToInt
 
 @Composable
@@ -52,7 +58,12 @@ fun RingerSliderWidget(
     )
     val isDndEnabled by interactor.dndMode.collectAsState(initial = interactor.isDndEnabled())
 
-    var dragOffset by remember { mutableStateOf(targetPosition) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val dndLabel = stringResource(R.string.quick_settings_dnd_label)
+    val modeIndex = targetPosition.roundToInt().coerceIn(0, numModes - 1)
+    val currentLabel = if (isDndEnabled) dndLabel else availableModes[modeIndex].label
+    val currentLongClick by rememberUpdatedState(onLongClick)
+    var dragOffset by remember(interactor) { mutableStateOf(targetPosition) }
     var isDragging by remember { mutableStateOf(false) }
 
     val animatedPosition by animateFloatAsState(
@@ -64,7 +75,7 @@ fun RingerSliderWidget(
         label = "ringer_position"
     )
 
-    LaunchedEffect(targetPosition) {
+    LaunchedEffect(targetPosition, isDragging) {
         if (!isDragging) dragOffset = targetPosition
     }
 
@@ -85,40 +96,61 @@ fun RingerSliderWidget(
                     Modifier.border(theme.dozeStroke, Color.White, containerShape)
                 else border
             )
-            .pointerInput(interactor, onLongClick) {
+            .semantics {
+                stateDescription = currentLabel
+                if (!isDndEnabled) {
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        targetPosition, 0f..maxOffset, numModes - 2
+                    )
+                    setProgress { position ->
+                        if (!position.isFinite()) return@setProgress false
+                        interactor.setRingerMode(interactor.snapMode(position.coerceIn(0f, maxOffset)))
+                        true
+                    }
+                }
+                if (currentLongClick != null) {
+                    onSemanticLongClick(label = dndLabel) {
+                        currentLongClick?.invoke()
+                        true
+                    }
+                }
+            }
+            .pointerInput(interactor, rtl, isDndEnabled) {
                 detectTapGestures(
                     onTap = { tapOffset ->
                         if (isDndEnabled || size.width <= 0) return@detectTapGestures
                         val sectionWidth = size.width / numModes.toFloat()
-                        val snappedIndex = (tapOffset.x / sectionWidth).toInt()
+                        val x = if (rtl) size.width - tapOffset.x else tapOffset.x
+                        val snappedIndex = (x / sectionWidth).toInt()
                             .coerceIn(0, numModes - 1)
                         dragOffset = snappedIndex.toFloat()
                         interactor.setRingerMode(availableModes[snappedIndex].mode)
                     },
                     onLongPress = {
-                        onLongClick?.invoke()
+                        currentLongClick?.invoke()
                     }
                 )
             }
-            .pointerInput(interactor) {
+            .pointerInput(interactor, rtl) {
                 detectHorizontalDragGestures(
-                    onDragStart = { isDragging = true },
+                    onDragStart = { isDragging = !isDndEnabled },
                     onDragEnd = {
-                        isDragging = false
-                        if (!isDndEnabled) {
+                        if (isDragging && !isDndEnabled) {
                             interactor.setRingerMode(interactor.snapMode(dragOffset))
                         }
+                        isDragging = false
                     },
                     onDragCancel = {
                         isDragging = false
                     }
                 ) { change, dragAmount ->
                     change.consume()
-                    if (isDndEnabled) return@detectHorizontalDragGestures
+                    if (isDndEnabled || !isDragging) return@detectHorizontalDragGestures
                     val trackWidth = size.width - dimens.thumbSize.toPx()
                     if (trackWidth <= 0f) return@detectHorizontalDragGestures
                     val pixelPerUnit = trackWidth / maxOffset
-                    dragOffset = (dragOffset + (dragAmount / pixelPerUnit))
+                    val delta = if (rtl) -dragAmount else dragAmount
+                    dragOffset = (dragOffset + (delta / pixelPerUnit))
                         .coerceIn(0f, maxOffset)
                 }
             },
