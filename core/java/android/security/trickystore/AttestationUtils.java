@@ -46,6 +46,7 @@ public final class AttestationUtils {
     private static volatile boolean sBootKeyFallback;
     private static volatile boolean sBootHashFallback;
     private static volatile int sKeyMintAidlVersion;
+    private static volatile int sKeymasterHidlVersion;
 
     private AttestationUtils() {}
 
@@ -396,6 +397,9 @@ public final class AttestationUtils {
     }
 
     public static int getOsVersion() {
+        Integer fromRelease = osVersionFromRelease(
+                spoofedBuildField("RELEASE", Build.VERSION.RELEASE));
+        if (fromRelease != null) return fromRelease;
         switch (Build.VERSION.SDK_INT) {
             case Build.VERSION_CODES.Q: return 100000;
             case Build.VERSION_CODES.R: return 110000;
@@ -408,18 +412,145 @@ public final class AttestationUtils {
         }
     }
 
-    public static int getAttestVersion() {
-        final int sdkVersion = getSdkAttestVersion();
-        final int halVersion = getKeyMintAidlVersion();
-        if (halVersion > 0 && sdkVersion >= 100) {
-            return Math.min(sdkVersion, halVersion * 100);
+    private static Integer osVersionFromRelease(String release) {
+        if (release == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^(\\d{1,2})(?:\\.(\\d{1,2}))?").matcher(release.trim());
+        if (!m.find()) return null;
+        int major = Integer.parseInt(m.group(1));
+        int minor = m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
+        return major < 1 || major > 99 ? null : major * 10000 + minor * 100;
+    }
+
+    private static String spoofedBuildField(String key, String fallback) {
+        try {
+            String spoofed = android.security.pif.PlayIntegritySpoofService
+                    .getInstance().getSpoofedBuildField(key);
+            if (spoofed != null && !spoofed.isEmpty()) return spoofed;
+        } catch (Throwable ignored) {
         }
-        return sdkVersion;
+        return fallback;
+    }
+
+    public static int getAttestVersion() {
+        final int halVersion = getKeyMintAidlVersion();
+        if (halVersion > 0) {
+            // Cap at 3.0 since v400+ leaves require a build-matching module hash.
+            return Math.max(100, Math.min(halVersion * 100, 300));
+        }
+        final int hidlKm = getKeymasterHidlVersion();
+        if (hidlKm >= 40) {
+            return 4;
+        } else if (hidlKm >= 30) {
+            return 3;
+        }
+        return getSdkAttestVersion();
     }
 
     public static int getKeymasterVersion() {
         int attestVersion = getAttestVersion();
+        if (attestVersion < 100) {
+            int hidlKm = getKeymasterHidlVersion();
+            if (hidlKm > 0) return hidlKm;
+        }
         return attestVersion == 4 ? 41 : attestVersion;
+    }
+
+    private static int getKeymasterHidlVersion() {
+        int cached = sKeymasterHidlVersion;
+        if (cached != 0) return cached;
+        synchronized (AttestationUtils.class) {
+            cached = sKeymasterHidlVersion;
+            if (cached != 0) return cached;
+            int detected = findVintfKeymasterHidlVersion();
+            if (detected < 1) detected = findDeclaredKeymasterHidlVersion();
+            sKeymasterHidlVersion = detected > 0 ? detected : -1;
+            return sKeymasterHidlVersion;
+        }
+    }
+
+    private static int findVintfKeymasterHidlVersion() {
+        try {
+            String[] entries = VintfObject.getHalNamesAndVersions();
+            if (entries == null) return -1;
+            int best = -1;
+            for (String entry : entries) {
+                if (entry == null) continue;
+                String prefix = "android.hardware.keymaster@";
+                if (!entry.startsWith(prefix)) continue;
+                String ver = entry.substring(prefix.length());
+                if (ver.startsWith("4.1")) best = Math.max(best, 41);
+                else if (ver.startsWith("4.0")) best = Math.max(best, 40);
+                else if (ver.startsWith("3.0")) best = Math.max(best, 30);
+            }
+            return best;
+        } catch (RuntimeException | LinkageError e) {
+            return -1;
+        }
+    }
+
+    private static int findDeclaredKeymasterHidlVersion() {
+        final String[] dirs = {
+                "/vendor/etc/vintf", "/odm/etc/vintf",
+                "/system/etc/vintf", "/system_ext/etc/vintf"
+        };
+        int best = -1;
+        for (String dir : dirs) {
+            best = Math.max(best,
+                    readKeymasterHidlFromManifest(new File(dir, "manifest.xml")));
+            File[] fragments = new File(dir, "manifest").listFiles();
+            if (fragments == null) continue;
+            for (File fragment : fragments) {
+                if (fragment.isFile() && fragment.getName().endsWith(".xml")) {
+                    best = Math.max(best, readKeymasterHidlFromManifest(fragment));
+                }
+            }
+        }
+        return best;
+    }
+
+    private static int readKeymasterHidlFromManifest(File file) {
+        if (!file.isFile()) return -1;
+        int best = -1;
+        try (FileInputStream stream = new FileInputStream(file)) {
+            XmlPullParser parser = Xml.newPullParser();
+            parser.setInput(stream, "UTF-8");
+            boolean inKmHal = false;
+            String halName = null;
+            int ver = -1;
+            for (int event = parser.getEventType(); event != XmlPullParser.END_DOCUMENT;
+                    event = parser.next()) {
+                if (event == XmlPullParser.START_TAG) {
+                    String tag = parser.getName();
+                    if ("hal".equals(tag)) {
+                        String format = parser.getAttributeValue(null, "format");
+                        inKmHal = format == null || "hidl".equals(format);
+                        halName = null;
+                        ver = -1;
+                    } else if (inKmHal && "name".equals(tag)) {
+                        String text = parser.nextText().trim();
+                        if (halName == null) halName = text;
+                    } else if (inKmHal && "version".equals(tag)) {
+                        String v = parser.nextText().trim();
+                        if ("4.1".equals(v)) ver = Math.max(ver, 41);
+                        else if ("4.0".equals(v)) ver = Math.max(ver, 40);
+                        else if ("3.0".equals(v)) ver = Math.max(ver, 30);
+                    } else if (inKmHal && "fqname".equals(tag)) {
+                        String fq = parser.nextText().trim();
+                        if (fq.startsWith("@4.1::")) ver = Math.max(ver, 41);
+                        else if (fq.startsWith("@4.0::")) ver = Math.max(ver, 40);
+                        else if (fq.startsWith("@3.0::")) ver = Math.max(ver, 30);
+                    }
+                } else if (event == XmlPullParser.END_TAG && "hal".equals(parser.getName())) {
+                    if (inKmHal && "android.hardware.keymaster".equals(halName) && ver > 0) {
+                        best = Math.max(best, ver);
+                    }
+                    inKmHal = false;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return best;
     }
 
     private static int getSdkAttestVersion() {
@@ -648,7 +779,7 @@ public final class AttestationUtils {
             Integer parsed = parsePatchLevel(level.system, isLong);
             if (parsed != null) return parsed;
         }
-        return convertPatchLevel(Build.VERSION.SECURITY_PATCH, isLong);
+        return getFallbackPatchLevel(isLong);
     }
 
     private static int getVendorPatchLevelFromConfig(
@@ -656,10 +787,13 @@ public final class AttestationUtils {
         if (level != null && level.vendor != null) {
             Integer parsed = parsePatchLevel(level.vendor, isLong);
             if (parsed != null) return parsed;
+            if ("prop".equalsIgnoreCase(level.vendor.trim())) {
+                return convertFirstValidPatchLevel(isLong,
+                        "ro.vendor.build.security_patch",
+                        "ro.vendor.build.version.security_patch");
+            }
         }
-        return convertFirstValidPatchLevel(isLong,
-                "ro.vendor.build.security_patch",
-                "ro.vendor.build.version.security_patch");
+        return getFallbackPatchLevel(isLong);
     }
 
     private static int getBootPatchLevelFromConfig(
@@ -667,12 +801,15 @@ public final class AttestationUtils {
         if (level != null && level.boot != null) {
             Integer parsed = parsePatchLevel(level.boot, isLong);
             if (parsed != null) return parsed;
+            if ("prop".equalsIgnoreCase(level.boot.trim())) {
+                return convertFirstValidPatchLevel(isLong,
+                        "ro.boot.security_patch",
+                        "ro.bootimage.build.version.security_patch",
+                        "ro.vendor.build.security_patch",
+                        "ro.vendor.build.version.security_patch");
+            }
         }
-        return convertFirstValidPatchLevel(isLong,
-                "ro.boot.security_patch",
-                "ro.bootimage.build.version.security_patch",
-                "ro.vendor.build.security_patch",
-                "ro.vendor.build.version.security_patch");
+        return getFallbackPatchLevel(isLong);
     }
 
     public static int getPatchLevel(boolean isLong) {
@@ -752,16 +889,27 @@ public final class AttestationUtils {
                 : date[0] * 100 + date[1];
     }
 
+    private static int getFallbackPatchLevel(boolean isLong) {
+        String patch = spoofedBuildField("SECURITY_PATCH",
+                SystemProperties.get("ro.build.version.security_patch", ""));
+        if (patch != null && !patch.isEmpty()) {
+            Integer parsed = parsePatchLevel(patch, isLong);
+            if (parsed != null) return parsed;
+        }
+        java.time.YearMonth now = java.time.YearMonth.now(java.time.ZoneOffset.UTC);
+        int year = now.getYear();
+        int month = now.getMonthValue();
+        return isLong ? year * 10000 + month * 100 + 5 : year * 100 + month;
+    }
+
     public static int convertPatchLevel(String patchString, boolean isLong) {
         int[] date = parsePatchDate(patchString);
         if (date != null) {
             return isLong ? date[0] * 10000 + date[1] * 100 + date[2]
                     : date[0] * 100 + date[1];
         }
-        // Retain the previous fixed fallback instead of asserting today's date is a
-        // device security patch. Invalid configured patch levels are ignored above.
         Log.e(TAG, "Invalid patch level format: " + patchString);
-        return 202404;
+        return getFallbackPatchLevel(isLong);
     }
 
     public static byte[] computeModuleHash() {

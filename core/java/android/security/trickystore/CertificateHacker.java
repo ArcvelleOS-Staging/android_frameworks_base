@@ -49,7 +49,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * @hide
@@ -57,13 +56,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class CertificateHacker {
     private static final String TAG = "CertificateHacker";
 
-    private static final Map<String, String> sLeafAlgorithms = new ConcurrentHashMap<>();
-
     private CertificateHacker() {}
-
-    public static void clearLeafAlgorithms() {
-        sLeafAlgorithms.clear();
-    }
 
     public static Certificate[] hackCertificateChain(Certificate[] chain) {
         return hackCertificateChain(chain, null);
@@ -455,13 +448,5 @@ public final class CertificateHacker {
         } catch (Exception e) {
             return null;
         }
-    }
-
-    public static void storeLeafAlgorithm(String alias, int uid, String algorithm) {
-        sLeafAlgorithms.put(alias + "_" + uid, algorithm);
-    }
-
-    public static String getLeafAlgorithm(String alias, int uid) {
-        return sLeafAlgorithms.remove(alias + "_" + uid);
     }
 }
