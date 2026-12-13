@@ -134,8 +134,11 @@ public class ClipboardListener implements
         if (!mClipboardManagerForUser.hasPrimaryClip()) {
             return;
         }
-        if (Settings.Secure.getIntForUser(mContext.getContentResolver(),
-                Settings.Secure.SHOW_CLIPBOARD_OVERLAY, 1, mUserTracker.getUserId()) == 0) {
+
+        final boolean showOverlay = Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                Settings.Secure.SHOW_CLIPBOARD_OVERLAY, 1, mUserTracker.getUserId()) != 0;
+        // Skip reading the clip unless we need the preview or the locked/setup toast.
+        if (!showOverlay && !mKeyguardManagerForUser.isDeviceLocked() && isUserSetupComplete()) {
             return;
         }
 
@@ -164,6 +167,11 @@ public class ClipboardListener implements
                 mUiEventLogger.log(CLIPBOARD_TOAST_SHOWN, 0, clipSource);
                 mClipboardToast.showCopiedToast();
             }
+            return;
+        }
+
+        // The device may have been unlocked while reading the clip.
+        if (!showOverlay) {
             return;
         }
 
