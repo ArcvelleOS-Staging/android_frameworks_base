@@ -21,10 +21,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
-import android.os.Vibrator
+import android.os.UserManager
+import android.os.VibratorManager
+import com.android.systemui.res.R
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.channels.awaitClose
@@ -53,18 +55,22 @@ data class RingerModeOption(
     val label: String
 )
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class RingerModeInteractorImpl(
     private val context: Context,
     private val audioManager: AudioManager,
     private val notificationManager: NotificationManager
 ) : RingerModeInteractor {
 
-    private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    private val userManager = context.getSystemService(UserManager::class.java)
+
+    private fun canAdjustVolume(): Boolean =
+        userManager?.hasUserRestriction(UserManager.DISALLOW_ADJUST_VOLUME) != true
+
+    private val vibrator = context.getSystemService(VibratorManager::class.java)?.defaultVibrator
     private val hasVibrator: Boolean = vibrator?.hasVibrator() == true
 
     override val ringerMode: Flow<Int> = callbackFlow {
-        trySend(audioManager.ringerModeInternal)
-
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action == AudioManager.INTERNAL_RINGER_MODE_CHANGED_ACTION) {
@@ -74,13 +80,12 @@ class RingerModeInteractorImpl(
         }
 
         val filter = IntentFilter(AudioManager.INTERNAL_RINGER_MODE_CHANGED_ACTION)
-        context.registerReceiver(receiver, filter)
+        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        trySend(getCurrentMode())
         awaitClose { context.unregisterReceiver(receiver) }
     }.distinctUntilChanged()
 
     override val dndMode: Flow<Boolean> = callbackFlow {
-        trySend(isDndEnabled())
-
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action == NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED) {
@@ -90,8 +95,8 @@ class RingerModeInteractorImpl(
         }
 
         val filter = IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
-        context.registerReceiver(receiver, filter)
-
+        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        trySend(isDndEnabled())
         awaitClose {
             context.unregisterReceiver(receiver)
         }
@@ -100,17 +105,23 @@ class RingerModeInteractorImpl(
     override fun getCurrentMode(): Int = audioManager.ringerModeInternal
 
     override fun setRingerMode(mode: Int) {
-        audioManager.ringerModeInternal = mode
+        if (!canAdjustVolume() || isDndEnabled()) return
+        if (mode == AudioManager.RINGER_MODE_VIBRATE && !hasVibrator) return
+        try {
+            audioManager.ringerModeInternal = mode
+        } catch (e: SecurityException) {
+            android.util.Log.w("RingerSlider", "Ringer adjustment denied", e)
+        }
     }
 
     override fun getAvailableRingerModes(): List<RingerModeOption> {
         val modes = mutableListOf(
-            RingerModeOption(AudioManager.RINGER_MODE_NORMAL, Icons.Filled.VolumeUp, "Normal"),
-            RingerModeOption(AudioManager.RINGER_MODE_SILENT, Icons.Filled.VolumeOff, "Silent")
+            RingerModeOption(AudioManager.RINGER_MODE_NORMAL, Icons.AutoMirrored.Filled.VolumeUp, context.getString(R.string.volume_ringer_status_normal)),
+            RingerModeOption(AudioManager.RINGER_MODE_SILENT, Icons.AutoMirrored.Filled.VolumeOff, context.getString(R.string.volume_ringer_status_silent))
         )
 
         if (hasVibrator) {
-            modes.add(1, RingerModeOption(AudioManager.RINGER_MODE_VIBRATE, Icons.Filled.Vibration, "Vibrate"))
+            modes.add(1, RingerModeOption(AudioManager.RINGER_MODE_VIBRATE, Icons.Filled.Vibration, context.getString(R.string.volume_ringer_status_vibrate)))
         }
 
         return modes
@@ -145,6 +156,11 @@ class RingerModeInteractorImpl(
         } else {
             NotificationManager.INTERRUPTION_FILTER_PRIORITY
         }
-        notificationManager.setInterruptionFilter(newFilter)
+        if (!canAdjustVolume()) return
+        try {
+            notificationManager.setInterruptionFilter(newFilter)
+        } catch (e: SecurityException) {
+            android.util.Log.w("RingerSlider", "Interruption policy change denied", e)
+        }
     }
 }

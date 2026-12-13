@@ -184,7 +184,9 @@ fun ContentScope.Tile(
                 tileHapticsViewModelFactory.create(tile)
             }
 
-        if (tile.spec.spec == "sound" && !iconOnly) {
+        if (tile.spec.spec == "sound" && !iconOnly &&
+            uiState.visualState != android.service.quicksettings.Tile.STATE_UNAVAILABLE
+        ) {
             QSTileRingerSlider(
                 modifier = modifier.verticalSquish(squishiness)
             )
