@@ -95,6 +95,7 @@ internal class LocalLockscreenSmartspaceSource(
     private var widgetHost: WeatherWidgetHost? = null
     private var widgetHostView: WeatherWidgetHostView? = null
     private var widgetId = -1
+    private var widgetGeneration = 0
     private var widgetBound = false
     private var widgetListening = false
 
@@ -157,7 +158,6 @@ internal class LocalLockscreenSmartspaceSource(
         } catch (t: Throwable) {
             Log.w(TAG, "Unable to register local smartspace receiver", t)
         }
-        registerOmniJawsBroadcastObserver()
         refreshWeatherSource()
         onChanged()
     }
@@ -505,9 +505,14 @@ internal class LocalLockscreenSmartspaceSource(
             val providerInfo =
                 widgetManager.installedProviders.firstOrNull { it.provider == providerComp }
                     ?: return
+            val generation = ++widgetGeneration
             val host = WeatherWidgetHost(userCtx, WEATHER_WIDGET_HOST_ID) { text, bmp ->
                 handler.post {
-                    if (!started) return@post
+                    // A queued widget update can outlive a user or weather source change.
+                    if (!started || !widgetBound || generation != widgetGeneration ||
+                        userCtx.userId != userTracker.userId) {
+                        return@post
+                    }
                     val bmpGen = bmp?.generationId ?: 0
                     if (text == weatherText && bmpGen == weatherBmpGen) return@post
                     weatherText = text
@@ -560,6 +565,7 @@ internal class LocalLockscreenSmartspaceSource(
     }
 
     private fun unbindWeatherWidget() {
+        widgetGeneration++
         if (widgetListening) {
             try {
                 widgetHost?.stopListening()
