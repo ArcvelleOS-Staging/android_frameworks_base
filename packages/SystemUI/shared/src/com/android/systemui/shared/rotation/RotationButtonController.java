@@ -256,8 +256,8 @@ public class RotationButtonController {
         mButtonEnabled = Settings.System.getIntForUser(mContext.getContentResolver(),
                 Settings.System.ENABLE_ROTATION_BUTTON, 1,
                 mCanObserveAllUsers ? UserHandle.USER_CURRENT : UserHandle.myUserId()) == 1;
-        if (!mButtonEnabled && mRotationButton != null) {
-            setRotateSuggestionButtonState(false, true);
+        if (!mButtonEnabled) {
+            onRotationSuggestionsDisabled();
         }
     }
 
@@ -626,7 +626,7 @@ public class RotationButtonController {
     }
 
     private void showPendingRotationButtonIfNeeded() {
-        if (canShowRotationButton() && mPendingRotationSuggestion) {
+        if (mButtonEnabled && mPendingRotationSuggestion && canShowRotationButton()) {
             showAndLogRotationSuggestion();
         }
     }
@@ -714,7 +714,9 @@ public class RotationButtonController {
     }
 
     private void onRotationSuggestionsDisabled() {
-        // Immediately hide the rotate button and clear any planned removal
+        // Hiding an already invisible button returns before clearing pending suggestions.
+        mPendingRotationSuggestion = false;
+        mUiHandler.removeCallbacks(mCancelPendingRotationProposal);
         setRotateSuggestionButtonState(false /* visible */, true /* force */);
         mUiHandler.removeCallbacks(mRemoveRotationProposal);
     }
