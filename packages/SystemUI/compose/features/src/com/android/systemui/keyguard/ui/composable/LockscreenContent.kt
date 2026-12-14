@@ -20,7 +20,9 @@ import android.view.View
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +34,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.content.state.TransitionState
@@ -147,6 +153,28 @@ class LockscreenContent(
         DisposableEffect(view) {
             val handle = clockInteractor.clockEventController.bind(view)
             onDispose { handle.dispose() }
+        }
+
+        viewModel.mediaArtwork?.let { artwork ->
+            Image(
+                bitmap = artwork.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier =
+                    Modifier.fillMaxSize()
+                        .graphicsLayer {
+                            alpha =
+                                minOf(
+                                    viewModel.alpha,
+                                    viewModel.nonAuthUIAlpha,
+                                    contentAlphaAnimatable.value,
+                                )
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(Color.Black.copy(alpha = 0.60f))
+                        },
+            )
         }
 
         LockscreenBehindScrim(
