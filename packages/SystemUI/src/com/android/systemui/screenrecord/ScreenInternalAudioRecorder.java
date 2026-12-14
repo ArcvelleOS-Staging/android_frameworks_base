@@ -49,7 +49,7 @@ public class ScreenInternalAudioRecorder {
     private long mTotalBytes;
     private MediaMuxer mMuxer;
     private boolean mMic;
-    private boolean mStarted;
+    private volatile boolean mStarted;
 
     private int mTrackId = -1;
 
