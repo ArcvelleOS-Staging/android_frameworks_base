@@ -2469,12 +2469,15 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
             mDisabledComponentsList = new ArrayList<ComponentName>();
             enableComponents(mContext.getResources().getStringArray(
                     com.android.internal.R.array.config_deviceDisabledComponents), false);
-            enableComponents(mContext.getResources().getStringArray(
-                    com.android.internal.R.array.config_globallyDisabledComponents), false);
-
-            // Enable components marked for forced-enable at build-time
-            enableComponents(mContext.getResources().getStringArray(
-                    com.android.internal.R.array.config_forceEnabledComponents), true);
+            // A product can override a global default. Keep device-specific blocks intact.
+            final String[] forcedComponents = mContext.getResources().getStringArray(
+                    com.android.internal.R.array.config_forceEnabledComponents);
+            final List<String> globalBlocks = new ArrayList<>(Arrays.asList(
+                    mContext.getResources().getStringArray(
+                            com.android.internal.R.array.config_globallyDisabledComponents)));
+            globalBlocks.removeAll(Arrays.asList(forcedComponents));
+            enableComponents(globalBlocks.toArray(new String[0]), false);
+            enableComponents(forcedComponents, true);
 
             // If this is first boot after an OTA, then we need to clear code cache directories.
             // Note that we do *not* clear the application profiles. These remain valid
@@ -2683,6 +2686,9 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
             ComponentName cn = ComponentName.unflattenFromString(name);
             if (!enable) {
                 mDisabledComponentsList.add(cn);
+            } else if (mDisabledComponentsList.contains(cn)) {
+                // An explicit device block takes precedence over a product default.
+                continue;
             }
             Slog.v(TAG, "Changing enabled state of " + name + " to " + enable);
             String className = cn.getClassName();
