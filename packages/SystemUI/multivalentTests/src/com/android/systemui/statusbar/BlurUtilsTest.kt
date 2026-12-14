@@ -105,6 +105,22 @@ class BlurUtilsTest : SysuiTestCase() {
     }
 
     @Test
+    fun preparedBlurCancelledInSameFrameEndsEarlyWakeup() {
+        val surfaceControl = mock(SurfaceControl::class.java)
+        val viewRootImpl = mock(ViewRootImpl::class.java)
+        `when`(viewRootImpl.surfaceControl).thenReturn(surfaceControl)
+        `when`(surfaceControl.isValid).thenReturn(true)
+        `when`(transaction.setEarlyWakeupStart(ArgumentMatchers.any())).thenReturn(transaction)
+
+        blurUtils.prepareBlur(10)
+        verify(transaction).setEarlyWakeupStart(ArgumentMatchers.any())
+        blurUtils.applyBlur(viewRootImpl, 0, false)
+        verify(syncRTTransactionApplier).scheduleApply(captor.capture())
+        SyncRtSurfaceTransactionApplier.applyParams(transaction, captor.value, FloatArray(0))
+        verify(transaction).setEarlyWakeupEnd(ArgumentMatchers.any())
+    }
+
+    @Test
     fun testEarlyWakeUp() {
         val radius = 10
         val surfaceControl = mock(SurfaceControl::class.java)
@@ -129,6 +145,8 @@ class BlurUtilsTest : SysuiTestCase() {
 
     inner class TestableBlurUtils :
         BlurUtils(resources, blurConfig, crossWindowBlurListeners, dumpManager) {
+        override fun createTransaction(): SurfaceControl.Transaction = transaction
+
         var blursEnabled = true
         override val transactionApplier: SyncRtSurfaceTransactionApplier
             get() = syncRTTransactionApplier
