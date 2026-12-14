@@ -34,11 +34,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalView
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.content.state.TransitionState
@@ -157,7 +161,8 @@ class LockscreenContent(
 
         viewModel.mediaArtwork?.let { artwork ->
             Image(
-                bitmap = artwork.asImageBitmap(),
+                bitmap = artwork.bitmap.asImageBitmap(),
+                colorFilter = remember(artwork.filter) { artworkColorFilter(artwork.filter) },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier =
@@ -172,8 +177,9 @@ class LockscreenContent(
                         }
                         .drawWithContent {
                             drawContent()
-                            drawRect(Color.Black.copy(alpha = 0.60f))
-                        },
+                            drawRect(Color.Black.copy(alpha = artwork.dimPercent / 100f))
+                        }
+                        .blur(artwork.blurDp.dp),
             )
         }
 
@@ -237,4 +243,28 @@ private class KeyguardTransitionAnimationCallbackImpl(
             else -> null
         }
     }
+}
+
+private fun artworkColorFilter(style: Int): ColorFilter? {
+    val matrix = when (style) {
+        1 -> ColorMatrix().apply { setToSaturation(0f) }
+        2 -> ColorMatrix(
+            floatArrayOf(
+                0.393f, 0.769f, 0.189f, 0f, 0f,
+                0.349f, 0.686f, 0.168f, 0f, 0f,
+                0.272f, 0.534f, 0.131f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            )
+        )
+        3 -> ColorMatrix(
+            floatArrayOf(
+                -1f, 0f, 0f, 0f, 255f,
+                0f, -1f, 0f, 0f, 255f,
+                0f, 0f, -1f, 0f, 255f,
+                0f, 0f, 0f, 1f, 0f,
+            )
+        )
+        else -> return null
+    }
+    return ColorFilter.colorMatrix(matrix)
 }
