@@ -68,7 +68,6 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
@@ -261,13 +260,15 @@ fun Expandable(
 
     /** Set the current element size as this Expandable size. */
     fun Modifier.updateExpandableSize(): Modifier {
-        return this.onGloballyPositioned { coords ->
-            thisExpandableSize =
-                coords
-                    .findRootCoordinates()
-                    // Make sure that we report the actual size, and not the visual/clipped one.
-                    .localBoundingBoxOf(coords, clipBounds = false)
-                    .size
+        return this.onPlaced { coords ->
+            if (coords.isAttached) {
+                thisExpandableSize =
+                    coords
+                        .findRootCoordinates()
+                        // Make sure that we report the actual size, and not the visual/clipped one.
+                        .localBoundingBoxOf(coords, clipBounds = false)
+                        .size
+            }
         }
     }
 
@@ -317,7 +318,11 @@ fun Expandable(
                     .registerSource(controller.transitionSource, expandable)
                     .then(minInteractiveSizeModifier)
                     .drawWithContent { /* Don't draw anything when the dialog is shown. */ }
-                    .onGloballyPositioned { controller.boundsInComposeViewRoot = it.boundsInRoot() }
+                    .onPlaced {
+                        if (it.isAttached) {
+                            controller.boundsInComposeViewRoot = it.boundsInRoot()
+                        }
+                    }
             ) {
                 wrappedContent(expandable)
             }
@@ -339,7 +344,7 @@ fun Expandable(
                     )
                     .animatedBackground(color, shape = shape)
                     .border(controller)
-                    .onGloballyPositioned {
+                    .onPlaced {
                         if (it.isAttached) {
                             controller.boundsInComposeViewRoot = it.boundsInRoot()
                         }
@@ -393,11 +398,11 @@ private fun Modifier.expandable(
     onClickLabel: String? = null,
     interactionSource: MutableInteractionSource? = null,
 ): Modifier {
-    val graphicsLayer = rememberGraphicsLayer()
-
     val isAnimating = controller.isAnimating
     val showDialog = controller.isDialogShowing
-    if (isAnimating || (dynamicTargetResolutionEnabled() && showDialog)) {
+    val needsOverlayLayer = isAnimating || (dynamicTargetResolutionEnabled() && showDialog)
+    val graphicsLayer = if (needsOverlayLayer) rememberGraphicsLayer() else null
+    if (needsOverlayLayer && graphicsLayer != null) {
         FullScreenComposeViewInOverlay(controller.overlay) { view ->
             Modifier.then(DrawExpandableInOverlayElement(view, controller, graphicsLayer))
         }
@@ -421,11 +426,14 @@ private fun Modifier.expandable(
                 controller.boundsInComposeViewRoot = coords.boundsInRoot()
             }
         }
-        .drawWithContent {
-            graphicsLayer.record { this@drawWithContent.drawContent() }
-
-            if (drawContent) {
-                drawLayer(graphicsLayer)
+        .thenIf(graphicsLayer != null || !drawContent) {
+            Modifier.drawWithContent {
+                if (graphicsLayer != null) {
+                    graphicsLayer.record { this@drawWithContent.drawContent() }
+                    if (drawContent) {
+                        drawLayer(graphicsLayer)
+                    }
+                }
             }
         }
 }
