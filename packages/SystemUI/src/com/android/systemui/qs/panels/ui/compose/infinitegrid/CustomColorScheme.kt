@@ -27,6 +27,7 @@ import android.view.CrossWindowBlurListeners
 import android.view.CrossWindowBlurListeners.CROSS_WINDOW_BLUR_SUPPORTED
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -94,7 +95,12 @@ private object AlternateColorState {
     }
 }
 
-class CustomColorScheme(private val context: Context) {
+internal val LocalQsAlternateColor = compositionLocalOf<Boolean?> { null }
+
+class CustomColorScheme(
+    private val context: Context,
+    private val alternate: Boolean? = null,
+) {
 
     private fun supportsBlursOnWindows(): Boolean {
         return BlurSupportState.isBlurSupported(context)
@@ -104,7 +110,7 @@ class CustomColorScheme(private val context: Context) {
         get() {
             val colorRes =
                 if (supportsBlursOnWindows()) {
-                    if (AlternateColorState.isAlternateColorEnabled(context)) {
+                    if (alternate ?: AlternateColorState.isAlternateColorEnabled(context)) {
                         com.android.internal.R.color.customColorSurfaceEffect2
                     } else {
                         com.android.internal.R.color.customColorSurfaceEffect1
@@ -119,6 +125,6 @@ class CustomColorScheme(private val context: Context) {
         val current: CustomColorScheme
             @Composable
             @ReadOnlyComposable
-            get() = CustomColorScheme(LocalContext.current)
+            get() = CustomColorScheme(LocalContext.current, LocalQsAlternateColor.current)
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.android.compose.animation.scene.ContentScope
+import com.android.systemui.qs.ui.composable.LocalSceneQsOptions
 import com.android.systemui.shade.ui.ShadeColors
 
 /** Scrim for QS/Shade, this will fill the max size, so it should be inside a Box like layout. */
@@ -52,6 +53,7 @@ private fun scrimColor(isTransparencyEnabled: Boolean): Color {
             context = LocalContext.current,
             blurSupported = isTransparencyEnabled,
             withScrim = true,
+            singleTone = LocalSceneQsOptions.current.singleTone,
         )
     )
 }

@@ -105,6 +105,7 @@ import com.android.systemui.common.ui.compose.windowinsets.LocalScreenCornerRadi
 import com.android.systemui.notifications.intelligence.rules.shared.NmContextualDisplayLaunch
 import com.android.systemui.notifications.intelligence.rules.ui.viewmodel.NotificationRulesParentViewModel
 import com.android.systemui.notifications.ui.YSpace
+import com.android.systemui.qs.ui.composable.LocalSceneQsOptions
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.session.ui.composable.sessionCoroutineScope
@@ -414,6 +415,7 @@ fun ContentScope.NestedScrollingNotificationPanel(
                 // composite colors of the Scene Scrim, and the Notification Scrim to achieve the
                 // same color as  in the shade types where we are NOT punching a hole.
                 composited = shouldPunchHoleBehindScrim,
+                singleTone = LocalSceneQsOptions.current.singleTone,
             )
         )
     val expansionFraction by viewModel.expandFraction.collectAsStateWithLifecycle(0f)

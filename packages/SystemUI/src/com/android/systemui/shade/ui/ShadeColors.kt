@@ -33,7 +33,15 @@ object ShadeColors {
      * @return color for the shade panel.
      */
     @JvmStatic
-    fun shadePanel(context: Context, blurSupported: Boolean, withScrim: Boolean): Int {
+    fun shadePanel(context: Context, blurSupported: Boolean, withScrim: Boolean): Int =
+        shadePanel(context, blurSupported, withScrim, singleTone = null)
+
+    internal fun shadePanel(
+        context: Context,
+        blurSupported: Boolean,
+        withScrim: Boolean,
+        singleTone: Boolean?,
+    ): Int {
         return if (blurSupported) {
             if (withScrim) {
                 ColorUtils.compositeColors(
@@ -44,7 +52,7 @@ object ShadeColors {
                 shadePanelStandard(context)
             }
         } else {
-            shadePanelFallback(context)
+            shadePanelFallback(context, singleTone ?: isSingleQsToneEnabled(context))
         }
     }
 
@@ -69,11 +77,22 @@ object ShadeColors {
      * Background color of the rounded cornered rect behind Notifications in Single- or SplitShade.
      */
     @JvmStatic
+    @JvmOverloads
     fun classicShadeNotificationScrimBg(
         context: Context,
         blurSupported: Boolean,
         composited: Boolean,
+        singleTone: Boolean? = null,
     ): Int {
+        if (singleTone == true) {
+            // Refill a punched-out panel with the exact scene color. On a continuous
+            // panel the surface underneath already supplies that color.
+            return if (composited) {
+                shadePanel(context, blurSupported, withScrim = true, singleTone = true)
+            } else {
+                Color.TRANSPARENT
+            }
+        }
         val surfaceEffect0Color =
             context.resources.getColor(
                 com.android.internal.R.color.customColorSurfaceEffect0,
@@ -84,7 +103,8 @@ object ShadeColors {
             return surfaceEffect0Color
         }
         // SingleShade
-        val shadePanelWithScrim = shadePanel(context, blurSupported, withScrim = true)
+        val shadePanelWithScrim =
+            shadePanel(context, blurSupported, withScrim = true, singleTone = singleTone)
         return ColorUtils.compositeColors(surfaceEffect0Color, shadePanelWithScrim)
     }
 
@@ -107,8 +127,8 @@ object ShadeColors {
     }
 
     @JvmStatic
-    private fun shadePanelFallback(context: Context): Int {
-        return if (isSingleQsToneEnabled(context)) {
+    private fun shadePanelFallback(context: Context, singleTone: Boolean): Int {
+        return if (singleTone) {
             context.getColor(R.color.single_tone_shade_panel_fallback)
         } else {
             context.getColor(R.color.shade_panel_fallback)

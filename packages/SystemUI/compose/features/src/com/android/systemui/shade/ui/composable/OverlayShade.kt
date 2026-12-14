@@ -52,6 +52,7 @@ import com.android.compose.modifiers.thenIf
 import com.android.mechanics.behavior.VerticalExpandContainerSpec
 import com.android.mechanics.behavior.verticalExpandContainerBackground
 import com.android.mechanics.compose.modifier.motionDriver
+import com.android.systemui.qs.ui.composable.LocalSceneQsOptions
 import com.android.systemui.qs.ui.composable.TileRevealFlag
 import com.android.systemui.res.R
 import com.android.systemui.scene.ui.composable.LocalSceneContainerPreloadedResources
@@ -238,6 +239,7 @@ object OverlayShade {
                     context = LocalContext.current,
                     blurSupported = transparencyEnabled,
                     withScrim = false,
+                    singleTone = LocalSceneQsOptions.current.singleTone,
                 )
             )
         }
