@@ -542,6 +542,14 @@ public class ComputerEngine implements Computer {
         if (Process.isIsolated(callingUid) || Process.isSdkSandboxUid(callingUid)) return false;
         if (PACKAGES_SHOULD_NOT_HIDE.contains(targetPackage)) return false;
 
+        // Let Android apply its normal visibility rules to the active policy owner.
+        final ProtectedPackages protectedPackages = mService.mProtectedPackages;
+        if (protectedPackages != null && targetPackage.equals(
+                protectedPackages.getDeviceOwnerOrProfileOwnerPackage(
+                        UserHandle.getUserId(callingUid)))) {
+            return false;
+        }
+
         int uid = callingUid;
         if (Process.isSdkSandboxUid(uid)) {
             uid = getBaseSdkSandboxUid();
