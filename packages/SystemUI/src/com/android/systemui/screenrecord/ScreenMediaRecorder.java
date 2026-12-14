@@ -32,8 +32,8 @@ import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
-import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
 import android.media.MediaRecorder;
@@ -213,12 +213,23 @@ public class ScreenMediaRecorder {
         if (mMaxRefreshRate != 0 && refreshRate > mMaxRefreshRate) {
             refreshRate = mMaxRefreshRate;
         }
-        VideoParameters videoParameters = getSupportedSize(metrics.widthPixels,
-                metrics.heightPixels, refreshRate);
+        MediaCodecInfo[] codecs = new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos();
+        VideoParameters videoParameters = mHEVC
+                ? getSupportedSize(codecs, MediaFormat.MIMETYPE_VIDEO_HEVC, metrics.widthPixels,
+                        metrics.heightPixels, refreshRate)
+                : null;
+        boolean useHevc = videoParameters != null;
+        if (!useHevc) {
+            videoParameters = getSupportedSize(codecs, MediaFormat.MIMETYPE_VIDEO_AVC,
+                    metrics.widthPixels, metrics.heightPixels, refreshRate);
+            if (videoParameters == null) {
+                throw new IOException("No supported screen recording encoder");
+            }
+        }
         int videoFrameRateToResolutionRatio =
                 mLowQuality ? LOW_VIDEO_FRAME_RATE_TO_RESOLUTION_RATIO
                 : VIDEO_FRAME_RATE_TO_RESOLUTION_RATIO;
-        if (!mHEVC) {
+        if (!useHevc) {
             mMediaRecorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
             mMediaRecorder.setVideoEncodingProfileLevel(
                     MediaCodecInfo.CodecProfileLevel.AVCProfileMain,
@@ -226,12 +237,8 @@ public class ScreenMediaRecorder {
                             ? MediaCodecInfo.CodecProfileLevel.AVCLevel32
                             : getAvcProfileLevelCodeByName(mAvcProfileLevel));
         } else {
+            // Let the encoder choose a level for the negotiated size and frame rate.
             mMediaRecorder.setVideoEncoder(MediaRecorder.VideoEncoder.HEVC);
-            mMediaRecorder.setVideoEncodingProfileLevel(
-                    MediaCodecInfo.CodecProfileLevel.HEVCProfileMain,
-                    mLowQuality
-                            ? MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel31
-                            : MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel41);
         }
         mMediaRecorder.setVideoSize(videoParameters.mWidth, videoParameters.mHeight);
         mMediaRecorder.setVideoFrameRate(videoParameters.mRefreshRate);
@@ -294,87 +301,42 @@ public class ScreenMediaRecorder {
         }
     }
 
-    /**
-     * Find the highest supported screen resolution and refresh rate for the given dimensions on
-     * this device, up to actual size and given rate.
-     * If possible this will return the same values as given, but values may be smaller on some
-     * devices.
-     *
-     * @param screenWidth  Actual pixel width of screen
-     * @param screenHeight Actual pixel height of screen
-     * @param refreshRate  Desired refresh rate
-     * @return returns {@link VideoParameters} for the screen recording.
-     */
-    private VideoParameters getSupportedSize(final int screenWidth, final int screenHeight,
-            int refreshRate)
-            throws IOException {
-        String videoType = MediaFormat.MIMETYPE_VIDEO_AVC;
-
-        // Get max size from the encoder,
-        // implicitly decoder supports this size and
-        // ensure recordings will be playable on device
-        MediaCodec encoder = MediaCodec.createEncoderByType(videoType);
-        MediaCodecInfo.VideoCapabilities vc = encoder.getCodecInfo().getCapabilitiesForType(
-                        videoType)
-                .getVideoCapabilities();
-        encoder.release();
-
-        // Check if we can support screen size as-is
-        int width = vc.getSupportedWidths().getUpper();
-        int height = vc.getSupportedHeights().getUpper();
-
-        int screenWidthAligned = screenWidth;
-        if (screenWidthAligned % vc.getWidthAlignment() != 0) {
-            screenWidthAligned -= (screenWidthAligned % vc.getWidthAlignment());
-        }
-        int screenHeightAligned = screenHeight;
-        if (screenHeightAligned % vc.getHeightAlignment() != 0) {
-            screenHeightAligned -= (screenHeightAligned % vc.getHeightAlignment());
-        }
-
-        if (width >= screenWidthAligned && height >= screenHeightAligned
-                && vc.isSizeSupported(screenWidthAligned, screenHeightAligned)) {
-            // Desired size is supported, now get the rate
-            int maxRate = getSupportedFrameRateFor(vc, screenWidthAligned, screenHeightAligned);
-
-            if (maxRate < refreshRate) {
-                refreshRate = maxRate;
+    @Nullable
+    private VideoParameters getSupportedSize(MediaCodecInfo[] codecs, String videoType,
+            int screenWidth, int screenHeight, int refreshRate) {
+        // Match the HEVC switch in the recording dialog, including for callers that skip it.
+        boolean hevc = MediaFormat.MIMETYPE_VIDEO_HEVC.equals(videoType);
+        for (MediaCodecInfo codec : codecs) {
+            if (!codec.isEncoder() || (hevc && !codec.isHardwareAccelerated())) {
+                continue;
             }
-            VideoParameters parameters = new VideoParameters(
-                    /* mWidth= */ screenWidthAligned,
-                    /* mHeight= */ screenHeightAligned,
-                    /* mRefreshRate= */ refreshRate
-            );
-            Log.d(TAG, "Screen size supported with parameters: " + parameters);
-            return parameters;
+            for (String type : codec.getSupportedTypes()) {
+                if (!videoType.equalsIgnoreCase(type)) {
+                    continue;
+                }
+                MediaCodecInfo.VideoCapabilities vc =
+                        codec.getCapabilitiesForType(type).getVideoCapabilities();
+                if (vc == null) {
+                    continue;
+                }
+                double scale = Math.min(1.0, Math.min(
+                        (double) vc.getSupportedWidths().getUpper() / screenWidth,
+                        (double) vc.getSupportedHeights().getUpper() / screenHeight));
+                int width = (int) (screenWidth * scale);
+                int height = (int) (screenHeight * scale);
+                width -= width % vc.getWidthAlignment();
+                height -= height % vc.getHeightAlignment();
+                // The individual width and height limits may exceed the total pixel budget.
+                if (!vc.isSizeSupported(width, height)) {
+                    continue;
+                }
+                int rate = Math.min(refreshRate, getSupportedFrameRateFor(vc, width, height));
+                if (rate > 0) {
+                    return new VideoParameters(width, height, rate);
+                }
+            }
         }
-
-        // Otherwise, resize for max supported size
-        double scale = Math.min(((double) width / screenWidth),
-                ((double) height / screenHeight));
-
-        int scaledWidth = (int) (screenWidth * scale);
-        int scaledHeight = (int) (screenHeight * scale);
-        if (scaledWidth % vc.getWidthAlignment() != 0) {
-            scaledWidth -= (scaledWidth % vc.getWidthAlignment());
-        }
-        if (scaledHeight % vc.getHeightAlignment() != 0) {
-            scaledHeight -= (scaledHeight % vc.getHeightAlignment());
-        }
-
-        // Find max supported rate for size
-        int maxRate = getSupportedFrameRateFor(vc, scaledWidth, scaledHeight);
-        if (maxRate < refreshRate) {
-            refreshRate = maxRate;
-        }
-
-        VideoParameters parameters = new VideoParameters(
-                /* mWidth= */ scaledWidth,
-                /* mHeight= */ scaledHeight,
-                /* mRefreshRate= */ refreshRate
-        );
-        Log.d(TAG, "Resized to parameters: " + parameters);
-        return parameters;
+        return null;
     }
 
     /**
@@ -400,6 +362,9 @@ public class ScreenMediaRecorder {
             // MediaRecorder might throw RuntimeException if stopped immediately after starting
             // We should remove the recording in this case as it will be invalid
             closer.register(mMediaRecorder::stop);
+            // Releasing the display or projection removes the playback capture mix.
+            // Stop its reader first, while the mix is still registered.
+            closer.register(this::stopInternalAudioRecording);
             closer.register(mMediaRecorder::release);
             closer.register(mInputSurface::release);
             closer.register(mVirtualDisplay::release);
@@ -416,7 +381,6 @@ public class ScreenMediaRecorder {
                     mMediaProjection.stop(stopReason);
                 }
             });
-            closer.register(this::stopInternalAudioRecording);
 
             closer.close();
 
