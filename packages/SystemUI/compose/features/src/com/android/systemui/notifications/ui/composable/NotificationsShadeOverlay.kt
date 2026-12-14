@@ -55,6 +55,7 @@ import com.android.systemui.notifications.intelligence.rules.ui.viewmodel.Notifi
 import com.android.systemui.notifications.ui.viewmodel.NotificationsShadeOverlayActionsViewModel
 import com.android.systemui.notifications.ui.viewmodel.NotificationsShadeOverlayContentViewModel
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
+import com.android.systemui.qs.ui.composable.SceneTileOptions
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.shared.model.Overlays
@@ -131,100 +132,102 @@ constructor(
         val animatedBlurRadiusPx: Float by
             animateFloatAsState(targetValue = targetBlurRadiusPx, label = "NSOverlay-blurRadius")
 
-        OverlayShade(
-            panelElement = NotificationsShade.Elements.Panel,
-            alignmentOnWideScreens = viewModel.alignmentOnWideScreens,
-            statusBarHeightPx = viewModel.statusBarHeightPx,
-            enableTransparency = viewModel.isTransparencyEnabled,
-            modifier = modifier.blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }),
-            onScrimClicked = viewModel::onScrimClicked,
-            onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },
-            header = {
-                if (viewModel.showHeader) {
-                    val headerViewModel =
-                        rememberViewModel("NotificationsShadeOverlayHeader") {
-                            viewModel.shadeHeaderViewModelFactory.create()
-                        }
-                    OverlayShadeHeader(
-                        viewModel = headerViewModel,
-                        notificationsHighlight = ChipHighlightModel.Weak,
-                        quickSettingsHighlight = headerViewModel.inactiveChipHighlight,
-                        showClock = !isFullWidth,
-                        modifier = Modifier.element(NotificationsShade.Elements.StatusBar),
-                    )
-                }
-            },
-        ) {
-            val focusRequester = remember { FocusRequester() }
-
-            LaunchedEffectWithLifecycle(focusRequester) {
-                // Request focus on the content's column without user interaction so that the user
-                // can press the tab key once to enter the notification area. Without this line, the
-                // user has to tab through unrelated views of the higher view hierarchy level.
-                focusRequester.requestFocus()
+        val headerViewModel =
+            rememberViewModel("NotificationsShadeOverlayHeader") {
+                viewModel.shadeHeaderViewModelFactory.create()
             }
-
-            val accessibilityTitle = stringResource(R.string.accessibility_desc_notification_shade)
-
-            Column(
-                modifier =
-                    Modifier.focusRequester(focusRequester).focusable().semantics {
-                        paneTitle = accessibilityTitle
-                    }
-            ) {
-                if (isFullWidth) {
-                    Box(
-                        Modifier.padding(
-                            start = notificationStackPadding,
-                            end = notificationStackPadding,
-                            bottom = 8.dp,
+        SceneTileOptions(headerViewModel) {
+            OverlayShade(
+                panelElement = NotificationsShade.Elements.Panel,
+                alignmentOnWideScreens = viewModel.alignmentOnWideScreens,
+                statusBarHeightPx = viewModel.statusBarHeightPx,
+                enableTransparency = viewModel.isTransparencyEnabled,
+                modifier = modifier.blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }),
+                onScrimClicked = viewModel::onScrimClicked,
+                onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },
+                header = {
+                    if (viewModel.showHeader) {
+                        OverlayShadeHeader(
+                            viewModel = headerViewModel,
+                            notificationsHighlight = ChipHighlightModel.Weak,
+                            quickSettingsHighlight = headerViewModel.inactiveChipHighlight,
+                            showClock = !isFullWidth,
+                            modifier = Modifier.element(NotificationsShade.Elements.StatusBar),
                         )
-                    ) {
-                        with(lockscreenElements) {
-                            LockscreenElement(
-                                LockscreenElementKeys.Clock.Small,
-                                Modifier.height(88.dp),
-                            )
-                        }
                     }
+                },
+            ) {
+                val focusRequester = remember { FocusRequester() }
+
+                LaunchedEffectWithLifecycle(focusRequester) {
+                    // Request focus on the content's column without user interaction so that the user
+                    // can press the tab key once to enter the notification area. Without this line, the
+                    // user has to tab through unrelated views of the higher view hierarchy level.
+                    focusRequester.requestFocus()
                 }
 
-                val stackScrollView = stackScrollView.get()
-                ScrollingNotificationPanel(
-                    tag = "NotifShadeOverlay",
-                    shadeSession = shadeSession,
-                    stackScrollView = stackScrollView,
-                    viewModel = placeholderViewModel,
-                    notificationRulesParentViewModel = notificationRulesParentViewModel,
-                    jankMonitor = jankMonitor,
-                    shouldPunchHoleBehindScrim = false,
-                    isTransparencyEnabled = viewModel.isTransparencyEnabled,
-                    stackTopPadding = notificationStackPadding,
-                    stackBottomPadding = { notificationStackPadding },
-                    aboveNotifications = { modifier ->
-                        if (viewModel.showMedia) {
-                            Element(
-                                key = Media.Elements.MediaCarousel,
-                                modifier = modifier.padding(horizontal = notificationStackPadding),
-                            ) {
-                                Media(
-                                    viewModelFactory = viewModel.mediaViewModelFactory,
-                                    presentationStyle = MediaPresentationStyle.Default,
-                                    behavior = viewModel.mediaUiBehavior,
-                                    onDismissed = viewModel::onMediaSwipeToDismiss,
-                                    location = Media.Location.SHADE,
+                val accessibilityTitle = stringResource(R.string.accessibility_desc_notification_shade)
+
+                Column(
+                    modifier =
+                        Modifier.focusRequester(focusRequester).focusable().semantics {
+                            paneTitle = accessibilityTitle
+                        }
+                ) {
+                    if (isFullWidth) {
+                        Box(
+                            Modifier.padding(
+                                start = notificationStackPadding,
+                                end = notificationStackPadding,
+                                bottom = 8.dp,
+                            )
+                        ) {
+                            with(lockscreenElements) {
+                                LockscreenElement(
+                                    LockscreenElementKeys.Clock.Small,
+                                    Modifier.height(88.dp),
                                 )
                             }
                         }
-                    },
-                    shouldDrawScrimBackground = false,
-                    modifier =
-                        Modifier.fillMaxWidth().focusProperties {
-                            // The `ScrollingNotificationPanel` is a compose placeholder. Therefore,
-                            // focus on the view that actually shows notifications.
-                            onEnter = { stackScrollView.asView().requestFocus() }
+                    }
+
+                    val stackScrollView = stackScrollView.get()
+                    ScrollingNotificationPanel(
+                        tag = "NotifShadeOverlay",
+                        shadeSession = shadeSession,
+                        stackScrollView = stackScrollView,
+                        viewModel = placeholderViewModel,
+                        notificationRulesParentViewModel = notificationRulesParentViewModel,
+                        jankMonitor = jankMonitor,
+                        shouldPunchHoleBehindScrim = false,
+                        isTransparencyEnabled = viewModel.isTransparencyEnabled,
+                        stackTopPadding = notificationStackPadding,
+                        stackBottomPadding = { notificationStackPadding },
+                        aboveNotifications = { modifier ->
+                            if (viewModel.showMedia) {
+                                Element(
+                                    key = Media.Elements.MediaCarousel,
+                                    modifier = modifier.padding(horizontal = notificationStackPadding),
+                                ) {
+                                    Media(
+                                        viewModelFactory = viewModel.mediaViewModelFactory,
+                                        presentationStyle = MediaPresentationStyle.Default,
+                                        behavior = viewModel.mediaUiBehavior,
+                                        onDismissed = viewModel::onMediaSwipeToDismiss,
+                                        location = Media.Location.SHADE,
+                                    )
+                                }
+                            }
                         },
-                )
+                        shouldDrawScrimBackground = false,
+                        modifier =
+                            Modifier.fillMaxWidth().focusProperties {
+                                // The `ScrollingNotificationPanel` is a compose placeholder. Therefore,
+                                // focus on the view that actually shows notifications.
+                                onEnter = { stackScrollView.asView().requestFocus() }
+                            },
+                    )
+                }
             }
         }
     }

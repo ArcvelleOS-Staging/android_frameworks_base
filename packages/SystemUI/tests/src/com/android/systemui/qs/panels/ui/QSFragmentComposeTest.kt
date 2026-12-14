@@ -18,6 +18,7 @@ package com.android.systemui.qs.panels.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -37,6 +39,7 @@ import androidx.test.filters.SmallTest
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.qs.composefragment.QuickQuickSettingsLayout
 import com.android.systemui.qs.composefragment.QuickSettingsLayout
+import com.android.systemui.res.R
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -212,7 +215,11 @@ class QSFragmentComposeTest : SysuiTestCase() {
                 tiles = { afterTiles ->
                     Column {
                         Tiles(if (mediaInRow) TILES_HEIGHT_LANDSCAPE else TILES_HEIGHT_PORTRAIT)
-                        afterTiles?.invoke()
+                        // Match the tile-to-slider gap from both production grid layouts.
+                        afterTiles?.let {
+                            Spacer(Modifier.height(dimensionResource(R.dimen.qs_tile_margin_vertical)))
+                            it()
+                        }
                     }
                 },
                 media = { Media() },

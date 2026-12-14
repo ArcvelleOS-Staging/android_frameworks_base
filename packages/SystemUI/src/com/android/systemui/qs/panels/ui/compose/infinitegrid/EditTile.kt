@@ -56,6 +56,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -68,8 +69,10 @@ import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -119,6 +122,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -864,14 +868,16 @@ fun LazyGridScope.EditTiles(
         when (cell) {
             is TileGridCell ->
                 if (listState.isMoving(cell.tile.tileSpec)) {
-                    // If the tile is being moved, replace it with a visible spacer
+                    // Match the footprint of the icon that is being dragged.
+                    val tileHeight = TileHeight
+                    val iconMask = if (cell.isIcon) LocalQsIconShape.current else null
                     SpacerGridCell(
-                        Modifier.background(
+                        Modifier.editTileBounds(cell.isIcon, tileHeight).background(
                             color =
                                 MaterialTheme.colorScheme.secondary.copy(
                                     alpha = EditModeTileDefaults.PLACEHOLDER_ALPHA
                                 ),
-                            shape = RoundedCornerShape(InactiveTileCornerRadius),
+                            shape = iconMask ?: RoundedCornerShape(editCornerRadius()),
                         )
                     )
                 } else {
@@ -1034,6 +1040,8 @@ private fun LazyGridItemScope.TileGridCell(
         val toggleSelectionLabel = stringResource(R.string.accessibility_qs_edit_toggle_selection)
         val placeTileLabel = stringResource(R.string.accessibility_qs_edit_place_tile_action)
         val containerAlpha by animateFloatAsState(if (tileState == TileState.GreyedOut) .4f else 1f)
+        val corner = editCornerRadius()
+        val mask = if (cell.isIcon) LocalQsIconShape.current else null
         Box(
             Modifier.fillMaxSize()
                 .clearAndSetSemantics {
@@ -1075,13 +1083,14 @@ private fun LazyGridItemScope.TileGridCell(
                         customActions = actions
                     }
                 }
+                .editTileBounds(cell.isIcon, TileHeight)
                 .borderOnFocus(
                     MaterialTheme.colorScheme.secondary,
-                    CornerSize(InactiveTileCornerRadius),
+                    CornerSize(corner),
                 )
                 .thenIf(isSelectable) { draggableModifier }
                 .tileBackground(
-                    cornerRadius = InactiveTileCornerRadius,
+                    shape = mask ?: RoundedCornerShape(corner),
                     alpha = { containerAlpha },
                     color = { colors.background },
                 )
@@ -1174,14 +1183,18 @@ private fun AvailableTileGridCell(
                         selectionState.select(cell.tileSpec)
                     }
                 }
+            val corner = editCornerRadius()
             Box(
                 Modifier.then(draggableModifier)
                     .fillMaxSize()
+                    .editTileBounds(true, TileHeight)
                     .borderOnFocus(
                         MaterialTheme.colorScheme.secondary,
-                        CornerSize(InactiveTileCornerRadius),
+                        CornerSize(corner),
                     )
-                    .tileBackground(cornerRadius = InactiveTileCornerRadius) { colors.background }
+                    .tileBackground(LocalQsIconShape.current ?: RoundedCornerShape(corner)) {
+                        colors.background
+                    }
                     .clickable(
                         enabled = !cell.isCurrent,
                         onClick = onClick,
@@ -1326,9 +1339,16 @@ fun EditTile(
                 .largeTilePadding(),
     ) {
         // Icon
+        val toggleMask = LocalQsIconShape.current
         Box(
             Modifier.size(ToggleTargetSize).thenIf(tile.isDualTarget) {
-                Modifier.drawBehind { drawCircle(colors.iconBackground, alpha = progress()) }
+                if (toggleMask == null) {
+                    Modifier.drawBehind { drawCircle(colors.iconBackground, alpha = progress()) }
+                } else {
+                    Modifier.clip(toggleMask).drawBehind {
+                        drawRect(colors.iconBackground, alpha = progress())
+                    }
+                }
             }
         ) {
             SmallTileContent(
@@ -1358,13 +1378,25 @@ private fun MeasureScope.iconHorizontalCenter(
     return (containerSize - toggleTargetSize.roundToPx()) / 2f - padding.toPx()
 }
 
+@Composable
+private fun editCornerRadius(): Dp =
+    if (LocalUseCircularQsTileShapes.current) TileHeight / 2 else InactiveTileCornerRadius
+
+@Composable
+private fun Modifier.editTileBounds(iconOnly: Boolean, tileHeight: Dp): Modifier {
+    if (!iconOnly || (!LocalUseCircularQsTileShapes.current && LocalQsIconShape.current == null)) {
+        return this
+    }
+    return wrapContentSize(Alignment.Center).widthIn(max = tileHeight).aspectRatio(1f)
+}
+
 private fun Modifier.tileBackground(
-    cornerRadius: Dp,
+    shape: Shape,
     alpha: () -> Float = { 1f },
     color: () -> Color,
 ): Modifier {
     // Clip tile contents from overflowing past the tile
-    return clip(RoundedCornerShape(cornerRadius)).drawBehind { drawRect(color(), alpha = alpha()) }
+    return clip(shape).drawBehind { drawRect(color(), alpha = alpha()) }
 }
 
 private fun Modifier.keyboardShortcuts(

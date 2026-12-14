@@ -16,10 +16,7 @@
 
 package com.android.systemui.qs.ui.composable
 
-import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,7 +25,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.dimensionResource
@@ -41,11 +37,13 @@ import com.android.systemui.brightness.ui.compose.ContainerColors
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
+import com.android.systemui.qs.composefragment.QuickSettingsLayout
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.res.R
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.filterNotNull
 
 @Composable
@@ -55,41 +53,39 @@ fun ContentScope.QuickSettingsContent(
     modifier: Modifier = Modifier,
     mediaSquishiness: () -> Float = { 1f },
 ) {
-    val options = rememberSceneQsOptions(viewModel.shadeHeaderViewModel)
-    QuickSettingsPanelLayout(
+    val options = LocalSceneQsOptions.current
+    QuickSettingsLayout(
         brightness =
             @Composable {
-                if (viewModel.isBrightnessSliderVisible && options.brightness != 0) {
-                    var isBrightnessSliderInteractable by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) {
-                        snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
-                            .filterNotNull()
-                            .collect { isBrightnessSliderInteractable = it >= .5f }
-                    }
-                    Element(modifier = Modifier, key = Elements.BrightnessSlider) {
-                        BrightnessSliderContainer(
-                            viewModel.brightnessSliderViewModel,
-                            roundedSlider = options.rounded,
-                            showAutoBrightnessButton = options.showAuto,
-                            containerColors =
-                                ContainerColors(
-                                    Color.Transparent,
-                                    ContainerColors.defaultContainerColor,
-                                ),
-                            modifier =
-                                Modifier.padding(
-                                        vertical =
-                                            dimensionResource(id = R.dimen.qs_brightness_margin_top)
-                                    )
-                                    .thenIf(!isBrightnessSliderInteractable) {
-                                        Modifier.gesturesDisabled()
-                                    },
-                        )
-                    }
+                var isBrightnessSliderInteractable by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
+                        .filterNotNull()
+                        .collect { isBrightnessSliderInteractable = it >= .5f }
+                }
+                Element(modifier = Modifier, key = Elements.BrightnessSlider) {
+                    BrightnessSliderContainer(
+                        viewModel.brightnessSliderViewModel,
+                        roundedSlider = options.rounded,
+                        showAutoBrightnessButton = options.showAuto,
+                        containerColors =
+                            ContainerColors(
+                                Color.Transparent,
+                                ContainerColors.defaultContainerColor,
+                            ),
+                        modifier =
+                            Modifier.padding(
+                                    vertical =
+                                        dimensionResource(id = R.dimen.qs_brightness_margin_top)
+                                )
+                                .thenIf(!isBrightnessSliderInteractable) {
+                                    Modifier.gesturesDisabled()
+                                },
+                    )
                 }
             },
         tiles =
-            @Composable {
+            @Composable { afterTiles ->
                 var listening by remember { mutableStateOf(false) }
                 LifecycleStartEffect(Unit) {
                     listening = true
@@ -99,13 +95,12 @@ fun ContentScope.QuickSettingsContent(
 
                 Box {
                     GridAnchor()
-                    SceneTileOptions(options) {
-                        TileGrid(
-                            viewModel.tileGridViewModel,
-                            listening = { listening },
-                            modifier = Modifier.element(Elements.QuickSettingsTiles),
-                        )
-                    }
+                    TileGrid(
+                        viewModel.tileGridViewModel,
+                        listening = { listening },
+                        modifier = Modifier.element(Elements.QuickSettingsTiles),
+                        afterTiles = afterTiles,
+                    )
                 }
             },
         media =
@@ -128,50 +123,12 @@ fun ContentScope.QuickSettingsContent(
                 }
             },
         mediaInRow = mediaInRow,
-        brightnessAtBottom = options.atBottom,
+        showSlider = if (viewModel.isBrightnessSliderVisible) options.brightness else 0,
+        sliderAtTop = !options.atBottom,
         modifier =
             modifier
                 .element(Elements.QuickSettingsContent)
                 .padding(horizontal = dimensionResource(id = R.dimen.qs_horizontal_margin))
                 .sysuiResTag("quick_settings_panel"),
     )
-}
-
-@Composable
-private fun QuickSettingsPanelLayout(
-    brightness: @Composable () -> Unit,
-    tiles: @Composable () -> Unit,
-    media: @Composable () -> Unit,
-    brightnessAtBottom: Boolean,
-    mediaInRow: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    if (mediaInRow) {
-        Column(
-            verticalArrangement = spacedBy(QuickSettingsShade.Dimensions.VerticalPadding),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = modifier,
-        ) {
-            if (!brightnessAtBottom) brightness()
-            Row(
-                horizontalArrangement = spacedBy(QuickSettingsShade.Dimensions.HorizontalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(modifier = Modifier.weight(1f)) { tiles() }
-                Box(modifier = Modifier.weight(1f)) { media() }
-            }
-            if (brightnessAtBottom) brightness()
-        }
-    } else {
-        Column(
-            verticalArrangement = spacedBy(QuickSettingsShade.Dimensions.VerticalPadding),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = modifier,
-        ) {
-            if (!brightnessAtBottom) brightness()
-            tiles()
-            if (brightnessAtBottom) brightness()
-            media()
-        }
-    }
 }

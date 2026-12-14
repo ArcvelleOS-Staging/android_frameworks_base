@@ -146,11 +146,12 @@ fun LargeTileContent(
         val animatedBackgroundColor by
             animateColorAsState(colors.iconBackground, label = "QSTileDualTargetBackgroundColor")
         val focusBorderColor = MaterialTheme.colorScheme.secondary
+        val toggleMask = if (isDualTarget) LocalQsIconShape.current else null
         Box(
             modifier =
                 Modifier.size(CommonTileDefaults.ToggleTargetSize).thenIf(isDualTarget) {
                     Modifier.borderOnFocus(color = focusBorderColor, iconShape.topEnd)
-                        .clip(iconShape)
+                        .clip(toggleMask ?: iconShape)
                         .drawBehind { drawRect(animatedBackgroundColor) }
                         // apply the squish effect after the bg is drawn
                         .verticalSquish(squishiness)

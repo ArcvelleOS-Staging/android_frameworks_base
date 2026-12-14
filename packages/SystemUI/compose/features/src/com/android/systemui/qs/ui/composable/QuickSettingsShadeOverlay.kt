@@ -200,39 +200,41 @@ constructor(
                     .blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() })
                     .thenIf(showBrightnessMirror) { Modifier.gesturesDisabled() }
         ) {
-            OverlayShade(
-                panelElement = QuickSettingsShade.Elements.Panel,
-                alignmentOnWideScreens = Alignment.End,
-                statusBarHeightPx = contentViewModel.statusBarHeightPx,
-                enableTransparency = contentViewModel.isTransparencyEnabled,
-                onScrimClicked = contentViewModel::onScrimClicked,
-                onBackgroundPlaced = { bounds, topCornerRadius, bottomCornerRadius ->
-                    contentViewModel.onShadeOverlayBoundsChanged(bounds)
-                    contentViewModel.onPanelShapeInWindowChanged(
-                        ShadeScrimShape(
-                            bounds = ShadeScrimBounds(bounds),
-                            topRadius = topCornerRadius.roundToInt(),
-                            bottomRadius = bottomCornerRadius.roundToInt(),
+            SceneTileOptions(quickSettingsContainerViewModel.shadeHeaderViewModel) {
+                OverlayShade(
+                    panelElement = QuickSettingsShade.Elements.Panel,
+                    alignmentOnWideScreens = Alignment.End,
+                    statusBarHeightPx = contentViewModel.statusBarHeightPx,
+                    enableTransparency = contentViewModel.isTransparencyEnabled,
+                    onScrimClicked = contentViewModel::onScrimClicked,
+                    onBackgroundPlaced = { bounds, topCornerRadius, bottomCornerRadius ->
+                        contentViewModel.onShadeOverlayBoundsChanged(bounds)
+                        contentViewModel.onPanelShapeInWindowChanged(
+                            ShadeScrimShape(
+                                bounds = ShadeScrimBounds(bounds),
+                                topRadius = topCornerRadius.roundToInt(),
+                                bottomRadius = bottomCornerRadius.roundToInt(),
+                            )
                         )
+                    },
+                    header = {
+                        if (contentViewModel.showHeader) {
+                            val headerViewModel = quickSettingsContainerViewModel.shadeHeaderViewModel
+                            OverlayShadeHeader(
+                                viewModel = headerViewModel,
+                                notificationsHighlight = headerViewModel.inactiveChipHighlight,
+                                quickSettingsHighlight = ChipHighlightModel.Weak,
+                                showClock = true,
+                                modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
+                            )
+                        }
+                    },
+                ) {
+                    QuickSettingsContainer(
+                        contentViewModel = contentViewModel,
+                        containerViewModel = quickSettingsContainerViewModel,
                     )
-                },
-                header = {
-                    if (contentViewModel.showHeader) {
-                        val headerViewModel = quickSettingsContainerViewModel.shadeHeaderViewModel
-                        OverlayShadeHeader(
-                            viewModel = headerViewModel,
-                            notificationsHighlight = headerViewModel.inactiveChipHighlight,
-                            quickSettingsHighlight = ChipHighlightModel.Weak,
-                            showClock = true,
-                            modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
-                        )
-                    }
-                },
-            ) {
-                QuickSettingsContainer(
-                    contentViewModel = contentViewModel,
-                    containerViewModel = quickSettingsContainerViewModel,
-                )
+                }
             }
             SnoozableHeadsUpNotificationPlaceholder(
                 tag = "QSShadeOverlay",
@@ -378,7 +380,7 @@ private fun ContentScope.QuickSettingsLayout(
         val toolbarViewModel =
             rememberViewModel("QuickSettingsLayout") { toolbarViewModelFactory.create() }
 
-        val options = rememberSceneQsOptions(qsContainerViewModel.shadeHeaderViewModel)
+        val options = LocalSceneQsOptions.current
         Toolbar(
             modifier =
                 Modifier.fillMaxWidth()
@@ -405,29 +407,28 @@ private fun ContentScope.QuickSettingsLayout(
             }
 
             val brightness: @Composable () -> Unit = {
-                if (qsContainerViewModel.isBrightnessSliderVisible && options.brightness != 0) {
-                    Box(
-                        Modifier.systemGestureExclusionInShade(
-                            enabled = { layoutState.transitionState is TransitionState.Idle }
-                        )
-                    ) {
-                        BrightnessSliderContainer(
-                            viewModel = qsContainerViewModel.brightnessSliderViewModel,
-                            roundedSlider = options.rounded,
-                            showAutoBrightnessButton = options.showAuto,
-                            containerColors =
-                                ContainerColors(
-                                    idleColor = Color.Transparent,
-                                    mirrorColor =
-                                        OverlayShade.Colors.panelBackground(isTransparencyEnabled),
-                                ),
-                            modifier = Modifier.fillMaxWidth(),
-                            dimensions = QuickSettingsShade.Dimensions.brightnessSliderDimensions,
-                        )
-                    }
+                Box(
+                    Modifier.systemGestureExclusionInShade(
+                        enabled = { layoutState.transitionState is TransitionState.Idle }
+                    )
+                ) {
+                    BrightnessSliderContainer(
+                        viewModel = qsContainerViewModel.brightnessSliderViewModel,
+                        roundedSlider = options.rounded,
+                        showAutoBrightnessButton = options.showAuto,
+                        containerColors =
+                            ContainerColors(
+                                idleColor = Color.Transparent,
+                                mirrorColor =
+                                    OverlayShade.Colors.panelBackground(isTransparencyEnabled),
+                            ),
+                        modifier = Modifier.fillMaxWidth(),
+                        dimensions = QuickSettingsShade.Dimensions.brightnessSliderDimensions,
+                    )
                 }
             }
-            if (!options.atBottom) brightness()
+            val showSlider = qsContainerViewModel.isBrightnessSliderVisible && options.brightness != 0
+            if (showSlider && !options.atBottom) brightness()
 
             if (volumeSliderViewModel != null) {
                 val volumeSliderState by volumeSliderViewModel.slider.collectAsStateWithLifecycle()
@@ -488,17 +489,12 @@ private fun ContentScope.QuickSettingsLayout(
             VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
 
             GridAnchor()
-            SceneTileOptions(options) {
-                TileGrid(
-                    viewModel = qsContainerViewModel.tileGridViewModel,
-                    modifier = Modifier.fillMaxWidth(),
-                    enableRevealEffect = TileRevealFlag.isEnabled,
-                )
-            }
-
-            if (options.atBottom) {
-                brightness()
-            }
+            TileGrid(
+                viewModel = qsContainerViewModel.tileGridViewModel,
+                modifier = Modifier.fillMaxWidth(),
+                enableRevealEffect = TileRevealFlag.isEnabled,
+                afterTiles = if (showSlider && options.atBottom) brightness else null,
+            )
 
             val buildNumberViewModel =
                 rememberViewModel("QuickSettingsShadeOverlay.BuildNumber") {

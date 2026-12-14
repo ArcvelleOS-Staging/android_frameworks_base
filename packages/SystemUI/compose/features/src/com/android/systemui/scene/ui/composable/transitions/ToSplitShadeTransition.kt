@@ -33,7 +33,10 @@ fun TransitionBuilder.toSplitShadeTransition(durationScale: Double = 1.0) {
         fromContentSize.height.toFloat() * 2 / 3f
     }
 
-    fractionRange(end = .33f) { fade(Shade.Elements.BackgroundScrim) }
+    fractionRange(end = .33f) {
+        fade(Shade.Elements.BackgroundScrim)
+        fade(Shade.Elements.OpaqueBackgroundScrim)
+    }
 
     fractionRange(start = .33f) {
         fade(Media.Elements.MediaCarousel)

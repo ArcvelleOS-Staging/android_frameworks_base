@@ -195,7 +195,8 @@ fun ContentScope.Tile(
 
         // TODO(b/361789146): Draw the shapes instead of clipping
         val tileShape by TileDefaults.animateTileShapeAsState(uiState)
-        val circularIconTile = LocalUseCircularQsTileShapes.current && iconOnly
+        val iconMask = if (iconOnly) LocalQsIconShape.current else null
+        val squareSlot = iconOnly && (LocalUseCircularQsTileShapes.current || iconMask != null)
         val tileHeight = TileHeight
         val animatedColor by animateColorAsState(colors.background, label = "QSTileBackgroundColor")
         val isDualTarget = uiState.handlesToggleClick
@@ -241,19 +242,22 @@ fun ContentScope.Tile(
             TileExpandable(
                 expandable = expandable,
                 color = { animatedColor },
-                shape = tileShape,
+                shape = if (iconMask == null) tileShape else RoundedCornerShape(0),
                 squishiness = squishiness,
                 hapticsViewModel = hapticsViewModel,
                 modifier =
                     modifier
                         // Size the painted surface, keeping it centered in the full grid slot.
-                        .thenIf(circularIconTile) {
+                        .thenIf(squareSlot) {
                             Modifier.fillMaxWidth()
                                 .height(tileHeight)
                                 .wrapContentSize(Alignment.Center)
                                 .widthIn(max = tileHeight)
                                 .aspectRatio(1f)
                         }
+                        // Keep the expandable animation on a rounded outline. Only the
+                        // resting tile surface uses the optional launcher mask.
+                        .then(if (iconMask == null) Modifier else Modifier.clip(iconMask))
                         .then(surfaceRevealModifier)
                         .borderOnFocus(
                             color = MaterialTheme.colorScheme.secondary,
@@ -471,7 +475,7 @@ fun SmallStaticTile(
 
     Box(
         modifier
-            .clip(TileDefaults.animateTileShapeAsState(uiState).value)
+            .clip(LocalQsIconShape.current ?: TileDefaults.animateTileShapeAsState(uiState).value)
             .background(colors.background)
             .size(TileHeight)
             .clickable(onClick = onClick)

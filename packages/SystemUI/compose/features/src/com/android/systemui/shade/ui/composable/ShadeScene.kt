@@ -20,7 +20,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -96,16 +95,17 @@ import com.android.systemui.notifications.intelligence.rules.shared.NmContextual
 import com.android.systemui.notifications.intelligence.rules.ui.viewmodel.NotificationRulesParentViewModel
 import com.android.systemui.notifications.ui.composable.NestedScrollingNotificationPanel
 import com.android.systemui.notifications.ui.composable.ScrollingNotificationPanel
+import com.android.systemui.qs.composefragment.QuickQuickSettingsLayout
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibility
 import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
-import com.android.systemui.qs.ui.composable.SceneTileOptions
-import com.android.systemui.qs.ui.composable.rememberSceneQsOptions
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.SplitShadeQuickSettings
+import com.android.systemui.qs.ui.composable.LocalSceneQsOptions
 import com.android.systemui.qs.ui.composable.QuickSettingsContent
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
+import com.android.systemui.qs.ui.composable.SceneTileOptions
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.shared.model.Scenes
@@ -127,6 +127,7 @@ import kotlinx.coroutines.flow.Flow
 object Shade {
     object Elements {
         val ShadeHeader = ElementKey("ShadeHeader")
+        val OpaqueBackgroundScrim = ElementKey("ShadeOpaqueBackgroundScrim")
         val BackgroundScrim =
             ElementKey("ShadeBackgroundScrim", contentPicker = LowestZIndexContentPicker)
     }
@@ -191,16 +192,18 @@ constructor(
             }
         val animatedBlurRadiusPx: Float by
             animateFloatAsState(targetValue = targetBlur, label = "Shade-blurRadius")
-        ShadeScene(
-            notificationStackScrollView.get(),
-            viewModel = viewModel,
-            headerViewModel = headerViewModel,
-            notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
-            notificationRulesParentViewModel = notificationRulesParentViewModel,
-            jankMonitor = jankMonitor,
-            modifier = modifier.blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }),
-            shadeSession = shadeSession,
-        )
+        SceneTileOptions(headerViewModel) {
+            ShadeScene(
+                notificationStackScrollView.get(),
+                viewModel = viewModel,
+                headerViewModel = headerViewModel,
+                notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
+                notificationRulesParentViewModel = notificationRulesParentViewModel,
+                jankMonitor = jankMonitor,
+                modifier = modifier.blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }),
+                shadeSession = shadeSession,
+            )
+        }
     }
 
     companion object {
@@ -274,6 +277,7 @@ private fun ContentScope.ShadeScene(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ContentScope.SingleShade(
     tag: String,
@@ -369,14 +373,15 @@ private fun ContentScope.SingleShade(
                 )
             },
             mediaAndQqsHeader = {
-                val options = rememberSceneQsOptions(headerViewModel)
+                val options = LocalSceneQsOptions.current
                 val qqsLayoutPaddingBottom = 16.dp
                 val qsHorizontalMargin =
                     shadeHorizontalPadding + dimensionResource(id = R.dimen.qs_horizontal_margin)
-                MediaAndQqsLayout(
-                    brightnessAtBottom = options.atBottom,
+                QuickQuickSettingsLayout(
+                    showSlider = options.brightness,
+                    sliderAtTop = !options.atBottom,
                     brightness = {
-                        if (options.brightness == 2 && viewModel.isQsEnabled &&
+                        if (viewModel.isQsEnabled &&
                             androidx.compose.ui.platform.LocalView.current.display?.type ==
                                 android.view.Display.TYPE_INTERNAL
                         ) {
@@ -404,7 +409,8 @@ private fun ContentScope.SingleShade(
                                 IntOffset(x = 0, y = down / 2)
                             }
                             .padding(bottom = qqsLayoutPaddingBottom)
-                            .padding(horizontal = qsHorizontalMargin),
+                            .padding(horizontal = qsHorizontalMargin)
+                            .animateContentSizeNoClip(MaterialTheme.motionScheme.defaultSpatialSpec()),
                     tiles =
                         @Composable {
                             // Because the ShadeScene is always composed, we need to manually tell
@@ -422,13 +428,11 @@ private fun ContentScope.SingleShade(
                                         viewModel.quickQuickSettingsViewModel.create()
                                     }
                                 if (viewModel.isQsEnabled) {
-                                    SceneTileOptions(options) {
-                                        QuickQuickSettings(
-                                            qqsViewModel,
-                                            listening = { listening },
-                                            modifier = Modifier.sysuiResTag("quick_qs_panel"),
-                                        )
-                                    }
+                                    QuickQuickSettings(
+                                        qqsViewModel,
+                                        listening = { listening },
+                                        modifier = Modifier.sysuiResTag("quick_qs_panel"),
+                                    )
                                 }
                             }
                         },
@@ -497,36 +501,6 @@ private fun ContentScope.SingleShade(
                     .clickable(interactionSource = null, indication = null) { /* do nothing */ }
                     .semantics { hideFromAccessibility() }
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun MediaAndQqsLayout(
-    brightnessAtBottom: Boolean,
-    brightness: @Composable () -> Unit,
-    tiles: @Composable () -> Unit,
-    media: @Composable () -> Unit,
-    mediaInRow: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val modifierAnimated =
-        modifier.animateContentSizeNoClip(MaterialTheme.motionScheme.defaultSpatialSpec())
-    Column(modifier = modifierAnimated, verticalArrangement = spacedBy(16.dp)) {
-        if (!brightnessAtBottom) brightness()
-        if (mediaInRow) {
-            Row(
-                horizontalArrangement = spacedBy(dimensionResource(R.dimen.qs_tile_margin_vertical)),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(modifier = Modifier.weight(1f)) { tiles() }
-                Box(modifier = Modifier.weight(1f)) { media() }
-            }
-        } else {
-            tiles()
-            media()
-        }
-        if (brightnessAtBottom) brightness()
     }
 }
 
