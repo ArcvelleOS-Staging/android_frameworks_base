@@ -232,9 +232,12 @@ constructor(
     /** Expansion fraction of the QQS/QS shade. This is not the expansion between QQS <-> QS. */
     var shadeExpandedFraction = -1f
         set(value) {
-            if (qsVisible && field != value) {
+            if (field == value) {
+                return
+            }
+            field = value
+            if (qsVisible) {
                 header.alpha = ShadeInterpolation.getContentAlpha(value)
-                field = value
                 updateIgnoredSlots()
             }
         }
@@ -577,6 +580,10 @@ constructor(
 
     private fun onShadeExpandedChanged() {
         if (qsVisible) {
+            // QS sends the expansion fraction before visibility on the first frame.
+            if (shadeExpandedFraction >= 0f) {
+                header.alpha = ShadeInterpolation.getContentAlpha(shadeExpandedFraction)
+            }
             privacyIconsController.startListening()
         } else {
             privacyIconsController.stopListening()

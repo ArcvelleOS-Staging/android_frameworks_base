@@ -703,6 +703,22 @@ class KeyguardStatusBarViewControllerTest : SysuiTestCase() {
 
     @Test
     @DisableSceneContainer
+    fun animateKeyguardStatusBarOut_lockedShadeHidesOldHeaderImmediately() {
+        controller.onViewAttached()
+        updateStateToKeyguard()
+        controller.updateViewState(1f, View.VISIBLE)
+        updateStatusBarState(StatusBarState.SHADE_LOCKED)
+
+        controller.animateKeyguardStatusBarOut(0L, 360L)
+
+        assertThat(keyguardStatusBarView.visibility).isEqualTo(View.INVISIBLE)
+        updateStateToKeyguard()
+        controller.updateViewState(1f, View.VISIBLE)
+        assertThat(keyguardStatusBarView.visibility).isEqualTo(View.VISIBLE)
+    }
+
+    @Test
+    @DisableSceneContainer
     fun animateKeyguardStatusBarIn_isDisabled_viewStillHidden() {
         controller.onViewAttached()
         updateStateToKeyguard()
