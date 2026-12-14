@@ -42,6 +42,9 @@ import android.os.Trace;
 import android.ravenwood.annotation.RavenwoodKeepWholeClass;
 import android.ravenwood.annotation.RavenwoodReplace;
 import android.ravenwood.annotation.RavenwoodThrow;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.util.ArrayMap;
 import android.util.ArraySet;
 import android.util.DisplayMetrics;
@@ -57,6 +60,7 @@ import android.window.WindowContext;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.util.ArrayUtils;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.lang.ref.Reference;
@@ -587,6 +591,37 @@ public class ResourcesManager {
         return RESOURCE_CACHE_DIR + path.substring(1).replace('/', '@') + "@idmap";
     }
 
+    // Remember only the most recent missing fabricated overlay. Never cache a failed APK
+    // load or keep an idmap out of a new AssetManager once it has been recreated.
+    private volatile String mMissingFabricatedOverlay;
+
+    private boolean skipMissingOverlay(ApkKey key) {
+        if (!key.overlay || !key.path.equals(mMissingFabricatedOverlay)) {
+            return false;
+        }
+        if (!new File(overlayPathToIdmapPath(key.path)).exists()) {
+            return true;
+        }
+        mMissingFabricatedOverlay = null;
+        return false;
+    }
+
+    private boolean recordMissingOverlay(ApkKey key) {
+        if (!key.overlay || !key.path.startsWith(RESOURCE_CACHE_DIR) || !key.path.endsWith(".frro")) {
+            return false;
+        }
+        try {
+            Os.stat(overlayPathToIdmapPath(key.path));
+        } catch (ErrnoException e) {
+            if (e.errno == OsConstants.ENOENT) {
+                mMissingFabricatedOverlay = key.path;
+                Log.w(TAG, "Missing idmap for fabricated overlay " + key.path);
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void cleanupApkAssetsLocked() {
         Reference<? extends ApkAssets> ref;
         while ((ref = mApkAssetsQueue.poll()) != null) {
@@ -733,10 +768,16 @@ public class ResourcesManager {
         final ArrayList<ApkKey> apkKeys = extractApkKeys(key);
         for (int i = 0, n = apkKeys.size(); i < n; i++) {
             final ApkKey apkKey = apkKeys.get(i);
+            if (skipMissingOverlay(apkKey)) {
+                continue;
+            }
             try {
                 builder.addApkAssets(
                         (apkSupplier != null) ? apkSupplier.load(apkKey) : loadApkAssets(apkKey));
             } catch (IOException e) {
+                if (recordMissingOverlay(apkKey)) {
+                    continue;
+                }
                 if (apkKey.overlay) {
                     Log.w(TAG, String.format("failed to add overlay path '%s'", apkKey.path), e);
                 } else if (apkKey.sharedLib) {
@@ -1210,9 +1251,15 @@ public class ResourcesManager {
             final ArrayList<ApkKey> apkKeys = extractApkKeys(key);
             for (int i = 0, n = apkKeys.size(); i < n; i++) {
                 final ApkKey apkKey = apkKeys.get(i);
+                if (skipMissingOverlay(apkKey)) {
+                    continue;
+                }
                 try {
                     supplier.load(apkKey);
                 } catch (IOException e) {
+                    if (recordMissingOverlay(apkKey)) {
+                        continue;
+                    }
                     Log.w(TAG, String.format("failed to preload asset path '%s'", apkKey.path), e);
                 }
             }
