@@ -16,13 +16,17 @@
 
 package com.android.systemui.shade.ui.viewmodel
 
+import android.content.testableContext
 import com.android.systemui.battery.batteryMeterViewControllerFactory
-import com.android.systemui.clock.domain.interactor.clockInteractor
 import com.android.systemui.brightness.ui.viewmodel.brightnessSliderViewModelFactory
+import com.android.systemui.clock.domain.interactor.clockInteractor
 import com.android.systemui.desktop.domain.interactor.desktopInteractor
 import com.android.systemui.kairos.kairos
 import com.android.systemui.kosmos.Kosmos
+import com.android.systemui.kosmos.backgroundScope
+import com.android.systemui.kosmos.testDispatcher
 import com.android.systemui.plugins.activityStarter
+import com.android.systemui.qs.ui.composable.SceneQsPreferences
 import com.android.systemui.scene.domain.interactor.dualShadeEducationInteractor
 import com.android.systemui.scene.domain.interactor.sceneInteractor
 import com.android.systemui.shade.domain.interactor.privacyChipInteractor
@@ -66,6 +70,13 @@ val Kosmos.shadeHeaderViewModelFactory: ShadeHeaderViewModel.Factory by
                     systemStatusIconsViewModelFactory = systemStatusIconsViewModelFactory,
                     systemBarUtilsState = systemBarUtilsState,
                     systemStatusIconsBlockListInteractor = emptySystemStatusIconBlockListInteractor,
+                    sceneQsPreferences =
+                        SceneQsPreferences(
+                            testableContext,
+                            backgroundScope,
+                            testDispatcher,
+                            selectedUserInteractor,
+                        ),
                     selectedUserInteractor = selectedUserInteractor,
                     compactBrightnessFactory = brightnessSliderViewModelFactory,
                     ignoreTestHarness = true,

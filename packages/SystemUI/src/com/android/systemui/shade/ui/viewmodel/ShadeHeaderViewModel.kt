@@ -31,6 +31,7 @@ import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.privacy.AbstractOngoingPrivacyChip
 import com.android.systemui.privacy.PrivacyItem
+import com.android.systemui.qs.ui.composable.SceneQsPreferences
 import com.android.systemui.scene.domain.interactor.DualShadeEducationInteractor
 import com.android.systemui.scene.domain.interactor.SceneInteractor
 import com.android.systemui.scene.domain.model.DualShadeEducationModel
@@ -84,6 +85,7 @@ constructor(
     private val dualShadeEducationInteractor: DualShadeEducationInteractor,
     desktopInteractor: DesktopInteractor,
     @ShadeDisplayAware systemBarUtilsState: SystemBarUtilsState,
+    val sceneQsPreferences: SceneQsPreferences,
     val selectedUserInteractor: com.android.systemui.user.domain.interactor.SelectedUserInteractor,
     val compactBrightnessFactory: com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel.Factory,
     @Assisted private val ignoreTestHarness: Boolean,

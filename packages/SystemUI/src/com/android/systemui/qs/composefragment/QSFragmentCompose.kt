@@ -25,12 +25,12 @@ import android.graphics.Canvas
 import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Trace
 import android.os.UserHandle
 import android.provider.Settings
-import android.net.Uri
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -106,8 +106,8 @@ import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.ElementMatcher
 import com.android.compose.animation.scene.MutableSceneTransitionLayoutState
 import com.android.compose.animation.scene.SceneKey
-import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.compose.animation.scene.SceneTransitionLayout
+import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.compose.animation.scene.content.state.TransitionState
 import com.android.compose.animation.scene.rememberMutableSceneTransitionLayoutState
 import com.android.compose.animation.scene.transitions
@@ -155,7 +155,10 @@ import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalCircularQsTileSize
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsIconShape
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalUseCircularQsTileShapes
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.QS_USE_SYSTEM_ICON_SHAPE
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQsIconShape
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
@@ -219,6 +222,7 @@ constructor(
     private var showAutoBrightnessButton by mutableStateOf(true)
     private var useCircularQsTileShapes by mutableStateOf(false)
     private var circularQsTileSize by mutableIntStateOf(72)
+    private var useSystemIconShape by mutableStateOf(false)
     private lateinit var settingsResolver: ContentResolver
     private lateinit var settingsObserver: ContentObserver
     private val userChangedCallback = object : UserTracker.Callback {
@@ -242,7 +246,8 @@ constructor(
                     Settings.System.QS_BRIGHTNESS_SLIDER_ROUND,
                     Settings.Secure.QS_SHOW_AUTO_BRIGHTNESS,
                     Settings.System.QS_TILES_CIRCULAR,
-                    Settings.System.QS_TILES_CIRCULAR_SIZE -> readQsSettings()
+                    Settings.System.QS_TILES_CIRCULAR_SIZE,
+                    QS_USE_SYSTEM_ICON_SHAPE -> readQsSettings()
                 }
             }
         }
@@ -263,6 +268,9 @@ constructor(
             settingsObserver, UserHandle.USER_ALL)
         settingsResolver.registerContentObserver(
             Settings.System.getUriFor(Settings.System.QS_TILES_CIRCULAR_SIZE), false,
+            settingsObserver, UserHandle.USER_ALL)
+        settingsResolver.registerContentObserver(
+            Settings.System.getUriFor(QS_USE_SYSTEM_ICON_SHAPE), false,
             settingsObserver, UserHandle.USER_ALL)
         userTracker.addCallback(userChangedCallback) { mainHandler.post(it) }
         readQsSettings()
@@ -290,6 +298,8 @@ constructor(
             userTracker.userId) != 0
         useCircularQsTileShapes = Settings.System.getIntForUser(
             settingsResolver, Settings.System.QS_TILES_CIRCULAR, 0, userTracker.userId) != 0
+        useSystemIconShape = Settings.System.getIntForUser(
+            settingsResolver, QS_USE_SYSTEM_ICON_SHAPE, 0, userTracker.userId) == 1
         circularQsTileSize = Settings.System.getIntForUser(
             settingsResolver, Settings.System.QS_TILES_CIRCULAR_SIZE, 72, userTracker.userId)
             .coerceIn(72, 80)
@@ -364,6 +374,7 @@ constructor(
             CompositionLocalProvider(
                 LocalUseCircularQsTileShapes provides useCircularQsTileShapes,
                 LocalCircularQsTileSize provides circularQsTileSize,
+                LocalQsIconShape provides rememberQsIconShape(useSystemIconShape),
             ) {
                 ProvideShortcutHelperIndication(interactionsConfig = interactionsConfig()) {
                     Box(
@@ -1534,8 +1545,12 @@ fun QuickQuickSettingsLayout(
     mediaInRow: Boolean,
     showSlider: Int = 1,
     sliderAtTop: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = spacedBy(dimensionResource(R.dimen.qs_tile_margin_vertical))) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = spacedBy(dimensionResource(R.dimen.qs_tile_margin_vertical)),
+    ) {
         if (showSlider == 2 && sliderAtTop) brightness()
         if (mediaInRow) {
             Row(
@@ -1576,8 +1591,10 @@ fun QuickSettingsLayout(
     mediaInRow: Boolean,
     showSlider: Int = 1,
     sliderAtTop: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
     Column(
+        modifier = modifier,
         verticalArrangement = spacedBy(QuickSettingsShade.Dimensions.VerticalPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

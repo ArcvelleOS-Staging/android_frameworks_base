@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.android.compose.animation.scene.ContentScope
+import com.android.systemui.qs.ui.composable.LocalSceneQsOptions
+import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.ui.ShadeColors
 
 /** Scrim for QS/Shade, this will fill the max size, so it should be inside a Box like layout. */
@@ -33,13 +35,15 @@ import com.android.systemui.shade.ui.ShadeColors
 fun ContentScope.ShadePanelScrim(isTransparencyEnabled: Boolean, modifier: Modifier = Modifier) {
     // This is the background for the whole scene, as the elements don't necessarily provide
     // a background that extends to the edges.
-    Spacer(
-        modifier =
-            modifier
-                .element(Shade.Elements.BackgroundScrim)
-                .fillMaxSize()
-                .background(color = scrimColor(isTransparencyEnabled))
-    )
+    // Only shorten the fade over unlocked content. Keep the shared scrim between
+    // shade and QS, and the original lock screen and AOD transitions.
+    val scrim =
+        if (!isTransparencyEnabled && layoutState.isTransitioningBetween(Scenes.Gone, contentKey)) {
+            Shade.Elements.OpaqueBackgroundScrim
+        } else {
+            Shade.Elements.BackgroundScrim
+        }
+    Spacer(modifier.element(scrim).fillMaxSize().background(scrimColor(isTransparencyEnabled)))
 }
 
 @Composable
@@ -52,6 +56,7 @@ private fun scrimColor(isTransparencyEnabled: Boolean): Color {
             context = LocalContext.current,
             blurSupported = isTransparencyEnabled,
             withScrim = true,
+            singleTone = LocalSceneQsOptions.current.singleTone,
         )
     )
 }

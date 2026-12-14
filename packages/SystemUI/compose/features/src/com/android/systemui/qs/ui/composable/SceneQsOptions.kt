@@ -21,24 +21,34 @@ import android.database.ContentObserver
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
-import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalCircularQsTileSize
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsAlternateColor
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsIconShape
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalUseCircularQsTileShapes
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.QS_USE_SYSTEM_ICON_SHAPE
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQsIconShape
 import com.android.systemui.shade.ui.viewmodel.ShadeHeaderViewModel
-import kotlinx.coroutines.Dispatchers
+import com.android.systemui.user.domain.interactor.SelectedUserInteractor
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 internal data class SceneQsOptions(
     val brightness: Int = 1,
@@ -47,6 +57,9 @@ internal data class SceneQsOptions(
     val showAuto: Boolean = true,
     val circular: Boolean = false,
     val tileSize: Int = 72,
+    val singleTone: Boolean = false,
+    val alternateColor: Boolean = false,
+    val useSystemIconShape: Boolean = false,
 )
 
 private fun optionsForUser(context: Context, user: Int) = callbackFlow<Unit> {
@@ -63,6 +76,9 @@ private fun optionsForUser(context: Context, user: Int) = callbackFlow<Unit> {
             Settings.System.QS_BRIGHTNESS_SLIDER_ROUND,
             Settings.System.QS_TILES_CIRCULAR,
             Settings.System.QS_TILES_CIRCULAR_SIZE,
+            Settings.System.SINGLE_QS_TONE_ENABLED,
+            Settings.System.QS_TILE_ALTERNATE_COLOR,
+            QS_USE_SYSTEM_ICON_SHAPE,
         ).forEach {
             resolver.registerContentObserver(Settings.System.getUriFor(it), false, observer, user)
         }
@@ -89,30 +105,45 @@ private fun optionsForUser(context: Context, user: Int) = callbackFlow<Unit> {
         ) != 0,
         circular = system(Settings.System.QS_TILES_CIRCULAR) != 0,
         tileSize = system(Settings.System.QS_TILES_CIRCULAR_SIZE, 72).coerceIn(72, 80),
+        singleTone = system(Settings.System.SINGLE_QS_TONE_ENABLED) == 1,
+        alternateColor = system(Settings.System.QS_TILE_ALTERNATE_COLOR) == 1,
+        useSystemIconShape = system(QS_USE_SYSTEM_ICON_SHAPE) == 1,
     )
 }.catch { error ->
     if (error !is SecurityException) throw error
     emit(SceneQsOptions())
-}.flowOn(Dispatchers.IO)
-
-@Composable
-internal fun rememberSceneQsOptions(header: ShadeHeaderViewModel): SceneQsOptions {
-    val context = LocalContext.current
-    var options by remember(header, context) { mutableStateOf(SceneQsOptions()) }
-    LaunchedEffectWithLifecycle(header, context, minActiveState = Lifecycle.State.STARTED) {
-        header.selectedUserInteractor.selectedUser.collectLatest { user ->
-            options = SceneQsOptions()
-            optionsForUser(context, user).collectLatest { options = it }
-        }
-    }
-    return options
 }
 
+// The overlay is disposed on every close. Keep the last snapshot for the next opening,
+// and share one set of observers across the shade, editor and overlapping transitions.
+@OptIn(ExperimentalCoroutinesApi::class)
+@SysUISingleton
+class SceneQsPreferences
+@Inject
+constructor(
+    context: Context,
+    @Application scope: CoroutineScope,
+    @Background dispatcher: CoroutineDispatcher,
+    users: SelectedUserInteractor,
+) {
+    internal val options: StateFlow<SceneQsOptions> =
+        users.selectedUser
+            .flatMapLatest { user -> optionsForUser(context, user) }
+            .flowOn(dispatcher)
+            .stateIn(scope, SharingStarted.Eagerly, SceneQsOptions())
+}
+
+internal val LocalSceneQsOptions = compositionLocalOf { SceneQsOptions() }
+
 @Composable
-internal fun SceneTileOptions(options: SceneQsOptions, content: @Composable () -> Unit) {
+internal fun SceneTileOptions(header: ShadeHeaderViewModel, content: @Composable () -> Unit) {
+    val options by header.sceneQsPreferences.options.collectAsStateWithLifecycle()
     CompositionLocalProvider(
+        LocalSceneQsOptions provides options,
         LocalUseCircularQsTileShapes provides options.circular,
         LocalCircularQsTileSize provides options.tileSize,
+        LocalQsAlternateColor provides options.alternateColor,
+        LocalQsIconShape provides rememberQsIconShape(options.useSystemIconShape),
         content = content,
     )
 }

@@ -58,6 +58,7 @@ fun TransitionBuilder.toSingleShadeTransition(
     }
 
     fade(Shade.Elements.BackgroundScrim)
+    fractionRange(end = .14f) { fade(Shade.Elements.OpaqueBackgroundScrim) }
 
     if (!isLargeScreenPortrait) {
         translate(Notifications.Elements.NotificationScrim, Edge.Top, false)
