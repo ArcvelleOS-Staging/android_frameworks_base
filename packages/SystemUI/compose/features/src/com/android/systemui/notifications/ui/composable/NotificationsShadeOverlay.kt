@@ -147,7 +147,7 @@ constructor(
                         }
                     OverlayShadeHeader(
                         viewModel = headerViewModel,
-                        notificationsHighlight = ChipHighlightModel.Strong,
+                        notificationsHighlight = ChipHighlightModel.Weak,
                         quickSettingsHighlight = headerViewModel.inactiveChipHighlight,
                         showClock = !isFullWidth,
                         modifier = Modifier.element(NotificationsShade.Elements.StatusBar),
