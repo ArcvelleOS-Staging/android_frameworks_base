@@ -16,7 +16,6 @@
 
 package com.android.systemui.window.ui
 
-import android.util.Log
 import android.view.Choreographer
 import android.view.View
 import androidx.annotation.MainThread
@@ -106,9 +105,10 @@ class DefaultBlurChoreographer(
         val newBlurRadius = blurEffect.radius.toInt()
         // Expectation is that we schedule only one frame callback per frame
         if (wasUpdateScheduledForThisFrame) {
-            // Update this value so that the frame callback picks up this value when it runs
-            if (lastScheduledBlurEffect != blurEffect) {
-                Log.w(TAG, "Multiple blur values emitted in the same frame")
+            // Radius and scale can arrive separately. Keep the latest pair and prepare
+            // the first nonzero radius even when the initial request was zero.
+            if (lastScheduledBlurEffect.radius.toInt() == 0 && newBlurRadius != 0) {
+                blurUtils.prepareBlur(newBlurRadius)
             }
             lastScheduledBlurEffect = blurEffect
             return
@@ -137,10 +137,6 @@ class DefaultBlurChoreographer(
 
     override fun clearOnBlurAppliedListener() {
         blurAppliedListener = null
-    }
-
-    private companion object {
-        private const val TAG = "BlurChoreographer"
     }
 }
 

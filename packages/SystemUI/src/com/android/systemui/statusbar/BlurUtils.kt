@@ -139,6 +139,9 @@ constructor(
      */
     fun applyBlur(viewRootImpl: ViewRootImpl?, radius: Int, opaque: Boolean, scale: Float = 1.0f) {
         if (viewRootImpl == null || !viewRootImpl.surfaceControl.isValid) {
+            if (earlyWakeupEnabled && !persistentEarlyWakeupRequired && lastAppliedBlur == 0) {
+                immediateEarlyWakeupEnd(APPLY_BLUR_TRACE_NAME)
+            }
             return
         }
         updateTransactionApplier(viewRootImpl)
@@ -155,15 +158,11 @@ constructor(
                     earlyWakeupStartNextFrame(builder, APPLY_BLUR_TRACE_NAME)
                 }
             }
-            if (
-                earlyWakeupEnabled &&
-                    lastAppliedBlur != 0 &&
-                    radius == 0 &&
-                    !persistentEarlyWakeupRequired
-            ) {
-                earlyWakeupEndNextFrame(builder, APPLY_BLUR_TRACE_NAME)
-            }
             lastAppliedBlur = radius
+        }
+        // A later emission may cancel the prepared blur before the first nonzero frame.
+        if (earlyWakeupEnabled && !persistentEarlyWakeupRequired && lastAppliedBlur == 0) {
+            earlyWakeupEndNextFrame(builder, APPLY_BLUR_TRACE_NAME)
         }
         builder.withOpaque(opaque)
         transactionApplier.scheduleApply(builder.build())
@@ -270,10 +269,8 @@ constructor(
      */
     fun setPersistentEarlyWakeup(persistentWakeup: Boolean, viewRootImpl: ViewRootImpl?) {
         persistentEarlyWakeupRequired = persistentWakeup
-        if (viewRootImpl == null || !supportsBlursOnWindows()) return
-
         if (persistentEarlyWakeupRequired) {
-            if (earlyWakeupEnabled) return
+            if (viewRootImpl == null || !supportsBlursOnWindows() || earlyWakeupEnabled) return
             Trace.instantForTrack(
                 TRACE_TAG_APP,
                 TRACK_NAME,
