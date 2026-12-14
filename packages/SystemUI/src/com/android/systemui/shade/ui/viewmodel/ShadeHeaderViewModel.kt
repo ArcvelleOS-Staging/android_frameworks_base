@@ -84,6 +84,8 @@ constructor(
     private val dualShadeEducationInteractor: DualShadeEducationInteractor,
     desktopInteractor: DesktopInteractor,
     @ShadeDisplayAware systemBarUtilsState: SystemBarUtilsState,
+    val selectedUserInteractor: com.android.systemui.user.domain.interactor.SelectedUserInteractor,
+    val compactBrightnessFactory: com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel.Factory,
     @Assisted private val ignoreTestHarness: Boolean,
 ) : HydratedActivatable() {
 

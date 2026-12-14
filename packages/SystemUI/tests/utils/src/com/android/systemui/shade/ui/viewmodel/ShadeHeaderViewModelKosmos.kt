@@ -18,6 +18,7 @@ package com.android.systemui.shade.ui.viewmodel
 
 import com.android.systemui.battery.batteryMeterViewControllerFactory
 import com.android.systemui.clock.domain.interactor.clockInteractor
+import com.android.systemui.brightness.ui.viewmodel.brightnessSliderViewModelFactory
 import com.android.systemui.desktop.domain.interactor.desktopInteractor
 import com.android.systemui.kairos.kairos
 import com.android.systemui.kosmos.Kosmos
@@ -37,6 +38,7 @@ import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.mobileIconsVi
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.mobileIconsViewModelKairos
 import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.systemStatusIconsViewModelFactory
 import com.android.systemui.statusbar.ui.systemBarUtilsState
+import com.android.systemui.user.domain.interactor.selectedUserInteractor
 import org.mockito.kotlin.mock
 
 val Kosmos.shadeHeaderViewModelFactory: ShadeHeaderViewModel.Factory by
@@ -64,6 +66,8 @@ val Kosmos.shadeHeaderViewModelFactory: ShadeHeaderViewModel.Factory by
                     systemStatusIconsViewModelFactory = systemStatusIconsViewModelFactory,
                     systemBarUtilsState = systemBarUtilsState,
                     systemStatusIconsBlockListInteractor = emptySystemStatusIconBlockListInteractor,
+                    selectedUserInteractor = selectedUserInteractor,
+                    compactBrightnessFactory = brightnessSliderViewModelFactory,
                     ignoreTestHarness = true,
                 )
             }
