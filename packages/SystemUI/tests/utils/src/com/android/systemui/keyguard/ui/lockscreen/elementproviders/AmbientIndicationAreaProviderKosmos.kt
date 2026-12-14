@@ -17,8 +17,22 @@
 package com.android.systemui.keyguard.ui.lockscreen.elementproviders
 
 import android.content.testableContext
+import com.android.systemui.broadcast.broadcastDispatcher
+import com.android.systemui.keyguard.domain.interactor.keyguardInteractor
 import com.android.systemui.keyguard.ui.composable.elements.AmbientIndicationAreaProvider
 import com.android.systemui.kosmos.Kosmos
+import com.android.systemui.kosmos.applicationCoroutineScope
+import com.android.systemui.plugins.activityStarter
+import com.android.systemui.user.domain.interactor.selectedUserInteractor
 
 val Kosmos.ambientIndicationAreaProvider by
-    Kosmos.Fixture { AmbientIndicationAreaProvider(context = testableContext) }
+    Kosmos.Fixture {
+        AmbientIndicationAreaProvider(
+            testableContext,
+            broadcastDispatcher,
+            selectedUserInteractor,
+            keyguardInteractor,
+            activityStarter,
+            applicationCoroutineScope,
+        )
+    }
