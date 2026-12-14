@@ -3401,6 +3401,11 @@ public final class SystemServer implements Dumpable {
             t.traceEnd();
         }
 
+        if (context.getPackageManager().hasSystemFeature(
+                "co.aospa.feature.NOW_PLAYING")) {
+            mSystemServiceManager.startService(NowPlayingDefaults.class);
+        }
+
         t.traceBegin("StartBootPhaseSystemServicesReady");
         mSystemServiceManager.startBootPhase(t, SystemService.PHASE_SYSTEM_SERVICES_READY);
         t.traceEnd();
