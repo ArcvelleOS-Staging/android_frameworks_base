@@ -55,10 +55,11 @@ fun ContentScope.QuickSettingsContent(
     modifier: Modifier = Modifier,
     mediaSquishiness: () -> Float = { 1f },
 ) {
+    val options = rememberSceneQsOptions(viewModel.shadeHeaderViewModel)
     QuickSettingsPanelLayout(
         brightness =
             @Composable {
-                if (viewModel.isBrightnessSliderVisible) {
+                if (viewModel.isBrightnessSliderVisible && options.brightness != 0) {
                     var isBrightnessSliderInteractable by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
                         snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
@@ -68,6 +69,8 @@ fun ContentScope.QuickSettingsContent(
                     Element(modifier = Modifier, key = Elements.BrightnessSlider) {
                         BrightnessSliderContainer(
                             viewModel.brightnessSliderViewModel,
+                            roundedSlider = options.rounded,
+                            showAutoBrightnessButton = options.showAuto,
                             containerColors =
                                 ContainerColors(
                                     Color.Transparent,
@@ -96,11 +99,13 @@ fun ContentScope.QuickSettingsContent(
 
                 Box {
                     GridAnchor()
-                    TileGrid(
-                        viewModel.tileGridViewModel,
-                        listening = { listening },
-                        modifier = Modifier.element(Elements.QuickSettingsTiles),
-                    )
+                    SceneTileOptions(options) {
+                        TileGrid(
+                            viewModel.tileGridViewModel,
+                            listening = { listening },
+                            modifier = Modifier.element(Elements.QuickSettingsTiles),
+                        )
+                    }
                 }
             },
         media =
@@ -123,6 +128,7 @@ fun ContentScope.QuickSettingsContent(
                 }
             },
         mediaInRow = mediaInRow,
+        brightnessAtBottom = options.atBottom,
         modifier =
             modifier
                 .element(Elements.QuickSettingsContent)
@@ -136,6 +142,7 @@ private fun QuickSettingsPanelLayout(
     brightness: @Composable () -> Unit,
     tiles: @Composable () -> Unit,
     media: @Composable () -> Unit,
+    brightnessAtBottom: Boolean,
     mediaInRow: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -145,7 +152,7 @@ private fun QuickSettingsPanelLayout(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = modifier,
         ) {
-            brightness()
+            if (!brightnessAtBottom) brightness()
             Row(
                 horizontalArrangement = spacedBy(QuickSettingsShade.Dimensions.HorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
@@ -153,6 +160,7 @@ private fun QuickSettingsPanelLayout(
                 Box(modifier = Modifier.weight(1f)) { tiles() }
                 Box(modifier = Modifier.weight(1f)) { media() }
             }
+            if (brightnessAtBottom) brightness()
         }
     } else {
         Column(
@@ -160,8 +168,9 @@ private fun QuickSettingsPanelLayout(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = modifier,
         ) {
-            brightness()
+            if (!brightnessAtBottom) brightness()
             tiles()
+            if (brightnessAtBottom) brightness()
             media()
         }
     }

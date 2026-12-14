@@ -100,6 +100,8 @@ import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibility
 import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
+import com.android.systemui.qs.ui.composable.SceneTileOptions
+import com.android.systemui.qs.ui.composable.rememberSceneQsOptions
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.SplitShadeQuickSettings
 import com.android.systemui.qs.ui.composable.QuickSettingsContent
@@ -367,10 +369,32 @@ private fun ContentScope.SingleShade(
                 )
             },
             mediaAndQqsHeader = {
+                val options = rememberSceneQsOptions(headerViewModel)
                 val qqsLayoutPaddingBottom = 16.dp
                 val qsHorizontalMargin =
                     shadeHorizontalPadding + dimensionResource(id = R.dimen.qs_horizontal_margin)
                 MediaAndQqsLayout(
+                    brightnessAtBottom = options.atBottom,
+                    brightness = {
+                        if (options.brightness == 2 && viewModel.isQsEnabled &&
+                            androidx.compose.ui.platform.LocalView.current.display?.type ==
+                                android.view.Display.TYPE_INTERNAL
+                        ) {
+                            val slider = rememberViewModel("compact_brightness") {
+                                headerViewModel.compactBrightnessFactory.create(false)
+                            }
+                            com.android.systemui.brightness.ui.compose.BrightnessSliderContainer(
+                                viewModel = slider,
+                                modifier = Modifier.fillMaxWidth(),
+                                containerColors = com.android.systemui.brightness.ui.compose.ContainerColors(
+                                    androidx.compose.ui.graphics.Color.Transparent,
+                                    com.android.systemui.brightness.ui.compose.ContainerColors.defaultContainerColor,
+                                ),
+                                roundedSlider = options.rounded,
+                                showAutoBrightnessButton = options.showAuto,
+                            )
+                        }
+                    },
                     modifier =
                         Modifier.element(QuickSettings.Elements.QuickQuickSettingsAndMedia)
                             .offset {
@@ -397,11 +421,13 @@ private fun ContentScope.SingleShade(
                                         viewModel.quickQuickSettingsViewModel.create()
                                     }
                                 if (viewModel.isQsEnabled) {
-                                    QuickQuickSettings(
-                                        qqsViewModel,
-                                        listening = { listening },
-                                        modifier = Modifier.sysuiResTag("quick_qs_panel"),
-                                    )
+                                    SceneTileOptions(options) {
+                                        QuickQuickSettings(
+                                            qqsViewModel,
+                                            listening = { listening },
+                                            modifier = Modifier.sysuiResTag("quick_qs_panel"),
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -476,6 +502,8 @@ private fun ContentScope.SingleShade(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MediaAndQqsLayout(
+    brightnessAtBottom: Boolean,
+    brightness: @Composable () -> Unit,
     tiles: @Composable () -> Unit,
     media: @Composable () -> Unit,
     mediaInRow: Boolean,
@@ -483,20 +511,21 @@ private fun MediaAndQqsLayout(
 ) {
     val modifierAnimated =
         modifier.animateContentSizeNoClip(MaterialTheme.motionScheme.defaultSpatialSpec())
-    if (mediaInRow) {
-        Row(
-            modifier = modifierAnimated,
-            horizontalArrangement = spacedBy(dimensionResource(R.dimen.qs_tile_margin_vertical)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(modifier = Modifier.weight(1f)) { tiles() }
-            Box(modifier = Modifier.weight(1f)) { media() }
-        }
-    } else {
-        Column(modifier = modifierAnimated, verticalArrangement = spacedBy(16.dp)) {
+    Column(modifier = modifierAnimated, verticalArrangement = spacedBy(16.dp)) {
+        if (!brightnessAtBottom) brightness()
+        if (mediaInRow) {
+            Row(
+                horizontalArrangement = spacedBy(dimensionResource(R.dimen.qs_tile_margin_vertical)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f)) { tiles() }
+                Box(modifier = Modifier.weight(1f)) { media() }
+            }
+        } else {
             tiles()
             media()
         }
+        if (brightnessAtBottom) brightness()
     }
 }
 
