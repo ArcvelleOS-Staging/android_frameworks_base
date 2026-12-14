@@ -233,6 +233,17 @@ class ShadeHeaderControllerTest : SysuiTestCase() {
     }
 
     @Test
+    fun showQs_usesLatestExpansionBeforeFirstVisibleFrame() {
+        shadeHeaderController.qsVisible = true
+        shadeHeaderController.shadeExpandedFraction = 1f
+        shadeHeaderController.qsVisible = false
+        shadeHeaderController.shadeExpandedFraction = 0.1f
+        shadeHeaderController.qsVisible = true
+
+        assertThat(viewAlpha).isEqualTo(ShadeInterpolation.getContentAlpha(0.1f))
+    }
+
+    @Test
     fun shadeExpandedFraction_updatesAlpha() {
         makeShadeVisible()
         shadeHeaderController.shadeExpandedFraction = 0.5f
