@@ -16,13 +16,13 @@
 
 package com.android.systemui.keyguard.ui.viewmodel
 
-import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.compose.animation.scene.content.state.TransitionState
 import com.android.systemui.keyguard.domain.interactor.LockscreenMediaArtInteractor
+import com.android.systemui.keyguard.domain.interactor.LockscreenMediaArtwork
 import com.android.systemui.keyguard.shared.transition.KeyguardTransitionAnimationCallback
 import com.android.systemui.keyguard.shared.transition.KeyguardTransitionAnimationCallbackDelegator
 import com.android.systemui.lifecycle.HydratedActivatable
@@ -47,7 +47,7 @@ constructor(
     @Assisted private val keyguardTransitionAnimationCallback: KeyguardTransitionAnimationCallback,
     @Assisted private val viewStateAccessor: ViewStateAccessor,
 ) : HydratedActivatable() {
-    var mediaArtwork: Bitmap? by mutableStateOf(null)
+    var mediaArtwork: LockscreenMediaArtwork? by mutableStateOf(null)
         private set
 
     /** @see ShadeModeInteractor.shadeMode */
