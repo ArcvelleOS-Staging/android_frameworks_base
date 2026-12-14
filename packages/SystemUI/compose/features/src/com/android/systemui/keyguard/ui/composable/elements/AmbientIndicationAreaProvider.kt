@@ -14,23 +14,126 @@
 
 package com.android.systemui.keyguard.ui.composable.elements
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.SystemClock
+import android.os.UserHandle
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.ElementContentScope
 import com.android.compose.animation.scene.ElementKey
+import com.android.settingslib.Utils
+import com.android.systemui.broadcast.BroadcastDispatcher
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
+import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.keyguard.ui.composable.elements.BaseLockscreenElement.ElementSource
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElement
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope
+import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
+import com.android.systemui.user.domain.interactor.SelectedUserInteractor
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+private const val PREFIX = "com.google.android.ambientindication."
+private const val SHOW = PREFIX + "action.AMBIENT_INDICATION_SHOW"
+private const val HIDE = PREFIX + "action.AMBIENT_INDICATION_HIDE"
+private const val EXTRA = PREFIX + "extra."
+private const val MAX_TTL = 180_000L
+
+private data class Song(val text: String, val ttl: Long, val openIntent: PendingIntent?)
+
+private fun Intent.song(): Song? {
+    if (action != SHOW || getIntExtra(EXTRA + "VERSION", 0) != 1) return null
+    val ttl = getLongExtra(EXTRA + "TTL_MILLIS", MAX_TTL).coerceIn(0L, MAX_TTL)
+    if (ttl == 0L) return null
+    fun field(name: String) = getCharSequenceExtra(EXTRA + name)?.toString()?.trim().orEmpty()
+    val label = field("TEXT").ifBlank {
+        listOf(field("SONG_TITLE"), field("ARTIST_NAME")).filter { it.isNotBlank() }
+            .joinToString(" – ")
+    }
+    if (label.isBlank()) return null
+    return Song(
+        label.take(256),
+        ttl,
+        getParcelableExtra(EXTRA + "OPEN_INTENT", PendingIntent::class.java),
+    )
+}
 
 @SysUISingleton
 class AmbientIndicationAreaProvider
 @Inject
-constructor(@ShadeDisplayAware private val context: Context) : LockscreenElementProvider {
+constructor(
+    @ShadeDisplayAware private val context: Context,
+    private val dispatcher: BroadcastDispatcher,
+    private val users: SelectedUserInteractor,
+    private val keyguardInteractor: KeyguardInteractor,
+    private val activityStarter: ActivityStarter,
+    @Application applicationScope: CoroutineScope,
+) : LockscreenElementProvider {
+    private data class Indication(val user: Int, val song: Song, val expiresAt: Long)
+
+    private val supported = context.packageManager.hasSystemFeature("co.aospa.feature.NOW_PLAYING")
+    private val indication = MutableStateFlow<Indication?>(null)
+
+    init {
+        // SHOW is not sticky. Keep the current result across lock screen transitions.
+        if (supported) {
+            applicationScope.launch {
+                val filter = IntentFilter(SHOW).apply { addAction(HIDE) }
+                users.selectedUser.collectLatest { user ->
+                    indication.value = null
+                    dispatcher.broadcastFlow(
+                        filter = filter,
+                        user = UserHandle.of(user),
+                        permission = PREFIX + "permission.AMBIENT_INDICATION",
+                    ) { intent, _ -> intent.song() }.collectLatest { song ->
+                        indication.value = song?.let {
+                            Indication(user, it, SystemClock.elapsedRealtime() + it.ttl)
+                        }
+                        if (song != null) {
+                            delay(song.ttl)
+                            indication.value = null
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun Indication.isCurrent(): Boolean =
+        user == users.getSelectedUserId() && SystemClock.elapsedRealtime() < expiresAt
 
     override val elements: List<LockscreenElement> by lazy {
         listOf(AmbientIndicationAreaElement())
@@ -42,7 +145,60 @@ constructor(@ShadeDisplayAware private val context: Context) : LockscreenElement
 
         @Composable
         override fun LockscreenScope<ElementContentScope>.LockscreenElement() {
-            // This is the AOSP implementation, this is intentionally empty.
+            if (!supported) return
+            val current by indication.collectAsState()
+            val item = current ?: return
+            if (!item.isCurrent()) return
+
+            val dozing by keyguardInteractor.isDozing.collectAsState()
+            val color =
+                if (dozing) Color.White
+                else Color(
+                    Utils.getColorAttrDefaultColor(
+                        LocalContext.current,
+                        R.attr.wallpaperTextColor,
+                        android.graphics.Color.WHITE,
+                    )
+                )
+            val open = item.song.openIntent?.takeIf {
+                !dozing && it.creatorUserHandle == UserHandle.of(item.user)
+            }
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .wrapContentWidth()
+                        .then(
+                            if (open == null) Modifier
+                            else Modifier.clickable {
+                                if (indication.value !== item || !item.isCurrent() ||
+                                    keyguardInteractor.isDozing.value) return@clickable
+                                activityStarter.startPendingIntentDismissingKeyguard(open)
+                            }
+                        )
+                        .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_music_note),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = color,
+                )
+                Text(
+                    text = item.song.text,
+                    color = color,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        shadow = Shadow(
+                            color = colorResource(R.color.keyguard_shadow_color),
+                            blurRadius = with(LocalDensity.current) { 2.dp.toPx() },
+                        )
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         override val context = this@AmbientIndicationAreaProvider.context
