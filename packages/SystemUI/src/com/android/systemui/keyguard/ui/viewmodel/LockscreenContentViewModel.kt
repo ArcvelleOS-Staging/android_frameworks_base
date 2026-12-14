@@ -16,8 +16,13 @@
 
 package com.android.systemui.keyguard.ui.viewmodel
 
+import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.compose.animation.scene.content.state.TransitionState
+import com.android.systemui.keyguard.domain.interactor.LockscreenMediaArtInteractor
 import com.android.systemui.keyguard.shared.transition.KeyguardTransitionAnimationCallback
 import com.android.systemui.keyguard.shared.transition.KeyguardTransitionAnimationCallbackDelegator
 import com.android.systemui.lifecycle.HydratedActivatable
@@ -33,6 +38,7 @@ import kotlinx.coroutines.coroutineScope
 class LockscreenContentViewModel
 @AssistedInject
 constructor(
+    private val mediaArt: LockscreenMediaArtInteractor,
     shadeModeInteractor: ShadeModeInteractor,
     private val keyguardTransitionAnimationCallbackDelegator:
         KeyguardTransitionAnimationCallbackDelegator,
@@ -41,6 +47,9 @@ constructor(
     @Assisted private val keyguardTransitionAnimationCallback: KeyguardTransitionAnimationCallback,
     @Assisted private val viewStateAccessor: ViewStateAccessor,
 ) : HydratedActivatable() {
+    var mediaArtwork: Bitmap? by mutableStateOf(null)
+        private set
+
     /** @see ShadeModeInteractor.shadeMode */
     val shadeMode: ShadeMode by shadeModeInteractor.shadeMode.hydratedStateOf()
 
@@ -59,6 +68,7 @@ constructor(
     override suspend fun onActivated() {
         coroutineScope {
             launch { lockscreenAlphaViewModel.activate() }
+            launch { mediaArt.artwork.collect { mediaArtwork = it } }
 
             keyguardTransitionAnimationCallbackDelegator.delegate =
                 keyguardTransitionAnimationCallback
@@ -66,6 +76,7 @@ constructor(
     }
 
     override suspend fun onDeactivated() {
+        mediaArtwork = null
         keyguardTransitionAnimationCallbackDelegator.delegate = null
     }
 
