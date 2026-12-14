@@ -23,7 +23,10 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.Slog;
+
+import java.util.function.IntConsumer;
 
 /** Keeps Pentas bound for a game session. All calls and callbacks use the supplied handler. */
 final class PentasSessionBinder {
@@ -36,8 +39,21 @@ final class PentasSessionBinder {
     private final Context mContext;
     private final Handler mHandler;
     private Connection mConnection;
+    private final IntConsumer mClearGameState;
 
     PentasSessionBinder(Context context, Handler handler) {
+        this(context, handler, userId -> {
+            try {
+                Settings.System.putIntForUser(context.getContentResolver(),
+                        "pentas_game_session_boot", -1, userId);
+            } catch (RuntimeException e) {
+                Slog.w(TAG, "Failed to clear the Pentas game state", e);
+            }
+        });
+    }
+
+    PentasSessionBinder(Context context, Handler handler, IntConsumer clearGameState) {
+        mClearGameState = clearGameState;
         mContext = context;
         mHandler = handler;
     }
@@ -51,12 +67,16 @@ final class PentasSessionBinder {
         // SessionService uses distinct URIs to distinguish overlapping binds. Bind the new
         // session before releasing the old one so its onUnbind cannot stop the new session.
         mConnection = bind(packageName, userId, true /* rebindOnDeath */);
+        if (previous != null && (previous.mUserId != userId || mConnection == null)) {
+            mClearGameState.accept(previous.mUserId);
+        }
         unbind(previous);
     }
 
     void stop() {
         final Connection connection = mConnection;
         mConnection = null;
+        if (connection != null) mClearGameState.accept(connection.mUserId);
         unbind(connection);
     }
 
@@ -106,13 +126,15 @@ final class PentasSessionBinder {
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
-            // ActivityManager reconnects this binding after the service process restarts.
+            // A killed service cannot clear its marker. Rebinding publishes a fresh one.
+            if (mConnection == this) mClearGameState.accept(mUserId);
         }
 
         @Override
         public void onBindingDied(ComponentName name) {
             if (mConnection != this) return;
             mConnection = null;
+            mClearGameState.accept(mUserId);
             unbind(this);
             if (mRebindOnDeath) {
                 mConnection = bind(mPackageName, mUserId, false /* rebindOnDeath */);
@@ -123,6 +145,7 @@ final class PentasSessionBinder {
         public void onNullBinding(ComponentName name) {
             if (mConnection != this) return;
             mConnection = null;
+            mClearGameState.accept(mUserId);
             unbind(this);
         }
     }

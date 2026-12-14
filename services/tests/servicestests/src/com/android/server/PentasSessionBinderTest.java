@@ -33,10 +33,12 @@ import java.util.List;
 public class PentasSessionBinderTest {
     private final TestContext mContext = new TestContext();
     private PentasSessionBinder mSessions;
+    private final List<Integer> mClearedUsers = new ArrayList<>();
 
     @Before
     public void setUp() {
-        mSessions = new PentasSessionBinder(mContext, new Handler(Looper.getMainLooper()));
+        mSessions = new PentasSessionBinder(
+                mContext, new Handler(Looper.getMainLooper()), mClearedUsers::add);
     }
 
     @Test
@@ -101,6 +103,36 @@ public class PentasSessionBinderTest {
         mSessions.stop();
         mSessions.stop();
         assertEquals(List.of("bind:game.one:0", "unbind:game.one:0"), mContext.events);
+    }
+
+    @Test
+    public void disconnectedGameClearsOnlyItsOwnUser() {
+        mSessions.start("game.one", 10);
+        ServiceConnection old = mContext.bindings.get(0).connection;
+        mSessions.start("game.two", 10);
+        old.onServiceDisconnected(null);
+        old.onNullBinding(null);
+        old.onBindingDied(null);
+        assertEquals(List.of(), mClearedUsers);
+        mContext.bindings.get(1).connection.onServiceDisconnected(null);
+        assertEquals(List.of(10), mClearedUsers);
+    }
+
+    @Test
+    public void switchingUsersAndStoppingClearTheirMarkers() {
+        mSessions.start("game.one", 0);
+        mSessions.start("game.two", 10);
+        mSessions.stop();
+        mSessions.stop();
+        assertEquals(List.of(0, 10), mClearedUsers);
+    }
+
+    @Test
+    public void failedReplacementClearsPreviousGame() {
+        mSessions.start("game.one", 0);
+        mContext.available = false;
+        mSessions.start("game.two", 0);
+        assertEquals(List.of(0), mClearedUsers);
     }
 
     private static final class Binding {
