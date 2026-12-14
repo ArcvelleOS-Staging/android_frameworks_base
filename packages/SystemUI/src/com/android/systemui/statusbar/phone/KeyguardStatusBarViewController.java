@@ -627,6 +627,13 @@ public class KeyguardStatusBarViewController extends ViewController<KeyguardStat
             return;
         }
 
+        // The locked shade owns the header now. The animator cannot fade the old
+        // header once updateViewState() stops processing keyguard frames.
+        if (mStatusBarStateController.getState() == StatusBarState.SHADE_LOCKED) {
+            updateViewState(1f, View.INVISIBLE);
+            return;
+        }
+
         mLogger.log(TAG, LogLevel.DEBUG, "animating status bar out");
         ValueAnimator anim = ValueAnimator.ofFloat(mView.getAlpha(), 0f);
         anim.addUpdateListener(mAnimatorUpdateListener);
