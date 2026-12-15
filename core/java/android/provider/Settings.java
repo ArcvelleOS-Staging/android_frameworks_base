@@ -18723,6 +18723,13 @@ public final class Settings {
         public static final String DISABLE_WINDOW_BLURS = "disable_window_blurs";
 
         /**
+         * Percentage of the requested cross-window blur radius, from 0 to 100.
+         * @hide
+         */
+        @SuppressLint("NoSettingsProvider")
+        public static final String WINDOW_BLUR_INTENSITY = "window_blur_intensity";
+
+        /**
          * Scaling factor for activity transition animations.
          *
          * The value is a float. Setting to 0.0f will disable window animations.
