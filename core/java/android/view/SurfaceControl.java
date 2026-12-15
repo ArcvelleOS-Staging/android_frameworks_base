@@ -183,6 +183,12 @@ public final class SurfaceControl implements Parcelable {
                                                 float cropBottom, float cropRight);
     private static native void nativeToggleRoundedCornerOpt(long transactionObj, long nativeObject,
             boolean enable);
+    /**
+     * Sets the process-wide window blur percentage for subsequent transactions.
+     * @hide
+     */
+    public static native void setWindowBlurIntensity(int percent);
+
     private static native void nativeSetBackgroundBlurRadius(long transactionObj, long nativeObject,
             int blurRadius);
     private static native void nativeSetBackgroundBlurScale(long transactionObj, long nativeObject,

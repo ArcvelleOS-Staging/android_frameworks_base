@@ -32,6 +32,7 @@ import android.provider.DeviceConfig;
 import android.provider.Settings;
 import android.util.IntArray;
 import android.util.SparseArray;
+import android.view.SurfaceControl;
 import android.widget.WidgetFlags;
 
 import com.android.internal.R;
@@ -147,6 +148,7 @@ class CoreSettingsObserver extends ContentObserver {
         sGlobalSettingToTypeMap.put(
                 Settings.Global.UPDATABLE_DRIVER_PRODUCTION_DENYLISTS, String.class);
         sGlobalSettingToTypeMap.put(Settings.Global.UPDATABLE_DRIVER_SPHAL_LIBRARIES, String.class);
+        sGlobalSettingToTypeMap.put(Settings.Global.WINDOW_BLUR_INTENSITY, int.class);
         // add other global settings here...
 
         sDeviceConfigEntries.add(new DeviceConfigEntry<Boolean>(
@@ -365,6 +367,9 @@ class CoreSettingsObserver extends ContentObserver {
             mGlobalSettingsBundle.clear();
             populateSettings(mActivityManagerService.mContext, UserHandle.USER_SYSTEM,
                     mGlobalSettingsBundle, sGlobalSettingToTypeMap);
+            // WindowManager also submits transactions directly from system_server.
+            SurfaceControl.setWindowBlurIntensity(
+                    mGlobalSettingsBundle.getInt(Settings.Global.WINDOW_BLUR_INTENSITY, 100));
             mDeviceConfigBundle.clear();
             populateSettingsFromDeviceConfig(mDeviceConfigBundle);
         }
