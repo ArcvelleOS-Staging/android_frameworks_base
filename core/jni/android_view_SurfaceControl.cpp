@@ -63,6 +63,8 @@
 #include <utils/Log.h>
 #include <utils/String16.h>
 
+#include <algorithm>
+#include <atomic>
 #include <memory>
 
 #include "android_hardware_input_InputWindowHandle.h"
@@ -914,18 +916,32 @@ static void nativeSetCachingHint(JNIEnv* env, jclass clazz, jlong transactionObj
     transaction->setCachingHint(ctrl, static_cast<gui::CachingHint>(cachingHint));
 }
 
+// Only changed by core settings updates. Keep the render thread free of settings reads.
+static std::atomic<int32_t> sWindowBlurPercent{100};
+
+static void setWindowBlurIntensity(JNIEnv*, jclass, jint percent) {
+    sWindowBlurPercent.store(std::clamp<int32_t>(percent, 0, 100), std::memory_order_relaxed);
+}
+
+static uint32_t scaleWindowBlur(uint32_t radius, int32_t percent) {
+    if (percent == 100) return radius;
+    return static_cast<uint32_t>((static_cast<uint64_t>(radius) * percent + 50) / 100);
+}
+
 static void nativeSetBlurRegions(JNIEnv* env, jclass clazz, jlong transactionObj,
                                  jlong nativeObject, jobjectArray regions, jint regionsLength) {
     auto transaction = reinterpret_cast<SurfaceComposerClient::Transaction*>(transactionObj);
     auto ctrl = SpFromRawPtr<SurfaceControl>(nativeObject);
 
     std::vector<BlurRegion> blurRegionVector;
-    const int size = regionsLength;
+    const int32_t percent = sWindowBlurPercent.load(std::memory_order_relaxed);
+    // Submit an empty list at zero to clear any previously attached regions.
+    const int size = percent == 0 ? 0 : regionsLength;
     float region[14];
     for (int i = 0; i < size; i++) {
         jfloatArray regionArray = (jfloatArray)env->GetObjectArrayElement(regions, i);
         env->GetFloatArrayRegion(regionArray, 0, 14, region);
-        float blurRadius = region[0];
+        const auto blurRadius = scaleWindowBlur(static_cast<uint32_t>(region[0]), percent);
         float alpha = region[1];
         float left = region[2];
         float top = region[3];
@@ -940,7 +956,7 @@ static void nativeSetBlurRegions(JNIEnv* env, jclass clazz, jlong transactionObj
         float cornerRadiusBRX = region[12];
         float cornerRadiusBRY = region[13];
 
-        blurRegionVector.push_back(BlurRegion{.blurRadius = static_cast<uint32_t>(blurRadius),
+        blurRegionVector.push_back(BlurRegion{.blurRadius = blurRadius,
                                               .cornerRadiusTLX = cornerRadiusTLX,
                                               .cornerRadiusTLY = cornerRadiusTLY,
                                               .cornerRadiusTRX = cornerRadiusTRX,
@@ -1235,7 +1251,8 @@ static void nativeSetBackgroundBlurRadius(JNIEnv* env, jclass clazz, jlong trans
     auto transaction = reinterpret_cast<SurfaceComposerClient::Transaction*>(transactionObj);
 
     auto ctrl = SpFromRawPtr<SurfaceControl>(nativeObject);
-    transaction->setBackgroundBlurRadius(ctrl, blurRadius);
+    const int32_t percent = sWindowBlurPercent.load(std::memory_order_relaxed);
+    transaction->setBackgroundBlurRadius(ctrl, scaleWindowBlur(blurRadius, percent));
 }
 
 static void nativeSetBackgroundBlurScale(JNIEnv* env, jclass clazz, jlong transactionObj,
@@ -2871,6 +2888,7 @@ static const JNINativeMethod sSurfaceControlMethods[] = {
             (void*)(void (*)(JNIEnv*, jclass, jlong, jlong, jfloat, jfloat, jfloat, jfloat,
                                         jfloat, jfloat, jfloat, jfloat))
                                         nativeSetClientDrawnCornerRadius },
+    {"setWindowBlurIntensity", "(I)V", (void*)setWindowBlurIntensity},
     {"nativeSetBackgroundBlurRadius", "(JJI)V",
             (void*)nativeSetBackgroundBlurRadius },
     {"nativeSetBackgroundBlurScale", "(JJF)V",

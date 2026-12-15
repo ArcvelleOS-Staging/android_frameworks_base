@@ -6487,6 +6487,8 @@ public final class ActivityThread extends ClientTransactionHandler
      * settings that affect the UI, like debug view attributes, have changed.
      */
     private void onCoreSettingsChange() {
+        SurfaceControl.setWindowBlurIntensity(
+                getIntCoreSetting(Settings.Global.WINDOW_BLUR_INTENSITY, 100));
         if (updateDebugViewAttributeState()) {
             // request all activities to relaunch for the changes to take place
             relaunchAllActivities(true /* preserveWindows */, "onCoreSettingsChange");
