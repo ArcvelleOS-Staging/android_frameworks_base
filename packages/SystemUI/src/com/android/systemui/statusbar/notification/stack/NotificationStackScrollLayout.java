@@ -26,6 +26,7 @@ import static android.view.MotionEvent.ACTION_UP;
 import static com.android.app.tracing.TrackGroupUtils.trackGroup;
 import static com.android.internal.jank.InteractionJankMonitor.CUJ_NOTIFICATION_SHADE_SCROLL_FLING;
 import static com.android.internal.jank.InteractionJankMonitor.CUJ_SHADE_CLEAR_ALL;
+import static com.android.systemui.Flags.lockscreenBlurForNotifications;
 import static com.android.systemui.Flags.notificationDebugDrawing;
 import static com.android.systemui.Flags.physicalNotificationMovement;
 import static com.android.systemui.Flags.widerLandscapeNotifications;
@@ -1718,11 +1719,34 @@ public class NotificationStackScrollLayout
 
     @Override
     public void setAlpha(float alpha) {
+        float previousAlpha = getAlpha();
         super.setAlpha(alpha);
+        if (lockscreenBlurForNotifications() && previousAlpha != alpha) {
+            updateChildBlurRegions(this, alpha);
+        }
         if (Trace.isEnabled()) {
             Trace.setCounter(
                     trackGroup(/* groupName= */ "shade", /* trackName= */ "NSSLResultingAlpha"),
                     (int) (alpha * 100));
+        }
+    }
+
+    private static void updateChildBlurRegions(ViewGroup parent, float alpha) {
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            updateBlurRegionAlpha(parent.getChildAt(i), alpha);
+        }
+        // Dismissing rows can still be drawn after being removed from the child list.
+        for (int i = 0; i < parent.getTransientViewCount(); i++) {
+            updateBlurRegionAlpha(parent.getTransientView(i), alpha);
+        }
+    }
+
+    private static void updateBlurRegionAlpha(View child, float alpha) {
+        if (child instanceof ActivatableNotificationView view) {
+            view.setBlurRegionStackAlpha(alpha);
+        }
+        if (child instanceof ExpandableNotificationRow row && row.getChildrenContainer() != null) {
+            updateChildBlurRegions(row.getChildrenContainer(), alpha);
         }
     }
 
@@ -3469,6 +3493,9 @@ public class NotificationStackScrollLayout
     }
 
     private void onViewAddedInternal(ExpandableView child) {
+        if (lockscreenBlurForNotifications()) {
+            updateBlurRegionAlpha(child, getAlpha());
+        }
         updateHideSensitiveForChild(child);
         child.setOnHeightChangedListener(mOnChildHeightChangedListener);
         if (child instanceof ExpandableNotificationRow row) {
