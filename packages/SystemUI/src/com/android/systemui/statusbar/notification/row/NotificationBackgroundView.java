@@ -81,6 +81,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private int mExpandAnimationWidth = -1;
     private int mExpandAnimationHeight = -1;
     private int mDrawableAlpha = 255;
+    private float mStackAlpha = 1f;
     @Nullable private Rect mBlurClipRect;
     private final ColorStateList mLightColoredStatefulColors;
     private final ColorStateList mDarkColoredStatefulColors;
@@ -374,7 +375,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
         mBackgroundBlurDrawable.setXfermode(null);
         mBackgroundBlurDrawable.setCallback(this);
         mBackgroundBlurDrawable.setColor(blurTintColor(mTintColor));
-        mBackgroundBlurDrawable.setAlpha(mDrawableAlpha);
+        updateBlurRegionAlpha();
         mBackgroundBlurDrawable.setVisible(isShown(), false);
         updateBackgroundRadii();
         invalidate();
@@ -522,8 +523,18 @@ public class NotificationBackgroundView extends View implements Dumpable,
             return;
         }
         mBackground.setAlpha(drawableAlpha);
+        updateBlurRegionAlpha();
+    }
+
+    void setStackAlpha(float alpha) {
+        mStackAlpha = alpha;
+        updateBlurRegionAlpha();
+    }
+
+    private void updateBlurRegionAlpha() {
         if (mBackgroundBlurDrawable != null) {
-            mBackgroundBlurDrawable.setAlpha(drawableAlpha);
+            // SurfaceFlinger composites blur regions independently of the stack's view alpha.
+            mBackgroundBlurDrawable.setAlpha(Math.round(mDrawableAlpha * mStackAlpha));
         }
     }
 

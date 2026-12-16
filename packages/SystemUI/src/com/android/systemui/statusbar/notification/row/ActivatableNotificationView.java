@@ -384,6 +384,12 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
         mBackgroundNormal.setBlurBackgroundEnabled(usesBlurredBackground());
     }
 
+    public void setBlurRegionStackAlpha(float alpha) {
+        if (mBackgroundNormal != null) {
+            mBackgroundNormal.setStackAlpha(alpha);
+        }
+    }
+
     protected boolean usesBlurredBackground() {
         return mOnKeyguard && usesTransparentBackground() && lockscreenBlurForNotifications();
     }
