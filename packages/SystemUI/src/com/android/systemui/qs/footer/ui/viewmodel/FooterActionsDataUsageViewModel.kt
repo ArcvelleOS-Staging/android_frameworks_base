@@ -156,7 +156,7 @@ class FooterActionsDataUsageViewModel @Inject constructor(
                         selection.value = 0
                         val resolver = context.contentResolver
                         if (Settings.Secure.getIntForUser(
-                                resolver, Settings.Secure.QS_SHOW_DATA_USAGE, 1, user
+                                resolver, Settings.Secure.QS_SHOW_DATA_USAGE, 0, user
                             ) != 1) return@settings
                         val weekly = Settings.Secure.getIntForUser(
                             resolver, Settings.Secure.QS_DATA_USAGE_CYCLE_TYPE, 0, user
