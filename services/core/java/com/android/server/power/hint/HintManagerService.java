@@ -957,22 +957,20 @@ public final class HintManagerService extends SystemService {
         }
     }
 
-    /**
-     * Creates a channel item in the channel map if one does not exist, then returns
-     * the entry in the channel map.
-     */
-    public ChannelItem getOrCreateMappedChannelItem(int tgid, int uid, IBinder token) {
+    /** Returns the cached or newly opened channel, or null if the HAL only supports Binder. */
+    public @Nullable ChannelItem getOrCreateMappedChannelItem(int tgid, int uid, IBinder token) {
         synchronized (mChannelMapLock) {
-            if (!mChannelMap.containsKey(uid)) {
-                mChannelMap.put(uid, new TreeMap<Integer, ChannelItem>());
-            }
             TreeMap<Integer, ChannelItem> map = mChannelMap.get(uid);
-            if (!map.containsKey(tgid)) {
-                ChannelItem item = new ChannelItem(tgid, uid, token);
-                item.openChannel();
-                map.put(tgid, item);
+            if (map != null && map.containsKey(tgid)) {
+                return map.get(tgid);
             }
-            return map.get(tgid);
+            ChannelItem item = new ChannelItem(tgid, uid, token);
+            item.openChannel();
+            if (item.getConfig() == null) {
+                return null;
+            }
+            mChannelMap.computeIfAbsent(uid, key -> new TreeMap<>()).put(tgid, item);
+            return item;
         }
     }
 
@@ -1047,9 +1045,16 @@ public final class HintManagerService extends SystemService {
                     // This method uses PowerHAL directly through the SDK,
                     // to avoid needing to pass the ChannelConfig through JNI.
                     mConfig = mPowerHal.getSessionChannel(mTgid, mUid);
+                } catch (UnsupportedOperationException e) {
+                    // FMQ is optional. A null channel tells the client to use Binder.
+                    return;
                 } catch (RemoteException e) {
-                    removeChannelItem(mTgid, mUid);
                     throw new IllegalStateException("Failed to create session channel!", e);
+                } finally {
+                    // The item is not in the map until the HAL returns a channel.
+                    if (mConfig == null) {
+                        closeChannel();
+                    }
                 }
             }
         }
@@ -1519,6 +1524,9 @@ public final class HintManagerService extends SystemService {
             final int callingTgid = Process.getThreadGroupLeader(Binder.getCallingPid());
             final int callingUid = Binder.getCallingUid();
             ChannelItem item = getOrCreateMappedChannelItem(callingTgid, callingUid, token);
+            if (item == null) {
+                return null;
+            }
             // FMQ V1 requires a separate event flag to be passed, and the default no-op
             // implmenentation in PowerHAL does not return such a shared flag. This helps
             // avoid using the FMQ on a default impl that does not support it.
