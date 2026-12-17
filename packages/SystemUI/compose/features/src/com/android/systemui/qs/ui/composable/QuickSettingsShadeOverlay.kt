@@ -222,7 +222,7 @@ constructor(
                         OverlayShadeHeader(
                             viewModel = headerViewModel,
                             notificationsHighlight = headerViewModel.inactiveChipHighlight,
-                            quickSettingsHighlight = ChipHighlightModel.Strong,
+                            quickSettingsHighlight = ChipHighlightModel.Weak,
                             showClock = true,
                             modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
                         )
