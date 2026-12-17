@@ -31,6 +31,7 @@ import com.android.systemui.display.data.repository.display
 import com.android.systemui.display.data.repository.displayRepository
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.audio.audioManager
+import com.android.systemui.statusbar.pipeline.ims.ui.ImsStatusBarIcons
 import com.android.systemui.statusbar.systemstatusicons.domain.interactor.SystemStatusIconBlocklistInteractor
 import com.android.systemui.statusbar.getCommandQueueCallback
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.airplaneModeRepository
@@ -86,6 +87,7 @@ val Kosmos.systemStatusIconsViewModelFactory by
                     systemStatusIconBlocklistInteractor = systemStatusIconBlocklistInteractor,
                     orderedIconSlotNamesInteractor = orderedIconSlotNamesInteractor,
                     externalSystemStatusIconInteractor = externalSystemStatusIconInteractor,
+                    ims = mock<ImsStatusBarIcons>().apply { whenever(slots).thenReturn(emptyList()) },
                     airplaneModeIconViewModelFactory = airplaneModeIconViewModelFactory,
                     bluetoothIconViewModelFactory = bluetoothIconViewModelFactory,
                     connectedDisplayIconViewModelFactory = connectedDisplayIconViewModelFactory,
