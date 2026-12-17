@@ -1358,8 +1358,22 @@ public class KeyguardIndicationController {
         if (hasChargingTime) {
             String chargingTimeFormatted = Formatter.formatShortElapsedTimeRoundingUpToMinutes(
                     mContext, mChargingTimeRemaining);
-            return mContext.getResources().getString(chargingId, chargingTimeFormatted,
-                    percentage);
+            String label = mContext.getString(chargingId, chargingTimeFormatted, percentage);
+            if (!mChargingDetails.isEmpty() && !mDozing && mLockScreenIndicationView != null) {
+                // The two-line indication reserves its second line for live measurements.
+                int width = mLockScreenIndicationView.getWidth()
+                        - mLockScreenIndicationView.getCompoundPaddingLeft()
+                        - mLockScreenIndicationView.getCompoundPaddingRight();
+                if (width <= 0 || mLockScreenIndicationView.getPaint().measureText(label) > width) {
+                    label = mContext.getString(com.android.settingslib.R.string.power_charging_duration,
+                            percentage, chargingTimeFormatted);
+                    if (width > 0) {
+                        label = TextUtils.ellipsize(label, mLockScreenIndicationView.getPaint(),
+                                width, TextUtils.TruncateAt.END).toString();
+                    }
+                }
+            }
+            return label;
         } else {
             return mContext.getResources().getString(chargingId, percentage);
         }
