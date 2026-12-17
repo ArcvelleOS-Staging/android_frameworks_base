@@ -130,7 +130,8 @@ public class Clock extends TextView implements
     private int mClockDateStyle = CLOCK_DATE_STYLE_REGULAR;
     private int mClockDatePosition = STYLE_DATE_LEFT;
     private String mClockDateFormat = null;
-    private boolean mPeriodHourMinuteSeparator;
+    // Null preserves the locale's time separator until a preference is saved.
+    private Boolean mPeriodHourMinuteSeparator;
     private boolean mBoldStatusBarClock;
 
     // Tracks config changes that will make the clock change dimensions
@@ -348,8 +349,8 @@ public class Clock extends TextView implements
                 mClockDateFormat = newValue;
                 break;
             case STATUS_BAR_CLOCK_PERIOD_SEPARATOR:
-                mPeriodHourMinuteSeparator =
-                        TunerService.parseIntegerSwitch(newValue, false);
+                mPeriodHourMinuteSeparator = newValue == null ? null
+                        : TunerService.parseIntegerSwitch(newValue, false);
                 break;
             case STATUS_BAR_CLOCK_BOLD:
                 mBoldStatusBarClock =
@@ -583,10 +584,20 @@ public class Clock extends TextView implements
     }
 
     private String applyPeriodToFormattedTimeIfNeeded(String time) {
-        if (!mPeriodHourMinuteSeparator) {
-            return time;
+        if (mPeriodHourMinuteSeparator == null) return time;
+        if (mPeriodHourMinuteSeparator) {
+            return time.replace(':', '.').replace('\uFF1A', '.');
         }
-        return time.replace(':', '.').replace('\uFF1A', '.');
+        // Keep punctuation in localized day periods such as "a.m." intact.
+        if (time.indexOf('.') < 0) return time;
+        StringBuilder result = new StringBuilder(time);
+        for (int i = 1; i < time.length() - 1; i++) {
+            if (time.charAt(i) == '.' && Character.isDigit(time.charAt(i - 1))
+                    && Character.isDigit(time.charAt(i + 1))) {
+                result.setCharAt(i, ':');
+            }
+        }
+        return result.toString();
     }
 
     private boolean mDemoMode;
