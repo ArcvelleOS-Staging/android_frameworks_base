@@ -37,6 +37,7 @@ import static org.mockito.Mockito.anyLong;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
@@ -1061,6 +1062,23 @@ public class HintManagerServiceTest {
         verify(mIPowerMock, times(1)).getSessionChannel(eq(TGID), eq(UID));
         service.getBinderServiceInstance().closeSessionChannel();
         verify(mIPowerMock, times(1)).closeSessionChannel(eq(TGID), eq(UID));
+    }
+
+    @Test
+    public void testUnsupportedChannelFallsBackToBinder() throws Exception {
+        HintManagerService service = createService();
+        IBinder token = mock(IBinder.class);
+        when(mIPowerMock.getSessionChannel(anyInt(), anyInt()))
+                .thenThrow(UnsupportedOperationException.class)
+                .thenReturn(mConfig);
+
+        assertNull(service.getBinderServiceInstance().getSessionChannel(token));
+        assertFalse(service.hasChannel(TGID, UID));
+        verify(token).unlinkToDeath(any(IBinder.DeathRecipient.class), eq(0));
+        verify(mIPowerMock, never()).closeSessionChannel(anyInt(), anyInt());
+
+        assertNotNull(service.getBinderServiceInstance().getSessionChannel(new Binder()));
+        service.getBinderServiceInstance().closeSessionChannel();
     }
 
     @Test
