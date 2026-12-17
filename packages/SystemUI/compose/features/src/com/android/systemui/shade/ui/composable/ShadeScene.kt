@@ -385,7 +385,8 @@ private fun ContentScope.SingleShade(
                             }
                             com.android.systemui.brightness.ui.compose.BrightnessSliderContainer(
                                 viewModel = slider,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.element(QuickSettings.Elements.BrightnessSlider)
+                                    .fillMaxWidth(),
                                 containerColors = com.android.systemui.brightness.ui.compose.ContainerColors(
                                     androidx.compose.ui.graphics.Color.Transparent,
                                     com.android.systemui.brightness.ui.compose.ContainerColors.defaultContainerColor,
