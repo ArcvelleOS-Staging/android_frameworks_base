@@ -30,7 +30,9 @@ import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.power.shared.model.ScreenPowerState
 import com.android.systemui.power.shared.model.WakeSleepReason
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.statusbar.LiftReveal
 import com.android.systemui.statusbar.LightRevealEffect
+import com.android.systemui.statusbar.PowerButtonReveal
 import com.android.systemui.util.kotlin.BooleanFlowOperators.anyOf
 import com.android.systemui.util.kotlin.sample
 import dagger.Lazy
@@ -103,7 +105,10 @@ constructor(
      * LiftReveal.
      */
     val lightRevealEffect: Flow<LightRevealEffect> =
-        transitionInteractor.startedKeyguardTransitionStep.sample(repository.revealEffect)
+        transitionInteractor.startedKeyguardTransitionStep.sample(repository.revealEffect) { step, effect ->
+            // Use the default screen-off effect on the way to AOD. Keep the edge reveal on wake.
+            if (step.to == KeyguardState.AOD && effect is PowerButtonReveal) LiftReveal else effect
+        }
 
     /** Limit the max alpha for the scrim to allow for some transparency */
     val maxAlpha: Flow<Float> =
