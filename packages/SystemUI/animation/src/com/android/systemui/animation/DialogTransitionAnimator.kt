@@ -49,6 +49,10 @@ import com.android.systemui.util.registerAnimationOnBackInvoked
 import java.util.concurrent.Executor
 import kotlin.math.roundToInt
 
+// P404: the dialog blurs in and out with the crossfade, as the lockscreen does on unlock.
+private const val CROSSFADE_BLUR_DP = 12f
+private const val CROSSFADE_IN_BLUR_END = 0.75f
+private const val CROSSFADE_OUT_BLUR_END = 0.3f
 private const val TAG = "DialogTransitionAnimator"
 
 /**
@@ -1045,6 +1049,24 @@ class AnimatedDialog(
         startController.transitionContainer = decorView
         endController.transitionContainer = decorView
 
+        // The dialog's own side of the transition, which is blurred while it crossfades.
+        val dialogGhost =
+            (if (isLaunching) endController else startController)
+                as? GhostedViewTransitionAnimatorController
+        val maxBlur = CROSSFADE_BLUR_DP * dialog.context.resources.displayMetrics.density
+        val dialogBlur: (Float) -> Float =
+            if (isLaunching) {
+                { linearProgress ->
+                    val sharp =
+                        (linearProgress / CROSSFADE_IN_BLUR_END).coerceIn(0f, 1f)
+                    maxBlur * (1f - sharp) * (1f - sharp)
+                }
+            } else {
+                { linearProgress ->
+                    maxBlur * (linearProgress / CROSSFADE_OUT_BLUR_END).coerceIn(0f, 1f)
+                }
+            }
+
         val endState = endController.createAnimatorState()
         val controller =
             object : TransitionAnimator.Controller {
@@ -1106,6 +1128,7 @@ class AnimatedDialog(
                     progress: Float,
                     linearProgress: Float,
                 ) {
+                    dialogGhost?.ghostBlurRadius = dialogBlur(linearProgress)
                     startController.onTransitionAnimationProgress(state, progress, linearProgress)
 
                     // The end view is visible only iff the starting view is not visible.

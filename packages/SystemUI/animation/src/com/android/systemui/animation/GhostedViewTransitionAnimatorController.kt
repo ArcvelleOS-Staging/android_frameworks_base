@@ -16,6 +16,8 @@
 
 package com.android.systemui.animation
 
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Insets
@@ -79,6 +81,7 @@ constructor(
     private val transitionContainerLocation = IntArray(2)
 
     /** The ghost view that is drawn and animated instead of the ghosted view. */
+    var ghostBlurRadius = 0f
     private var ghostView: GhostView? = null
     private val initialGhostViewMatrixValues = FloatArray(9) { 0f }
     private val ghostViewMatrix = Matrix()
@@ -334,6 +337,17 @@ constructor(
             (topChange + bottomChange) / 2f,
         )
         ghostView.animationMatrix = ghostViewMatrix
+        ghostView.setRenderEffect(
+            if (ghostBlurRadius >= 0.5f) {
+                RenderEffect.createBlurEffect(
+                    ghostBlurRadius,
+                    ghostBlurRadius,
+                    Shader.TileMode.DECAL,
+                )
+            } else {
+                null
+            }
+        )
 
         // We need to take into account the background insets for the background position.
         val insets = backgroundInsets
