@@ -18,6 +18,7 @@ package com.android.systemui.statusbar.systemstatusicons.ui.viewmodel
 
 import android.content.Context
 import com.android.systemui.lifecycle.HydratedActivatable
+import com.android.systemui.statusbar.pipeline.ims.ui.ImsStatusBarIcons
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
 import com.android.systemui.statusbar.systemstatusicons.airplane.ui.viewmodel.AirplaneModeIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.alarm.ui.viewmodel.NextAlarmIconViewModel
@@ -73,6 +74,7 @@ constructor(
     @Assisted val systemStatusIconBlocklistInteractor: SystemStatusIconBlocklistInteractor,
     orderedIconSlotNamesInteractor: OrderedIconSlotNamesInteractor,
     externalSystemStatusIconInteractor: ExternalSystemStatusIconInteractor,
+    ims: ImsStatusBarIcons,
     airplaneModeIconViewModelFactory: AirplaneModeIconViewModel.Factory,
     bluetoothIconViewModelFactory: BluetoothIconViewModel.Factory,
     connectedDisplayIconViewModelFactory: ConnectedDisplayIconViewModel.Factory,
@@ -129,6 +131,14 @@ constructor(
             }
         }
 
+    private val callingIcons = ims.slots.map { (slot, state) ->
+        object : SystemStatusIconViewModel.Default {
+            override val slotName = slot
+            override val icon by state.hydratedStateOf(initialValue = null)
+            override val visible: Boolean get() = icon != null
+        }
+    }
+
     private val unOrderedIconViewModels: List<SystemStatusIconViewModel> by lazy {
         listOf(
             airplaneModeIcon,
@@ -148,7 +158,7 @@ constructor(
             vpnIcon,
             wifiIcon,
             zenModeIcon,
-        )
+        ) + callingIcons
     }
 
     private val viewModelMap: Map<String, SystemStatusIconViewModel> by lazy {
