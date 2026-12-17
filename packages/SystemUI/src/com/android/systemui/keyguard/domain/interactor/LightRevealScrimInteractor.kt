@@ -149,12 +149,24 @@ constructor(
             // (invisible) jank. However, we need to still pass through 1f and 0f to ensure that the
             // correct end states are respected even if the screen turned off (or was still off)
             // when the animation finished
-            screenIsShowingContent() || it == 1f || it == 0f
+            it == 1f || it == 0f || screenIsShowingContent()
         }
 
-    private fun screenIsShowingContent() =
-        powerInteractor.get().screenPowerState.value != ScreenPowerState.SCREEN_OFF &&
-            powerInteractor.get().screenPowerState.value != ScreenPowerState.SCREEN_TURNING_ON
+    private fun screenIsShowingContent(): Boolean {
+        val power = powerInteractor.get()
+        return when (power.screenPowerState.value) {
+            ScreenPowerState.SCREEN_OFF -> false
+            ScreenPowerState.SCREEN_TURNING_ON -> {
+                // A visible AOD can draw the first power-button frames before the screen-on callback.
+                val step = transitionInteractor.startedKeyguardTransitionStep.value
+                step.from == KeyguardState.AOD &&
+                    step.to == KeyguardState.LOCKSCREEN &&
+                    !power.isScreenOffBeforeWake &&
+                    power.detailedWakefulness.value.isAwakeFrom(WakeSleepReason.POWER_BUTTON)
+            }
+            else -> true
+        }
+    }
 
     val isAnimating: Boolean
         get() = repository.isAnimating
