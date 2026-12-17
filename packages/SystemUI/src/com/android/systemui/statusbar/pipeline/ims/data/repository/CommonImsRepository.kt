@@ -36,7 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -61,7 +61,7 @@ constructor(
     tunerService: TunerService,
 ) : CommonImsRepository {
 
-    private var subIdRepositoryCache: MutableMap<Int, ImsRepository> =
+    private val subIdRepositoryCache: MutableMap<Int, ImsRepository> =
         mutableMapOf()
 
     private val mobileSubscriptionsChangeEvent: Flow<Unit> = conflatedCallbackFlow {
@@ -79,47 +79,29 @@ constructor(
         awaitClose { subscriptionManager.removeOnSubscriptionsChangedListener(callback) }
     }
 
-    private val subscriptions: StateFlow<List<Int>> =
+    private val subscriptions =
         mobileSubscriptionsChangeEvent
-            .mapLatest { fetchSubscriptionsList().map { it.subscriptionId } }
-            .onEach { ids -> dropUnusedReposFromCache(ids) }
-            .distinctUntilChanged()
-            .stateIn(scope, started = SharingStarted.WhileSubscribed(), listOf())
-
-    private fun dropUnusedReposFromCache(newIds: List<Int>) {
-        // Remove any connection repository from the cache that isn't in the new set of IDs. They
-        // will get garbage collected once their subscribers go away
-        subIdRepositoryCache =
-            subIdRepositoryCache.filter { checkSub(it.key, newIds) }.toMutableMap()
-    }
-
-    /**
-     * True if the checked subId is in the list of current subs
-     *
-     * @param checkedSubIds the list to validate [subId] against. To invalidate the cache, pass in the
-     *   new subscription list. Otherwise use [subscriptions.value] to validate a subId against the
-     *   current known subscriptions
-     */
-    private fun checkSub(subId: Int, checkedSubIds: List<Int>): Boolean {
-        checkedSubIds.forEach {
-            if (it == subId) {
-                return true
+            .mapLatest {
+                fetchSubscriptionsList().map { it.subscriptionId to it.simSlotIndex }
             }
-        }
-        return false
-    }
+            .distinctUntilChanged()
+            .onEach { subs ->
+                subIdRepositoryCache.keys.retainAll(subs.map { it.first }.toSet())
+            }
 
     private suspend fun fetchSubscriptionsList(): List<SubscriptionInfo> =
         withContext(bgDispatcher) { subscriptionManager.completeActiveSubscriptionInfoList }
 
     override val imsStates: StateFlow<List<ImsStateModel>> =
         subscriptions
-            .map { subIds ->
-                subIds.map { getRepoForSubId(it) }
-            }
-            .flatMapLatest { repos ->
-                combine(repos.map { it.imsState }) { values ->
-                    values.toList()
+            .flatMapLatest { subs ->
+                // Removing the final SIM must clear the previous badges. A surviving SIM may
+                // also change slots without receiving a new IMS registration callback.
+                if (subs.isEmpty()) return@flatMapLatest flowOf(emptyList<ImsStateModel>())
+                combine(subs.map { (id, _) -> getRepoForSubId(id).imsState }) { states ->
+                    states.mapIndexed { index, state ->
+                        state.copy(slotIndex = subs[index].second, activeSubCount = subs.size)
+                    }
                 }
             }
             .stateIn(scope, started = SharingStarted.WhileSubscribed(), listOf())
@@ -146,15 +128,14 @@ constructor(
                     trySend(
                         ImsIconModel(
                             showHdIcon = showHdIcon,
-                            showVowifiIcon = showVowifiIcon
+                            showVowifiIcon = showVowifiIcon,
                         )
                     )
                 }
             }
 
         tunerService.run {
-            addTunable(callback, KEY_HD_ICON)
-            addTunable(callback, KEY_VOWIFI_ICON)
+            addTunable(callback, KEY_HD_ICON, KEY_VOWIFI_ICON)
         }
 
         awaitClose { tunerService.removeTunable(callback) }
