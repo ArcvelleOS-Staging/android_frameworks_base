@@ -349,6 +349,34 @@ public class SoundTriggerHelper implements SoundTrigger.StatusListener {
         }
     }
 
+    boolean isGenericRecognitionRunning(UUID modelId, IRecognitionStatusCallback callback,
+            RecognitionConfig config) {
+        synchronized (mLock) {
+            ModelData data = mModelDataMap.get(modelId);
+            return !mIsDetached && data != null && data.isGenericModel()
+                    && data.isRequested() && data.isModelStarted()
+                    && data.getCallback() == callback && config.equals(data.getRecognitionConfig());
+        }
+    }
+
+    // A previous recovery attempt may already have stopped or unloaded the model.
+    int stopGenericRecognitionIfActive(UUID modelId, IRecognitionStatusCallback callback) {
+        synchronized (mLock) {
+            ModelData data = mModelDataMap.get(modelId);
+            if (data == null || (data.isGenericModel()
+                    && !data.isRequested() && !data.isModelStarted())) {
+                return STATUS_OK;
+            }
+            return stopGenericRecognition(modelId, callback);
+        }
+    }
+
+    int unloadGenericSoundModelIfPresent(UUID modelId) {
+        synchronized (mLock) {
+            return mModelDataMap.containsKey(modelId) ? unloadGenericSoundModel(modelId) : STATUS_OK;
+        }
+    }
+
     /**
      * Stops recognition for the given generic sound model. This is a wrapper for {@link
      * #stopRecognition}.

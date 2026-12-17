@@ -72,7 +72,7 @@ final class AmbientMusicShim {
     /** A "newsong"/"neg_music" prefixed payload marks the event as handled, so send neither. */
     private static final byte[] EMPTY_PAYLOAD = new byte[0];
 
-    private static final Set<UUID> sTranslatedModels = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> mTranslatedModels = ConcurrentHashMap.newKeySet();
 
     /** Model classifier frames are 640 ms, as in ASI's SmoothedLatchingClassifierTfliteEditor. */
     private static final int CLASSIFIER_FRAME_MS = 640;
@@ -81,12 +81,12 @@ final class AmbientMusicShim {
     private static final String SQUELCH_KEY = "initial_squelch_frames";
     private static final String TIME_BEFORE_EVENT_KEY = "positive_time_before_event_frames";
 
-    private static final Map<UUID, Integer> sLastMusicEvent = new ConcurrentHashMap<>();
-    private static final Map<UUID, Long> sArmDelayMs = new ConcurrentHashMap<>();
-    private static final Map<UUID, Long> sArmedAt = new ConcurrentHashMap<>();
-    private static final Set<UUID> sFired = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Integer> mLastMusicEvent = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> mArmDelayMs = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> mArmedAt = new ConcurrentHashMap<>();
+    private final Set<UUID> mFired = ConcurrentHashMap.newKeySet();
 
-    private static final Map<UUID, Long> sLastEventSeen = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> mLastEventSeen = new ConcurrentHashMap<>();
 
     /** Re-arms a model whose engine has gone quiet. */
     interface Rearmer {
@@ -94,29 +94,26 @@ final class AmbientMusicShim {
     }
 
     /** Whichever session started the model; other sessions have no callback for it. */
-    private static final Map<UUID, Rearmer> sRearmers = new ConcurrentHashMap<>();
+    private final Map<UUID, Rearmer> mRearmers = new ConcurrentHashMap<>();
 
     /** Delivers a trigger to the client once the squelch ends with music still playing. */
     interface Waker {
         void wake(UUID modelUuid);
     }
 
-    private static final Map<UUID, Waker> sWakers = new ConcurrentHashMap<>();
+    private final Map<UUID, Waker> mWakers = new ConcurrentHashMap<>();
 
     /** Re-arming blocks on the HAL, which is wedged whenever this runs. Keep it off main. */
-    private static final Handler sHandler = new Handler(BackgroundThread.get().getLooper());
+    private final Handler mHandler = new Handler(BackgroundThread.get().getLooper());
 
-    private static final Runnable sSweep = AmbientMusicShim::sweep;
-
-    private AmbientMusicShim() {
-    }
+    private final Runnable mSweep = this::sweep;
 
     static boolean isEnabled() {
         return SystemProperties.getBoolean("persist.sys.ambient_music_shim", true);
     }
 
     static boolean matches(GenericSoundModel soundModel) {
-        if (!isEnabled() || soundModel == null) {
+        if (soundModel == null || !isEnabled()) {
             return false;
         }
         UUID vendorUuid = soundModel.getVendorUuid();
@@ -131,32 +128,41 @@ final class AmbientMusicShim {
         return false;
     }
 
-    static boolean isTranslated(UUID modelUuid) {
-        return modelUuid != null && sTranslatedModels.contains(modelUuid);
+    boolean isTranslated(UUID modelUuid) {
+        return modelUuid != null && mTranslatedModels.contains(modelUuid);
     }
 
-    static void forget(UUID modelUuid) {
-        if (modelUuid != null) {
-            sTranslatedModels.remove(modelUuid);
-            sLastEventSeen.remove(modelUuid);
-            sLastMusicEvent.remove(modelUuid);
-            sArmDelayMs.remove(modelUuid);
-            sArmedAt.remove(modelUuid);
-            sFired.remove(modelUuid);
-            sRearmers.remove(modelUuid);
-            sWakers.remove(modelUuid);
-            sHandler.removeCallbacksAndMessages(modelUuid);
-        }
-        if (sTranslatedModels.isEmpty()) {
-            sHandler.removeCallbacks(sSweep);
+    void onStop(UUID modelUuid) {
+        mLastEventSeen.remove(modelUuid);
+        mLastMusicEvent.remove(modelUuid);
+        mArmedAt.remove(modelUuid);
+        mFired.remove(modelUuid);
+        mRearmers.remove(modelUuid);
+        mWakers.remove(modelUuid);
+        mHandler.removeCallbacksAndMessages(modelUuid);
+        if (mRearmers.isEmpty()) {
+            mHandler.removeCallbacks(mSweep);
         }
     }
 
+    void forget(UUID modelUuid) {
+        if (modelUuid != null && mTranslatedModels.remove(modelUuid)) {
+            mArmDelayMs.remove(modelUuid);
+            onStop(modelUuid);
+        }
+    }
+
+    void detach() {
+        for (UUID modelUuid : mTranslatedModels) {
+            forget(modelUuid);
+        }
+        mHandler.removeCallbacksAndMessages(null);
+    }
 
     /** Every event counts as liveness, including the ones held back by the squelch. */
-    static void noteEvent(UUID modelUuid) {
+    void noteEvent(UUID modelUuid) {
         if (modelUuid != null) {
-            sLastEventSeen.put(modelUuid, SystemClock.elapsedRealtime());
+            mLastEventSeen.put(modelUuid, SystemClock.elapsedRealtime());
         }
     }
 
@@ -164,8 +170,8 @@ final class AmbientMusicShim {
      * The engine can come back from an error with the model loaded but not listening, and nothing
      * below tells us about it. Silence past the timeout is the only symptom available.
      */
-    static boolean isStale(UUID modelUuid) {
-        Long last = sLastEventSeen.get(modelUuid);
+    boolean isStale(UUID modelUuid) {
+        Long last = mLastEventSeen.get(modelUuid);
         if (last == null) {
             return false;
         }
@@ -173,36 +179,33 @@ final class AmbientMusicShim {
         return SystemClock.elapsedRealtime() - last > timeoutMs;
     }
 
-    private static void scheduleSweep() {
+    private void scheduleSweep() {
         long periodMs = SystemProperties.getInt("persist.sys.ambient_music_sweep_ms", 60000);
-        sHandler.removeCallbacks(sSweep);
-        sHandler.postDelayed(sSweep, periodMs);
+        mHandler.removeCallbacks(mSweep);
+        mHandler.postDelayed(mSweep, Math.max(10000L, periodMs));
     }
 
-    private static void sweep() {
-        for (UUID modelUuid : sTranslatedModels) {
-            Rearmer rearmer = sRearmers.get(modelUuid);
-            if (rearmer != null && isStale(modelUuid)) {
-                noteEvent(modelUuid);
+    private void sweep() {
+        for (UUID modelUuid : mTranslatedModels) {
+            Rearmer rearmer = mRearmers.get(modelUuid);
+            if (rearmer != null && !isFired(modelUuid) && isStale(modelUuid)) {
                 rearmer.rearm(modelUuid);
             }
         }
-        if (!sTranslatedModels.isEmpty()) {
+        if (!mRearmers.isEmpty()) {
             scheduleSweep();
         }
     }
 
-    static GenericSoundModel translateModel(GenericSoundModel soundModel) {
-        sTranslatedModels.add(soundModel.getUuid());
+    GenericSoundModel translateModel(GenericSoundModel soundModel) {
+        mTranslatedModels.add(soundModel.getUuid());
         long squelchMs = readClassifierFrames(soundModel.getData(), SQUELCH_KEY)
                 * CLASSIFIER_FRAME_MS;
         long timeBeforeEventMs = readClassifierFrames(soundModel.getData(), TIME_BEFORE_EVENT_KEY)
                 * CLASSIFIER_FRAME_MS;
-        sArmDelayMs.put(soundModel.getUuid(), squelchMs + timeBeforeEventMs);
+        mArmDelayMs.put(soundModel.getUuid(), squelchMs + timeBeforeEventMs);
         Slog.i(TAG, "Model squelch " + squelchMs + "ms, time before event " + timeBeforeEventMs
                 + "ms");
-        noteEvent(soundModel.getUuid());
-        scheduleSweep();
         return new GenericSoundModel(soundModel.getUuid(), QC_ACD_VENDOR_UUID,
                 soundModel.getData(), soundModel.getVersion());
     }
@@ -236,13 +239,17 @@ final class AmbientMusicShim {
      * Like the client's one-shot DSP model: the first music event after the squelch the client
      * wrote into the model wakes it, then nothing until the client starts recognition again.
      */
-    static boolean shouldNotify(UUID modelUuid, GenericRecognitionEvent event) {
+    boolean shouldNotify(UUID modelUuid, GenericRecognitionEvent event) {
+        if (!mRearmers.containsKey(modelUuid)
+                || event.status != SoundTrigger.RECOGNITION_STATUS_SUCCESS) {
+            return false;
+        }
         int musicEvent = getMusicEventType(event);
-        Integer previous = sLastMusicEvent.put(modelUuid, musicEvent);
+        Integer previous = mLastMusicEvent.put(modelUuid, musicEvent);
         if (previous == null || previous != musicEvent) {
             Slog.i(TAG, "ACD music " + musicEventName(musicEvent));
         }
-        if (!isMusic(musicEvent) || sFired.contains(modelUuid) || isSquelched(modelUuid)) {
+        if (!isMusic(musicEvent) || isSquelched(modelUuid) || !mFired.add(modelUuid)) {
             return false;
         }
         fire(modelUuid, "on music " + musicEventName(musicEvent));
@@ -250,30 +257,32 @@ final class AmbientMusicShim {
     }
 
     /** The client started recognition, which arms the model behind a fresh squelch. */
-    static void onStart(UUID modelUuid, Rearmer rearmer, Waker waker) {
-        sRearmers.put(modelUuid, rearmer);
-        sWakers.put(modelUuid, waker);
-        sFired.remove(modelUuid);
-        sArmedAt.put(modelUuid, SystemClock.elapsedRealtime());
-        sHandler.removeCallbacksAndMessages(modelUuid);
-        long armDelayMs = sArmDelayMs.getOrDefault(modelUuid, 0L);
+    void onStart(UUID modelUuid, Rearmer rearmer, Waker waker) {
+        mRearmers.put(modelUuid, rearmer);
+        mWakers.put(modelUuid, waker);
+        mFired.remove(modelUuid);
+        noteEvent(modelUuid);
+        scheduleSweep();
+        mArmedAt.put(modelUuid, SystemClock.elapsedRealtime());
+        mHandler.removeCallbacksAndMessages(modelUuid);
+        long armDelayMs = mArmDelayMs.getOrDefault(modelUuid, 0L);
         if (armDelayMs > 0) {
-            sHandler.postDelayed(() -> onSquelchEnd(modelUuid), modelUuid, armDelayMs);
+            mHandler.postDelayed(() -> onSquelchEnd(modelUuid), modelUuid, armDelayMs);
         }
     }
 
     /** A DSP re-evaluates after its squelch, but ACD stays latched, so catch up on its state. */
-    private static void onSquelchEnd(UUID modelUuid) {
-        Waker waker = sWakers.get(modelUuid);
-        Integer last = sLastMusicEvent.get(modelUuid);
+    private void onSquelchEnd(UUID modelUuid) {
+        Waker waker = mWakers.get(modelUuid);
+        Integer last = mLastMusicEvent.get(modelUuid);
         Slog.i(TAG, "Squelch over, ACD music " + (last == null ? "unknown" : musicEventName(last)));
-        if (waker != null && last != null && isMusic(last) && !sFired.contains(modelUuid)) {
+        if (waker != null && last != null && isMusic(last) && mFired.add(modelUuid)) {
             waker.wake(modelUuid);
         }
     }
 
-    static boolean isFired(UUID modelUuid) {
-        return modelUuid != null && sFired.contains(modelUuid);
+    boolean isFired(UUID modelUuid) {
+        return modelUuid != null && mFired.contains(modelUuid);
     }
 
     private static boolean isMusic(int musicEvent) {
@@ -281,15 +290,15 @@ final class AmbientMusicShim {
                 || musicEvent == AUDIO_CONTEXT_EVENT_DETECTED;
     }
 
-    private static boolean isSquelched(UUID modelUuid) {
-        Long armedAt = sArmedAt.get(modelUuid);
+    private boolean isSquelched(UUID modelUuid) {
+        Long armedAt = mArmedAt.get(modelUuid);
         return armedAt != null && SystemClock.elapsedRealtime()
-                < armedAt + sArmDelayMs.getOrDefault(modelUuid, 0L);
+                < armedAt + mArmDelayMs.getOrDefault(modelUuid, 0L);
     }
 
-    private static void fire(UUID modelUuid, String reason) {
-        sFired.add(modelUuid);
-        sHandler.removeCallbacksAndMessages(modelUuid);
+    private void fire(UUID modelUuid, String reason) {
+        mFired.add(modelUuid);
+        mHandler.removeCallbacksAndMessages(modelUuid);
         Slog.i(TAG, "Waking client " + reason);
     }
 
@@ -305,10 +314,16 @@ final class AmbientMusicShim {
             int end = start + b.getInt(start - 4);
             int rootWidth = model[end - 1] & 0xff;
             int width = 1 << (model[end - 2] & 3);
+            if (rootWidth < 1 || rootWidth > 8) {
+                return 0;
+            }
             int root = end - 2 - rootWidth;
             int map = root - (int) readUnsigned(b, root, rootWidth);
             int size = (int) readUnsigned(b, map - width, width);
             int keysWidth = (int) readUnsigned(b, map - 2 * width, width);
+            if (size < 0 || size > model.length || keysWidth < 1 || keysWidth > 8) {
+                return 0;
+            }
             int keys = map - 3 * width - (int) readUnsigned(b, map - 3 * width, width);
             for (int i = 0; i < size; i++) {
                 int entry = keys + i * keysWidth;
@@ -386,6 +401,10 @@ final class AmbientMusicShim {
             buffer.getInt();
             buffer.getLong();
             int numContexts = buffer.getInt();
+            if (numContexts < 0 || numContexts > (payloadSize - ACD_CONTEXT_EVENT_SIZE)
+                    / ACD_PER_CONTEXT_EVENT_INFO_SIZE) {
+                return -1;
+            }
             for (int i = 0; i < numContexts
                     && buffer.remaining() >= ACD_PER_CONTEXT_EVENT_INFO_SIZE; i++) {
                 int contextId = buffer.getInt();
@@ -413,19 +432,14 @@ final class AmbientMusicShim {
     }
 
     /** ACD has no getModelState, so the GET_STATE_RESPONSE a DSP would send is made up here. */
-    static GenericRecognitionEvent forcedEvent(UUID modelUuid) {
+    GenericRecognitionEvent forcedEvent(UUID modelUuid) {
         fire(modelUuid, "on model state request");
         return syntheticEvent(SoundTrigger.RECOGNITION_STATUS_GET_STATE_RESPONSE);
     }
 
-    static GenericRecognitionEvent squelchEndEvent(UUID modelUuid) {
+    GenericRecognitionEvent squelchEndEvent(UUID modelUuid) {
         fire(modelUuid, "after squelch");
         return syntheticEvent(SoundTrigger.RECOGNITION_STATUS_SUCCESS);
-    }
-
-    /** Events made here are already in client form and skip the ACD filtering. */
-    static boolean isSynthetic(GenericRecognitionEvent event) {
-        return event.data == null || event.data.length == 0;
     }
 
     private static GenericRecognitionEvent syntheticEvent(int status) {
