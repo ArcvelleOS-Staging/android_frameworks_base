@@ -16,6 +16,9 @@
 
 package com.android.systemui.globalactions;
 
+import android.graphics.RenderEffect;
+import android.graphics.Shader;
+import android.util.MathUtils;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 import static android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
@@ -3233,6 +3236,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             // popup_exit_material.
             float translationPx;
             Resources resources = dialog.getContext().getResources();
+            final float maxContentBlur = 12f * resources.getDisplayMetrics().density;
             if (isEnter) {
                 translationPx = resources.getDimension(R.dimen.popup_enter_animation_from_y_delta);
                 animator.setInterpolator(Interpolators.STANDARD);
@@ -3250,7 +3254,21 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 float progress = (float) valueAnimator.getAnimatedValue();
 
                 float alpha = isEnter ? progress : 1 - progress;
-                mGlobalActionsLayout.setAlpha(alpha);
+                final float contentAlpha;
+                final float contentBlur;
+                if (isEnter) {
+                    contentAlpha = Math.min(1f, progress / 0.5f);
+                    float blurred = 1f - Math.min(1f, progress / 0.75f);
+                    contentBlur = maxContentBlur * blurred * blurred;
+                } else {
+                    contentAlpha = 1f - MathUtils.constrain((progress - 0.33f) / 0.67f, 0f, 1f);
+                    contentBlur = maxContentBlur * Math.min(1f, progress * 1.5f);
+                }
+                mGlobalActionsLayout.setAlpha(contentAlpha);
+                mGlobalActionsLayout.setRenderEffect(contentBlur >= 0.5f
+                        ? RenderEffect.createBlurEffect(contentBlur, contentBlur,
+                                Shader.TileMode.DECAL)
+                        : null);
                 window.setDimAmount(mInitialWindowDimAmount * alpha);
 
                 // TODO(b/213872558): Support devices that don't have their power button on the
@@ -3284,6 +3302,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
                 @Override
                 public void onAnimationEnd(Animator animation) {
+                    mGlobalActionsLayout.setRenderEffect(null);
                     mGlobalActionsLayout.setLayerType(mPreviousLayerType, null);
                     if (then != null) {
                         then.run();
