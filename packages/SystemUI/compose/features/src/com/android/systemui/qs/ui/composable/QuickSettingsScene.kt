@@ -397,14 +397,19 @@ private fun ContentScope.QuickSettingsContent(
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            // Keep the frame still at full expansion. The tile list handles its own overscroll.
             modifier = Modifier.fillMaxSize().padding(navBarInsets),
         ) {
             Box(modifier = Modifier.fillMaxSize().weight(1f)) {
                 Column(
                     modifier =
                         Modifier.disableSwipesWhenScrolling()
-                            .verticalScroll(scrollState, enabled = isScrollable)
+                            // This column also owns the clock. Scroll overflowing tiles without
+                            // stretching the header as the expansion gesture ends.
+                            .verticalScroll(
+                                state = scrollState,
+                                enabled = isScrollable,
+                                overscrollEffect = null,
+                            )
                             .clipScrollableContainer(Orientation.Horizontal)
                             .fillMaxWidth()
                             .wrapContentHeight(unbounded = true)
