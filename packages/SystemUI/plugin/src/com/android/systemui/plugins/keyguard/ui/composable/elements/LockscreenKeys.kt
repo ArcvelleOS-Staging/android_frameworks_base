@@ -17,6 +17,7 @@
 package com.android.systemui.plugins.keyguard.ui.composable.elements
 
 import com.android.compose.animation.scene.ContentKey
+import com.android.compose.animation.scene.DefaultElementContentPicker
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.HighestZIndexContentPicker
 import com.android.compose.animation.scene.MovableElementKey
@@ -59,6 +60,17 @@ object LockscreenMovableParentKeys {
  * process and the client. These are similar to the view ids used previously.
  */
 object LockscreenElementKeys {
+    /** Scenes in which the large clock is composed, including its outer lock screen. */
+    val LargeClockContentPicker =
+        DefaultElementContentPicker(
+            setOf(
+                LockscreenMovableParentKeys.Lockscreen,
+                LockscreenMovableParentKeys.UpperRegion.NarrowLayout.LargeClock,
+                LockscreenMovableParentKeys.UpperRegion.WideLayout.CenteredClock,
+                LockscreenMovableParentKeys.UpperRegion.WideLayout.TwoColumn.LargeClock,
+            )
+        )
+
     /**
      * Picker to use with our MovableElementKeys
      *
