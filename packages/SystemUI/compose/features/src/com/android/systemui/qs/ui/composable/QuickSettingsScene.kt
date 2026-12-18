@@ -18,7 +18,6 @@ package com.android.systemui.qs.ui.composable
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.clipScrollableContainer
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Box
@@ -35,7 +34,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -277,7 +275,6 @@ private fun ContentScope.QuickSettingsScene(
                         Modifier,
                         viewModel,
                         headerViewModel,
-                        this@QuickSettingsScene.verticalOverscrollEffect,
                     )
                 }
             }
@@ -356,7 +353,6 @@ private fun ContentScope.QuickSettingsContent(
     modifier: Modifier,
     viewModel: QuickSettingsSceneContentViewModel,
     headerViewModel: ShadeHeaderViewModel,
-    verticalOverscrollEffect: OverscrollEffect,
 ) {
     val cutoutLocation = LocalDisplayCutout.current().location
 
@@ -401,8 +397,8 @@ private fun ContentScope.QuickSettingsContent(
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier =
-                Modifier.fillMaxSize().overscroll(verticalOverscrollEffect).padding(navBarInsets),
+            // Keep the frame still at full expansion. The tile list handles its own overscroll.
+            modifier = Modifier.fillMaxSize().padding(navBarInsets),
         ) {
             Box(modifier = Modifier.fillMaxSize().weight(1f)) {
                 Column(
