@@ -595,11 +595,12 @@ public class NotificationShelf extends ActivatableNotificationView {
                 ? Interpolators.STANDARD.getInterpolation(mAmbientState.getLStoShadeProgress())
                 : Interpolators.STANDARD.getInterpolation(mAmbientState.getFractionToShade());
 
-        final boolean isOnLockscreen = SceneContainerFlag.isEnabled()
-                ? mAmbientState.isCurrentSceneLockscreen()
+        // The scene can already be Gone while the lockscreen stack is still fading out.
+        final boolean useLockscreenWidth = SceneContainerFlag.isEnabled()
+                ? mAmbientState.isCurrentSceneLockscreen() || mHostLayout.shouldSkipHeightUpdate()
                 : mAmbientState.isOnKeyguard();
 
-        if (isOnLockscreen) {
+        if (useLockscreenWidth) {
             float numViews = MathUtils.min(numViewsInShelf, mMaxIconsOnLockscreen + 1);
             float shortestWidth = mShelfIcons.calculateWidthFor(numViews);
             float actualWidth = MathUtils.lerp(shortestWidth, getWidth(), fractionToShade);

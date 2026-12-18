@@ -1144,6 +1144,18 @@ open class NotificationShelfTest(flags: FlagsParameterization) : SysuiTestCase()
                 iconContainerPadding = iconContainerPadding,
             )
 
+        // The current scene changes before the outgoing lockscreen has finished fading.
+        whenever(ambientState.isCurrentSceneLockscreen).thenReturn(true)
+        whenever(ambientState.lStoShadeProgress).thenReturn(0f)
+        val compactWidth = shelfSpy.calcActualWidth(numViewsInShelf)
+        assertTrue(compactWidth < fullWidth)
+        whenever(hostLayout.shouldSkipHeightUpdate()).thenReturn(true)
+        whenever(ambientState.isCurrentSceneLockscreen).thenReturn(false)
+        assertEquals(compactWidth, shelfSpy.calcActualWidth(numViewsInShelf))
+
+        whenever(hostLayout.shouldSkipHeightUpdate()).thenReturn(false)
+        assertEquals(fullWidth, shelfSpy.calcActualWidth(numViewsInShelf))
+
         // check width for partial expansion
         whenever(ambientState.lStoShadeProgress).thenReturn(0.5f)
         whenever(ambientState.isCurrentSceneLockscreen).thenReturn(true)
