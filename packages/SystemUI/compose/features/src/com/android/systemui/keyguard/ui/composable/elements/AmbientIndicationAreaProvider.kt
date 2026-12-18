@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.ElementContentScope
@@ -72,7 +76,16 @@ private const val HIDE = PREFIX + "action.AMBIENT_INDICATION_HIDE"
 private const val EXTRA = PREFIX + "extra."
 private const val MAX_TTL = 180_000L
 
-private data class Song(val text: String, val ttl: Long, val openIntent: PendingIntent?)
+private const val ICON_FAVORITE = 5
+private const val ICON_FAVORITE_BORDER = 6
+
+private data class Song(
+    val text: String,
+    val ttl: Long,
+    val openIntent: PendingIntent?,
+    val favoriteIntent: PendingIntent?,
+    val favorite: Boolean?,
+)
 
 private fun Intent.song(): Song? {
     if (action != SHOW || getIntExtra(EXTRA + "VERSION", 0) != 1) return null
@@ -84,10 +97,20 @@ private fun Intent.song(): Song? {
             .joinToString(" – ")
     }
     if (label.isBlank()) return null
+    val favorite =
+        when (getIntExtra(EXTRA + "ICON_OVERRIDE", 0)) {
+            ICON_FAVORITE -> true
+            ICON_FAVORITE_BORDER -> false
+            else ->
+                if (hasExtra(EXTRA + "IS_FAVORITE")) getBooleanExtra(EXTRA + "IS_FAVORITE", false)
+                else null
+        }
     return Song(
         label.take(256),
         ttl,
         getParcelableExtra(EXTRA + "OPEN_INTENT", PendingIntent::class.java),
+        getParcelableExtra(EXTRA + "FAVORITING_INTENT", PendingIntent::class.java),
+        favorite,
     )
 }
 
@@ -160,8 +183,15 @@ constructor(
                         android.graphics.Color.WHITE,
                     )
                 )
-            val open = item.song.openIntent?.takeIf {
-                !dozing && it.creatorUserHandle == UserHandle.of(item.user)
+            val user = UserHandle.of(item.user)
+            val open = item.song.openIntent?.takeIf { !dozing && it.creatorUserHandle == user }
+            val favorite = item.song.favoriteIntent?.takeIf {
+                !dozing && it.isBroadcast && it.creatorUserHandle == user
+            }
+            fun launch(intent: PendingIntent) {
+                if (indication.value !== item || !item.isCurrent() ||
+                    keyguardInteractor.isDozing.value) return
+                activityStarter.startPendingIntentDismissingKeyguard(intent)
             }
             Row(
                 modifier =
@@ -170,22 +200,37 @@ constructor(
                         .wrapContentWidth()
                         .then(
                             if (open == null) Modifier
-                            else Modifier.clickable {
-                                if (indication.value !== item || !item.isCurrent() ||
-                                    keyguardInteractor.isDozing.value) return@clickable
-                                activityStarter.startPendingIntentDismissingKeyguard(open)
-                            }
+                            else Modifier.clickable { launch(open) }
                         )
                         .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_music_note),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = color,
-                )
+                // Only the recognizer can supply an action for the currently identified song.
+                if (favorite != null || item.song.favorite != null) {
+                    Icon(
+                        imageVector =
+                            if (item.song.favorite == true) Icons.Filled.Favorite
+                            else Icons.Filled.FavoriteBorder,
+                        contentDescription =
+                            if (favorite != null) {
+                                stringResource(R.string.accessibility_control_change_favorite)
+                            } else null,
+                        modifier =
+                            Modifier.size(18.dp).then(
+                                if (favorite == null) Modifier
+                                else Modifier.clickable { launch(favorite) }
+                            ),
+                        tint = color,
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_music_note),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = color,
+                    )
+                }
                 Text(
                     text = item.song.text,
                     color = color,
