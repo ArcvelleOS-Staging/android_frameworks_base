@@ -396,19 +396,6 @@ private fun ContentScope.QuickSettingsLayout(
         VerticalSeparator(QuickSettingsShade.Dimensions.ToolbarBottomPadding)
 
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            Media(
-                viewModelFactory = qsContainerViewModel.mediaViewModelFactory,
-                presentationStyle = MediaPresentationStyle.Compact,
-                behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
-                onDismissed = qsContainerViewModel::onMediaSwipeToDismiss,
-                modifier = Modifier,
-                location = Media.Location.QS,
-            )
-
-            if (qsContainerViewModel.showMedia) {
-                VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
-            }
-
             val brightness: @Composable () -> Unit = {
                 Box(
                     Modifier.systemGestureExclusionInShade(
@@ -431,7 +418,8 @@ private fun ContentScope.QuickSettingsLayout(
                 }
             }
             val showSlider = qsContainerViewModel.isBrightnessSliderVisible && options.brightness != 0
-            if (showSlider && !options.atBottom) brightness()
+            val showTopSlider = showSlider && !options.atBottom
+            if (showTopSlider) brightness()
 
             if (volumeSliderViewModel != null) {
                 val volumeSliderState by volumeSliderViewModel.slider.collectAsStateWithLifecycle()
@@ -488,6 +476,21 @@ private fun ContentScope.QuickSettingsLayout(
                     }
                 }
             }
+
+            if (
+                qsContainerViewModel.showMedia &&
+                    (showTopSlider || volumeSliderViewModel != null)
+            ) {
+                VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
+            }
+            Media(
+                viewModelFactory = qsContainerViewModel.mediaViewModelFactory,
+                presentationStyle = MediaPresentationStyle.Default,
+                behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
+                onDismissed = qsContainerViewModel::onMediaSwipeToDismiss,
+                modifier = Modifier,
+                location = Media.Location.QS,
+            )
 
             VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
 
