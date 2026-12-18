@@ -127,6 +127,7 @@ import kotlinx.coroutines.flow.Flow
 object Shade {
     object Elements {
         val ShadeHeader = ElementKey("ShadeHeader")
+        val CompactBottomBrightness = ElementKey("CompactBottomBrightness")
         val BackgroundScrim =
             ElementKey("ShadeBackgroundScrim", contentPicker = LowestZIndexContentPicker)
     }
@@ -387,10 +388,12 @@ private fun ContentScope.SingleShade(
                             val slider = rememberViewModel("compact_brightness") {
                                 headerViewModel.compactBrightnessFactory.create(false)
                             }
+                            val sliderKey =
+                                if (options.atBottom) Shade.Elements.CompactBottomBrightness
+                                else QuickSettings.Elements.BrightnessSlider
                             com.android.systemui.brightness.ui.compose.BrightnessSliderContainer(
                                 viewModel = slider,
-                                modifier = Modifier.element(QuickSettings.Elements.BrightnessSlider)
-                                    .fillMaxWidth(),
+                                modifier = Modifier.element(sliderKey).fillMaxWidth(),
                                 containerColors = com.android.systemui.brightness.ui.compose.ContainerColors(
                                     androidx.compose.ui.graphics.Color.Transparent,
                                     com.android.systemui.brightness.ui.compose.ContainerColors.defaultContainerColor,
