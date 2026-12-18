@@ -1770,11 +1770,10 @@ public class NotificationStackScrollLayout
 
     /**
      * @return Whether we should skip stack height updates.
-     * True when
-     * 1) Unlock hint is running
-     * 2) Swiping up on lockscreen or flinging down after swipe up
+     * With scene container, hold the stack during lockscreen transitions to Gone or the
+     * bouncer. The legacy path covers the unlock hint, swipe up and return fling.
      */
-    private boolean shouldSkipHeightUpdate() {
+    public boolean shouldSkipHeightUpdate() {
         if (SceneContainerFlag.isEnabled()) {
             return mSuppressHeightState == HeightSuppressionState.All;
         } else {
