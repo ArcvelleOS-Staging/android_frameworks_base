@@ -101,7 +101,7 @@ final class AmbientMusicShim {
         void wake(UUID modelUuid);
     }
 
-    private final Map<UUID, Waker> mWakers = new ConcurrentHashMap<>();
+    private final Map<UUID, Runnable> mPendingChecks = new ConcurrentHashMap<>();
 
     /** Re-arming blocks on the HAL, which is wedged whenever this runs. Keep it off main. */
     private final Handler mHandler = new Handler(BackgroundThread.get().getLooper());
@@ -138,8 +138,7 @@ final class AmbientMusicShim {
         mArmedAt.remove(modelUuid);
         mFired.remove(modelUuid);
         mRearmers.remove(modelUuid);
-        mWakers.remove(modelUuid);
-        mHandler.removeCallbacksAndMessages(modelUuid);
+        cancelCheck(modelUuid);
         if (mRearmers.isEmpty()) {
             mHandler.removeCallbacks(mSweep);
         }
@@ -245,6 +244,10 @@ final class AmbientMusicShim {
             return false;
         }
         int musicEvent = getMusicEventType(event);
+        // An unrelated context or malformed payload says nothing about the music state.
+        if (!isMusic(musicEvent) && musicEvent != AUDIO_CONTEXT_EVENT_STOPPED) {
+            return false;
+        }
         Integer previous = mLastMusicEvent.put(modelUuid, musicEvent);
         if (previous == null || previous != musicEvent) {
             Slog.i(TAG, "ACD music " + musicEventName(musicEvent));
@@ -258,22 +261,37 @@ final class AmbientMusicShim {
 
     /** The client started recognition, which arms the model behind a fresh squelch. */
     void onStart(UUID modelUuid, Rearmer rearmer, Waker waker) {
+        cancelCheck(modelUuid);
         mRearmers.put(modelUuid, rearmer);
-        mWakers.put(modelUuid, waker);
         mFired.remove(modelUuid);
         noteEvent(modelUuid);
         scheduleSweep();
         mArmedAt.put(modelUuid, SystemClock.elapsedRealtime());
-        mHandler.removeCallbacksAndMessages(modelUuid);
         long armDelayMs = mArmDelayMs.getOrDefault(modelUuid, 0L);
         if (armDelayMs > 0) {
-            mHandler.postDelayed(() -> onSquelchEnd(modelUuid), modelUuid, armDelayMs);
+            Runnable check = new Runnable() {
+                @Override
+                public void run() {
+                    if (mPendingChecks.remove(modelUuid, this)) {
+                        onSquelchEnd(modelUuid, waker);
+                    }
+                }
+            };
+            mPendingChecks.put(modelUuid, check);
+            mHandler.postDelayed(check, armDelayMs);
+        }
+    }
+
+    // Handler tokens use identity. A new Binder call can carry an equal but distinct UUID.
+    private void cancelCheck(UUID modelUuid) {
+        Runnable check = mPendingChecks.remove(modelUuid);
+        if (check != null) {
+            mHandler.removeCallbacks(check);
         }
     }
 
     /** A DSP re-evaluates after its squelch, but ACD stays latched, so catch up on its state. */
-    private void onSquelchEnd(UUID modelUuid) {
-        Waker waker = mWakers.get(modelUuid);
+    private void onSquelchEnd(UUID modelUuid, Waker waker) {
         Integer last = mLastMusicEvent.get(modelUuid);
         Slog.i(TAG, "Squelch over, ACD music " + (last == null ? "unknown" : musicEventName(last)));
         if (waker != null && last != null && isMusic(last) && mFired.add(modelUuid)) {
@@ -298,7 +316,7 @@ final class AmbientMusicShim {
 
     private void fire(UUID modelUuid, String reason) {
         mFired.add(modelUuid);
-        mHandler.removeCallbacksAndMessages(modelUuid);
+        cancelCheck(modelUuid);
         Slog.i(TAG, "Waking client " + reason);
     }
 
