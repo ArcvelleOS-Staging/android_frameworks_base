@@ -562,7 +562,7 @@ public class SoundTriggerService extends SystemService {
             }
         }
 
-        private int deliverAmbientMusic(UUID modelUuid, boolean forced) {
+        private int forceAmbientMusic(UUID modelUuid) {
             IRecognitionStatusCallback callback;
             synchronized (mCallbacksLock) {
                 callback = mCallbacks.get(modelUuid);
@@ -570,9 +570,7 @@ public class SoundTriggerService extends SystemService {
             if (!(callback instanceof RemoteSoundTriggerDetectionService service)) {
                 return STATUS_ERROR;
             }
-            service.deliverGenericEvent(forced
-                    ? mAmbientMusic.forcedEvent(modelUuid)
-                    : mAmbientMusic.squelchEndEvent(modelUuid));
+            service.deliverGenericEvent(mAmbientMusic.forcedEvent(modelUuid));
             return STATUS_OK;
         }
 
@@ -785,7 +783,7 @@ public class SoundTriggerService extends SystemService {
                     config = AmbientMusicShim.translateConfig(config);
                 }
 
-                IRecognitionStatusCallback callback =
+                RemoteSoundTriggerDetectionService callback =
                         new RemoteSoundTriggerDetectionService(soundModelId.getUuid(), params,
                                 detectionService, userHandle, config);
 
@@ -818,8 +816,7 @@ public class SoundTriggerService extends SystemService {
                                 && mSoundTriggerHelper.isGenericRecognitionRunning(
                                         id, existingCallback, config)) {
                             mAmbientMusic.onStart(service.mPuuid.getUuid(),
-                                    this::rearmAmbientMusic,
-                                    modelUuid -> deliverAmbientMusic(modelUuid, false));
+                                    this::rearmAmbientMusic, service::deliverGenericEvent);
                             return STATUS_OK;
                         }
                         int status = mSoundTriggerHelper.stopGenericRecognitionIfActive(
@@ -866,7 +863,7 @@ public class SoundTriggerService extends SystemService {
                     }
                     if (mAmbientMusic.isTranslated(soundModelId.getUuid())) {
                         mAmbientMusic.onStart(soundModelId.getUuid(), this::rearmAmbientMusic,
-                                modelUuid -> deliverAmbientMusic(modelUuid, false));
+                                callback::deliverGenericEvent);
                     }
 
                     mSoundModelStatTracker.onStart(soundModelId.getUuid());
@@ -1046,8 +1043,8 @@ public class SoundTriggerService extends SystemService {
                             if (mAmbientMusic.isTranslated(soundModel.getUuid())) {
                                 // A dead model is the client's cue to reload it for us.
                                 ret = mAmbientMusic.isStale(soundModel.getUuid())
-                                        ? STATUS_DEAD_OBJECT : deliverAmbientMusic(
-                                                soundModel.getUuid(), true);
+                                        ? STATUS_DEAD_OBJECT
+                                        : forceAmbientMusic(soundModel.getUuid());
                             } else {
                                 ret = mSoundTriggerHelper.getGenericModelState(
                                         soundModel.getUuid());
