@@ -38,6 +38,7 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ClockMessageBuffers
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockMetadata
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockPickerConfig
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockProvider
+import com.android.systemui.plugins.keyguard.ui.clocks.ClockProviderEventListener
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockProviderPlugin
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockSettings
 import com.android.systemui.util.ThreadAssert
@@ -47,6 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -192,7 +194,15 @@ open class ClockRegistry(
                 pluginContext: Context,
                 manager: PluginLifecycleManager<ClockProviderPlugin>,
             ) {
-                plugin.initialize(clockBuffers)
+                plugin.initialize(
+                    bgDispatcher.asExecutor(),
+                    clockBuffers,
+                    object : ClockProviderEventListener {
+                        override fun onClockAvailabilityChanged() {
+                            triggerOnAvailableClocksChanged()
+                        }
+                    },
+                )
 
                 var isClockListChanged = false
                 for (clock in plugin.getClocks()) {
@@ -706,7 +716,7 @@ open class ClockRegistry(
     }
 
     private fun createClock(ctx: Context, settings: ClockSettings): ClockController? {
-        return availableClocks[settings.clockId]?.provider?.createClock(ctx, settings)
+        return availableClocks[settings.clockId]?.provider?.createClock(ctx, settings, assets = null)
     }
 
     fun dump(pw: PrintWriter, args: Array<out String>) {
