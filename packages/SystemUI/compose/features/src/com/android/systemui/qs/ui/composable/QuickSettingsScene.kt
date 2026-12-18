@@ -70,6 +70,7 @@ import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.compose.modifiers.thenIf
 import com.android.compose.windowsizeclass.LocalWindowSizeClass
 import com.android.internal.jank.InteractionJankMonitor
+import com.android.systemui.brightness.ui.compose.WithBrightnessMirrorFade
 import com.android.systemui.common.ui.compose.windowinsets.CutoutLocation
 import com.android.systemui.common.ui.compose.windowinsets.LocalDisplayCutout
 import com.android.systemui.compose.modifiers.sysuiResTag
@@ -168,19 +169,21 @@ constructor(
         LaunchedEffectWithLifecycle(key1 = Unit) { viewModel.detectShadeModeChanges() }
 
         SceneTileOptions(viewModel.qsContainerViewModel.shadeHeaderViewModel) {
-            QuickSettingsScene(
-                notificationStackScrollView = notificationStackScrollView.get(),
-                viewModel = viewModel,
-                headerViewModel = viewModel.qsContainerViewModel.shadeHeaderViewModel,
-                notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
-                notificationRulesParentViewModel = notificationRulesParentViewModel,
-                modifier =
-                    modifier
-                        .graphicsLayer { alpha = contentAlpha }
-                        .thenIf(brightnessMirrorShowing) { Modifier.gesturesDisabled() },
-                shadeSession = shadeSession,
-                jankMonitor = jankMonitor,
-            )
+            WithBrightnessMirrorFade(panelAlpha = { contentAlpha }) {
+                QuickSettingsScene(
+                    notificationStackScrollView = notificationStackScrollView.get(),
+                    viewModel = viewModel,
+                    headerViewModel = viewModel.qsContainerViewModel.shadeHeaderViewModel,
+                    notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
+                    notificationRulesParentViewModel = notificationRulesParentViewModel,
+                    modifier =
+                        modifier
+                            .graphicsLayer { alpha = contentAlpha }
+                            .thenIf(brightnessMirrorShowing) { Modifier.gesturesDisabled() },
+                    shadeSession = shadeSession,
+                    jankMonitor = jankMonitor,
+                )
+            }
         }
     }
 
