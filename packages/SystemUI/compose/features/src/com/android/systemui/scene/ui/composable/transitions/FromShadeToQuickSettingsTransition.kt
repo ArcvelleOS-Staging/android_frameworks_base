@@ -15,6 +15,7 @@ import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.shared.ui.QuickSettings.SHARED_TILE_PICKER_THRESHOLD
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.shade.ui.composable.Shade
 import com.android.systemui.shade.ui.composable.ShadeHeader
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -34,7 +35,12 @@ fun TransitionBuilder.shadeToQuickSettingsTransition(
     translate(Notifications.Elements.NotificationScrim, Edge.Bottom)
     timestampRange(endMillis = 83) { fade(Elements.FooterActions) }
 
-    fractionRange(start = 0.43f, end = 1f - SHARED_TILE_PICKER_THRESHOLD) {
+    // A shared bottom slider would cross the extra tile rows as they appear.
+    val qsContentStart = 0.43f
+    fractionRange(end = qsContentStart) { fade(Shade.Elements.CompactBottomBrightness) }
+    anchoredTranslate(Shade.Elements.CompactBottomBrightness, Elements.GridAnchor)
+
+    fractionRange(start = qsContentStart, end = 1f - SHARED_TILE_PICKER_THRESHOLD) {
         fade(Elements.QuickSettingsContent)
     }
 

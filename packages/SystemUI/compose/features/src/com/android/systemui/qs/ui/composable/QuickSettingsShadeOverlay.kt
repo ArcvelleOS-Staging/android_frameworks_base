@@ -83,6 +83,7 @@ import com.android.compose.modifiers.thenIf
 import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
 import com.android.systemui.brightness.ui.compose.BrightnessSliderDimensions
 import com.android.systemui.brightness.ui.compose.ContainerColors
+import com.android.systemui.brightness.ui.compose.WithBrightnessMirrorFade
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
@@ -230,10 +231,12 @@ constructor(
                         }
                     },
                 ) {
-                    QuickSettingsContainer(
-                        contentViewModel = contentViewModel,
-                        containerViewModel = quickSettingsContainerViewModel,
-                    )
+                    WithBrightnessMirrorFade(panelAlpha = { contentAlphaFromBrightnessMirror }) {
+                        QuickSettingsContainer(
+                            contentViewModel = contentViewModel,
+                            containerViewModel = quickSettingsContainerViewModel,
+                        )
+                    }
                 }
             }
             SnoozableHeadsUpNotificationPlaceholder(

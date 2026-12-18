@@ -49,8 +49,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -493,6 +495,15 @@ private fun drawAutoBrightnessButton(
     }
 }
 
+private val LocalPanelFadedForMirror = compositionLocalOf { false }
+
+/** Keep the slider above the panel until the panel's existing brightness fade has finished. */
+@Composable
+fun WithBrightnessMirrorFade(panelAlpha: () -> Float, content: @Composable () -> Unit) {
+    val faded by remember(panelAlpha) { derivedStateOf { panelAlpha() < 1f } }
+    CompositionLocalProvider(LocalPanelFadedForMirror provides faded, content = content)
+}
+
 @Composable
 fun BrightnessSliderContainer(
     viewModel: BrightnessSliderViewModel,
@@ -547,6 +558,8 @@ fun BrightnessSliderContainer(
         } else {
             0.dp
         }
+    val drawInMirror =
+        viewModel.showMirror || (viewModel.supportsMirroring && LocalPanelFadedForMirror.current)
     val containerModifier =
         modifier.padding(vertical = { verticalPadding.roundToPx() })
             .fillMaxWidth().sysuiResTag("brightness_slider")
@@ -578,7 +591,7 @@ fun BrightnessSliderContainer(
                             if (roundedSlider) 32.dp else SliderTrackRoundedCorner
                         ),
                     )
-                    .then(if (viewModel.showMirror) Modifier.drawInOverlay() else Modifier)
+                    .then(if (drawInMirror) Modifier.drawInOverlay() else Modifier)
                     .then(
                         if (roundedSlider) Modifier.sliderBackgroundRound(containerColor)
                         else Modifier.sliderBackground(

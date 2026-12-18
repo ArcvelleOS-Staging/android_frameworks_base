@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -83,6 +84,7 @@ import com.android.compose.modifiers.height
 import com.android.compose.modifiers.padding
 import com.android.compose.modifiers.thenIf
 import com.android.internal.jank.InteractionJankMonitor
+import com.android.systemui.brightness.ui.compose.WithBrightnessMirrorFade
 import com.android.systemui.common.ui.compose.windowinsets.CutoutLocation
 import com.android.systemui.common.ui.compose.windowinsets.LocalDisplayCutout
 import com.android.systemui.compose.modifiers.sysuiResTag
@@ -127,6 +129,7 @@ import kotlinx.coroutines.flow.Flow
 object Shade {
     object Elements {
         val ShadeHeader = ElementKey("ShadeHeader")
+        val CompactBottomBrightness = ElementKey("CompactBottomBrightness")
         val OpaqueBackgroundScrim = ElementKey("ShadeOpaqueBackgroundScrim")
         val BackgroundScrim =
             ElementKey("ShadeBackgroundScrim", contentPicker = LowestZIndexContentPicker)
@@ -134,6 +137,21 @@ object Shade {
 
     object Dimensions {
         val HorizontalPadding = 16.dp
+    }
+}
+
+private fun ContentScope.compactBrightnessModifier(atBottom: Boolean): Modifier {
+    if (!atBottom) return Modifier.element(QuickSettings.Elements.BrightnessSlider)
+
+    // The bottom slider fades out over the expanded tiles. Alpha alone leaves it
+    // touchable until the transition finishes. Keep its size, but omit the hidden child.
+    val key = Shade.Elements.CompactBottomBrightness
+    return Modifier.element(key).layout { measurable, constraints ->
+        val child = measurable.measure(constraints)
+        val lookahead = isLookingAhead
+        layout(child.width, child.height) {
+            if (lookahead || key.currentAlpha() != 0f) child.place(0, 0)
+        }
     }
 }
 
@@ -390,8 +408,7 @@ private fun ContentScope.SingleShade(
                             }
                             com.android.systemui.brightness.ui.compose.BrightnessSliderContainer(
                                 viewModel = slider,
-                                modifier = Modifier.element(QuickSettings.Elements.BrightnessSlider)
-                                    .fillMaxWidth(),
+                                modifier = compactBrightnessModifier(options.atBottom).fillMaxWidth(),
                                 containerColors = com.android.systemui.brightness.ui.compose.ContainerColors(
                                     androidx.compose.ui.graphics.Color.Transparent,
                                     com.android.systemui.brightness.ui.compose.ContainerColors.defaultContainerColor,
@@ -647,11 +664,13 @@ private fun ContentScope.SplitShade(
                                                     unbounded = true,
                                                 )
                                         ) {
-                                            QuickSettingsContent(
-                                                qsContainerViewModel,
-                                                mediaInRow = false,
-                                                mediaSquishiness = { tileSquishiness },
-                                            )
+                                            WithBrightnessMirrorFade(panelAlpha = { contentAlpha }) {
+                                                QuickSettingsContent(
+                                                    qsContainerViewModel,
+                                                    mediaInRow = false,
+                                                    mediaSquishiness = { tileSquishiness },
+                                                )
+                                            }
                                         }
                                         FooterActionsWithAnimatedVisibility(
                                             viewModel = footerActionsViewModel,
