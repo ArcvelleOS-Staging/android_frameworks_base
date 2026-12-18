@@ -88,8 +88,15 @@ fun ContentScope.OverlayShade(
             else -> Alignment.TopStart
         }
 
+    // In single tone the panel and the area outside it share one background.
+    val singleTone = LocalSceneQsOptions.current.singleTone
+    val background = Colors.panelBackground(enableTransparency, withScrim = singleTone)
     Box(modifier) {
-        OverlayScrim(showBackgroundColor = enableTransparency, onClicked = onScrimClicked)
+        OverlayScrim(
+            showBackgroundColor = enableTransparency || singleTone,
+            onClicked = onScrimClicked,
+            backgroundColor = if (singleTone) background else Colors.ScrimBackground,
+        )
 
         Box(
             modifier =
@@ -98,7 +105,7 @@ fun ContentScope.OverlayShade(
             contentAlignment = panelAlignment,
         ) {
             Panel(
-                enableTransparency = enableTransparency,
+                backgroundColor = if (singleTone) Color.Transparent else background,
                 spec = panelSpec,
                 modifier =
                     Modifier.overscroll(verticalOverscrollEffect)
@@ -165,7 +172,7 @@ fun ContentScope.OverlayShade(
 
 @Composable
 private fun ContentScope.Panel(
-    enableTransparency: Boolean,
+    backgroundColor: Color,
     spec: VerticalExpandContainerSpec,
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)?,
@@ -175,7 +182,7 @@ private fun ContentScope.Panel(
         modifier =
             modifier
                 .disableSwipesWhenScrolling()
-                .verticalExpandContainerBackground(Colors.panelBackground(enableTransparency), spec)
+                .verticalExpandContainerBackground(backgroundColor, spec)
     ) {
         Column {
             header?.invoke()
@@ -233,12 +240,12 @@ object OverlayShade {
 
         @Composable
         @ReadOnlyComposable
-        fun panelBackground(transparencyEnabled: Boolean): Color {
+        fun panelBackground(transparencyEnabled: Boolean, withScrim: Boolean = false): Color {
             return Color(
                 shadePanel(
                     context = LocalContext.current,
                     blurSupported = transparencyEnabled,
-                    withScrim = false,
+                    withScrim = withScrim,
                     singleTone = LocalSceneQsOptions.current.singleTone,
                 )
             )
