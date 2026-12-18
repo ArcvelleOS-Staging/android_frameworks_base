@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- Lock screen shortcut that opens the installed music recognition app. -->
+    <string name="keyguard_identify_song">Identify song</string>
+</resources>
