@@ -60,6 +60,8 @@ import com.android.systemui.usb.StorageNotification
 import com.android.systemui.util.NotificationChannels
 import com.android.systemui.wmshell.WMShell
 import com.google.android.systemui.smartspace.KeyguardSmartspaceStartable
+import com.google.android.systemui.ambientmusic.AmbientIndicationService
+import com.google.android.systemui.ambientmusic.NowPlayingController
 import dagger.Binds
 import dagger.Module
 import dagger.multibindings.ClassKey
@@ -301,6 +303,16 @@ abstract class SystemUICoreStartableModule {
     @IntoMap
     @ClassKey(MSDLCoreStartable::class)
     abstract fun bindMSDLCoreStartable(impl: MSDLCoreStartable): CoreStartable
+
+    @Binds
+    @IntoMap
+    @ClassKey(AmbientIndicationService::class)
+    abstract fun bindAmbientIndicationService(impl: AmbientIndicationService): CoreStartable
+
+    @Binds
+    @IntoMap
+    @ClassKey(NowPlayingController::class)
+    abstract fun bindNowPlayingController(impl: NowPlayingController): CoreStartable
 
     /** Inject into DreamOverlay. */
     @Binds
