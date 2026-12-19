@@ -21,6 +21,7 @@ import android.content.IntentFilter
 import android.os.SystemClock
 import android.os.SystemProperties
 import android.os.UserHandle
+import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -56,6 +57,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
+import com.android.systemui.keyguard.ui.composable.elements.nearby.NearbySongController
 import com.android.systemui.media.remedia.data.repository.MediaPipelineRepository
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.keyguard.ui.composable.elements.BaseLockscreenElement.ElementSource
@@ -63,6 +65,7 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenEl
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope
+import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.user.domain.interactor.SelectedUserInteractor
@@ -74,6 +77,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -127,7 +132,7 @@ private fun Intent.song(): Song? {
 class AmbientIndicationAreaProvider
 @Inject
 constructor(
-    @ShadeDisplayAware private val context: Context,
+    @param:ShadeDisplayAware private val context: Context,
     private val dispatcher: BroadcastDispatcher,
     private val users: SelectedUserInteractor,
     private val keyguardInteractor: KeyguardInteractor,
@@ -136,6 +141,7 @@ constructor(
     media: MediaPipelineRepository,
     settings: SecureSettingsForUserRepository,
     @Background background: CoroutineDispatcher,
+    power: PowerInteractor,
 ) : LockscreenElementProvider {
     private data class Indication(val user: Int, val song: Song, val expiresAt: Long)
 
@@ -155,9 +161,51 @@ constructor(
                 .onStart { emit(null) }
         }
 
+    // A missing title or a privacy change must not reveal an older ambient song.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val ambientUser =
+        users.selectedUser.flatMapLatest { user ->
+            combine(
+                settings.boolSettingForUser(user, Settings.Secure.MEDIA_CONTROLS_LOCK_SCREEN, true),
+                settings.boolSettingForUser(user, Settings.Secure.LOCK_SCREEN_SHOW_NOTIFICATIONS, true),
+                settings.boolSettingForUser(user, Settings.Secure.LOCK_SCREEN_ALLOW_PRIVATE_NOTIFICATIONS),
+                media.currentUserEntries,
+            ) { controls, show, privateAllowed, entries ->
+                val playing = entries.values.any {
+                    it.userId == user && it.active && !it.resumption &&
+                        it.isPlaying == true && it.isLocalSession()
+                }
+                user.takeIf { controls && show && privateAllowed && !playing }
+            }.onStart { emit(null) }
+        }.distinctUntilChanged()
+
     private val indication = MutableStateFlow<Indication?>(null)
+    private val nearby = MutableStateFlow<Indication?>(null)
 
     init {
+        if (gapps && UserHandle.myUserId() == UserHandle.USER_SYSTEM) {
+            applicationScope.launch(background) {
+                launch {
+                    nearby.collectLatest { item ->
+                        if (item != null) {
+                            delay(item.expiresAt - SystemClock.elapsedRealtime())
+                            nearby.compareAndSet(item, null)
+                        }
+                    }
+                }
+                val listener =
+                    NearbySongController(context, settings, media, users, keyguardInteractor, power)
+                listener.observe { text ->
+                    nearby.value = text?.let {
+                        Indication(
+                            UserHandle.USER_SYSTEM,
+                            Song(it, 0L, null, null, null),
+                            SystemClock.elapsedRealtime() + MAX_TTL,
+                        )
+                    }
+                }
+            }
+        }
         // SHOW is not sticky. Keep the current result across lock screen transitions.
         if (supported) {
             applicationScope.launch {
@@ -200,8 +248,15 @@ constructor(
             // Only collect while the lock screen is composed. Local playback takes precedence
             // over an ambient match and never inherits the other song's favorite or open action.
             val local = if (gapps) playback.collectAsState(initial = null).value else null
-            val item = local ?: current ?: return
+            val around by nearby.collectAsState()
+            val item = local ?: around?.takeIf { it.isCurrent() } ?: current ?: return
             if (!item.isCurrent()) return
+            if (gapps && local == null &&
+                ambientUser.collectAsState(initial = null).value != item.user) return
+            val visible by keyguardInteractor.isKeyguardVisible.collectAsState(initial = false)
+            val primary by keyguardInteractor.primaryBouncerShowing.collectAsState()
+            val alternate by keyguardInteractor.alternateBouncerShowing.collectAsState()
+            if (!visible || primary || alternate) return
 
             val dozing by keyguardInteractor.isDozing.collectAsState()
             val color =

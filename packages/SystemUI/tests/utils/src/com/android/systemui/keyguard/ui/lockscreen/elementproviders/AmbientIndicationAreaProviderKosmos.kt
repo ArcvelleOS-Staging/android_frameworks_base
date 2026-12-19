@@ -25,6 +25,7 @@ import com.android.systemui.kosmos.applicationCoroutineScope
 import com.android.systemui.kosmos.testDispatcher
 import com.android.systemui.media.remedia.data.repository.mediaPipelineRepository
 import com.android.systemui.plugins.activityStarter
+import com.android.systemui.power.domain.interactor.powerInteractor
 import com.android.systemui.user.domain.interactor.selectedUserInteractor
 import com.android.systemui.util.settings.data.repository.secureSettingsForUserRepository
 
@@ -40,5 +41,6 @@ val Kosmos.ambientIndicationAreaProvider by
             mediaPipelineRepository,
             secureSettingsForUserRepository,
             testDispatcher,
+            powerInteractor,
         )
     }
