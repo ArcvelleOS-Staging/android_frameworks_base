@@ -615,6 +615,8 @@ private fun ContentScope.Clock(
                             null,
                         )
                         .apply {
+                            // QS renders its own date and positions the clock in Compose.
+                            setShouldApplyPadding(false)
                             isSingleLine = true
                             textDirection = View.TEXT_DIRECTION_LOCALE
                             gravity = Gravity.START or Gravity.CENTER_VERTICAL
