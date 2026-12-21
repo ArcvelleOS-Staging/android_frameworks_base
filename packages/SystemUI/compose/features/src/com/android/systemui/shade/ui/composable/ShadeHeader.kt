@@ -34,8 +34,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +45,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
@@ -70,6 +73,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.DeviceFontFamilyName
 import androidx.compose.ui.text.font.Font
@@ -86,10 +90,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.LowestZIndexContentPicker
-import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.compose.animation.scene.ValueKey
 import com.android.compose.animation.scene.animateElementFloatAsState
-import com.android.compose.animation.scene.content.state.TransitionState
 import com.android.compose.modifiers.thenIf
 import com.android.systemui.Flags.groupedPrivacyChip
 import com.android.systemui.common.ui.compose.byLayoutId
@@ -192,7 +194,8 @@ fun ContentScope.CollapsedShadeHeader(
     val useExpandedTextFormat by
         remember(cutoutLocation) {
             derivedStateOf {
-                cutoutLocation != CutoutLocation.CENTER || shouldUseExpandedFormat(layoutState)
+                cutoutLocation != CutoutLocation.CENTER ||
+                    layoutState.isCurrentScene(Scenes.QuickSettings)
             }
         }
 
@@ -287,8 +290,6 @@ fun ContentScope.ExpandedShadeHeader(
     viewModel: ShadeHeaderViewModel,
     modifier: Modifier = Modifier,
 ) {
-    val useExpandedFormat by remember { derivedStateOf { shouldUseExpandedFormat(layoutState) } }
-
     val textColor = ShadeHeader.Colors.textColor
 
     Box(modifier = modifier.sysuiResTag(ShadeHeader.TestTags.Root)) {
@@ -311,7 +312,7 @@ fun ContentScope.ExpandedShadeHeader(
                 Modifier.fillMaxWidth()
                     .defaultMinSize(minHeight = ShadeHeader.Dimensions.ExpandedHeight),
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                 Clock(
                     onClick = viewModel::onClockClicked,
                     scale = 2.57f,
@@ -336,7 +337,17 @@ fun ContentScope.ExpandedShadeHeader(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.element(ShadeHeader.Elements.ExpandedContent).fillMaxWidth(),
+                // Reserve the scaled icon height even before the first signal icon binds.
+                modifier =
+                    Modifier.element(ShadeHeader.Elements.ExpandedContent)
+                        .fillMaxWidth()
+                        .defaultMinSize(
+                            minHeight =
+                                max(
+                                    28.dp,
+                                    dimensionResource(R.dimen.status_bar_icon_container_height),
+                                )
+                        ),
             ) {
                 VariableDayDate(
                     longerDateText = viewModel.longerDateText,
@@ -348,7 +359,8 @@ fun ContentScope.ExpandedShadeHeader(
                     val paddingEnd = with(LocalDensity.current) { 3.sp.toDp() }
                     StatusIcons(
                         viewModel = viewModel,
-                        useExpandedFormat = useExpandedFormat,
+                        // This row belongs to expanded QS even while the scenes crossfade.
+                        useExpandedFormat = true,
                         foregroundColor = textColor.toArgb(),
                         backgroundColor = ShadeHeader.Colors.inverseTextColor.toArgb(),
                         modifier = Modifier.padding(end = paddingEnd).weight(1f, fill = false),
@@ -507,6 +519,7 @@ fun ContentScope.QuickSettingsOverlayPrivacyChip(
  * Places startContent and endContent according to the location of the display cutout.
  * Assumes it is globally positioned at (0, 0) and the same size as the screen.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CutoutAwareShadeHeader(
     statusBarHeightPx: Int,
@@ -515,6 +528,16 @@ private fun CutoutAwareShadeHeader(
     endContent: @Composable () -> Unit,
 ) {
     val cutoutProvider = LocalDisplayCutout.current
+    // The first layout can precede both the status bar flow and window insets.
+    val barHeight =
+        if (statusBarHeightPx > 0) {
+            statusBarHeightPx
+        } else {
+            val density = LocalDensity.current
+            val inset = WindowInsets.statusBarsIgnoringVisibility.getTop(density)
+            if (inset > 0) inset
+            else with(density) { dimensionResource(R.dimen.status_bar_height).roundToPx() }
+        }
     Layout(
         modifier = modifier.sysuiResTag(ShadeHeader.TestTags.Root),
         contents = listOf(startContent, endContent),
@@ -532,7 +555,7 @@ private fun CutoutAwareShadeHeader(
 
         val screenWidth = constraints.maxWidth
         val width = max((screenWidth - cutoutWidth) / 2, 0)
-        val height = max(cutoutHeight + (cutoutTop * 2), statusBarHeightPx)
+        val height = max(cutoutHeight + (cutoutTop * 2), barHeight)
         val childConstraints = Constraints.fixed(width, height)
 
         fun measureStart(constraints: Constraints) =
@@ -815,6 +838,7 @@ private fun ContentScope.StatusIcons(
             viewModelFactory = viewModel.systemStatusIconsViewModelFactory,
             systemStatusIconBlocklistInteractor = viewModel.systemStatusIconsBlockListInteractor,
             tint = Color(foregroundColor),
+            modifier = modifier,
         )
     } else {
         val isTransitioning = layoutState.isTransitioningBetween(Scenes.Shade, Scenes.QuickSettings)
@@ -975,11 +999,4 @@ private fun Modifier.bouncy(
             }
             .offset { IntOffset(x = 0, y = animatable.value.roundToInt()) }
     }
-}
-
-private fun shouldUseExpandedFormat(state: SceneTransitionLayoutState): Boolean {
-    return state.isIdle(Scenes.QuickSettings) ||
-        (state is TransitionState.Transition &&
-            ((state.isTransitioning(to = Scenes.QuickSettings) && state.progress >= 0.5) ||
-                (state.isTransitioning(from = Scenes.QuickSettings) && state.progress <= 0.5)))
 }
