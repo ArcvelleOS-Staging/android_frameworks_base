@@ -29,6 +29,7 @@ fun TransitionBuilder.toQuickSettingsShadeTransition(
     durationScale: Double = 1.0,
     shadeExpansionMotion: VerticalExpandContainerSpec,
     revealHaptics: ContainerRevealHaptics,
+    earlyFades: Boolean = false,
 ) {
     spec = tween(durationMillis = (DefaultDuration * durationScale).inWholeMilliseconds.toInt())
 
@@ -40,8 +41,15 @@ fun TransitionBuilder.toQuickSettingsShadeTransition(
     )
 
     fractionRange(end = .5f) { fade(OverlayShade.Elements.Scrim) }
-    fractionRange(start = .1f, end = 0.2f) { fade(QuickSettingsShade.Elements.StatusBar) }
-    fractionRange(start = .15f, end = 0.25f) { fade(QuickSettingsShade.Elements.Header) }
+    if (earlyFades) {
+        fractionRange(start = .1f, end = 0.2f) { fade(QuickSettingsShade.Elements.StatusBar) }
+        fractionRange(start = .15f, end = 0.25f) { fade(QuickSettingsShade.Elements.Header) }
+    } else {
+        fractionRange(start = .5f) {
+            fade(QuickSettingsShade.Elements.StatusBar)
+            fade(QuickSettingsShade.Elements.Header)
+        }
+    }
 }
 
 private val DefaultDuration = 300.milliseconds
