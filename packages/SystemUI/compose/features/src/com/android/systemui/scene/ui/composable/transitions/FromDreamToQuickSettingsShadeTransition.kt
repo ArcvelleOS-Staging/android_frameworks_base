@@ -24,10 +24,12 @@ fun TransitionBuilder.dreamToQuickSettingsShadeTransition(
     durationScale: Double = 1.0,
     shadeExpansionMotion: VerticalExpandContainerSpec,
     revealHaptics: ContainerRevealHaptics,
+    earlyFades: Boolean = false,
 ) {
     toQuickSettingsShadeTransition(
         durationScale = durationScale,
         shadeExpansionMotion = shadeExpansionMotion,
         revealHaptics = revealHaptics,
+        earlyFades = earlyFades,
     )
 }

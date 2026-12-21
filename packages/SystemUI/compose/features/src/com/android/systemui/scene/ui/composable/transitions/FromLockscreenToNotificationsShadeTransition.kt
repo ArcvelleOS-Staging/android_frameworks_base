@@ -25,6 +25,7 @@ fun TransitionBuilder.lockscreenToNotificationsShadeTransition(
     useSharedElementTransitions: Boolean,
     shadeExpansionMotion: VerticalExpandContainerSpec,
     revealHaptics: ContainerRevealHaptics,
+    earlyFades: Boolean = false,
 ) {
     lockscreenFadeOutTransition(durationScale = durationScale)
     toNotificationsShadeTransition(
@@ -32,5 +33,6 @@ fun TransitionBuilder.lockscreenToNotificationsShadeTransition(
         enableSharedElements = useSharedElementTransitions,
         shadeExpansionMotion = shadeExpansionMotion,
         revealHaptics = revealHaptics,
+        earlyFades = earlyFades,
     )
 }

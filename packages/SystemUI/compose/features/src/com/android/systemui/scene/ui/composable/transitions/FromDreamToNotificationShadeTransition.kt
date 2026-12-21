@@ -24,11 +24,13 @@ fun TransitionBuilder.dreamToNotificationsShadeTransition(
     durationScale: Double = 1.0,
     shadeExpansionMotion: VerticalExpandContainerSpec,
     revealHaptics: ContainerRevealHaptics,
+    earlyFades: Boolean = false,
 ) {
     toNotificationsShadeTransition(
         durationScale = durationScale,
         enableSharedElements = false,
         shadeExpansionMotion = shadeExpansionMotion,
         revealHaptics = revealHaptics,
+        earlyFades = earlyFades,
     )
 }
