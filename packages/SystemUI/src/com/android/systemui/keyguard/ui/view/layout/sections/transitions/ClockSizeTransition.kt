@@ -337,7 +337,13 @@ class ClockSizeTransition(
 
             from.bounds.set(to.bounds)
             if (isLargeClock) {
-                // Large clock shouldn't move; fromBounds already set
+                // P404: the large clock drifts with the lock screen as notifications come and go.
+                val drift = (24f * to.view.resources.displayMetrics.density).toInt()
+                if (to.isVisible) {
+                    from.bounds.offset(0, -drift)
+                } else {
+                    to.bounds.offset(0, -drift)
+                }
             } else if (to.ssBounds != null && from.ssBounds != null) {
                 // Instead of moving the small clock the full distance, we compute the distance
                 // smartspace will move. We then scale this to match the duration of this animation
@@ -368,9 +374,9 @@ class ClockSizeTransition(
         }
 
         companion object {
-            const val CLOCK_IN_MILLIS = 167L
-            const val CLOCK_IN_START_DELAY_MILLIS = 133L
-            val CLOCK_IN_INTERPOLATOR = Interpolators.LINEAR_OUT_SLOW_IN
+            const val CLOCK_IN_MILLIS = 400L
+            const val CLOCK_IN_START_DELAY_MILLIS = 100L
+            val CLOCK_IN_INTERPOLATOR = Interpolators.EMPHASIZED_DECELERATE
         }
     }
 
@@ -389,8 +395,8 @@ class ClockSizeTransition(
         }
 
         companion object {
-            const val CLOCK_OUT_MILLIS = 133L
-            val CLOCK_OUT_INTERPOLATOR = Interpolators.LINEAR
+            const val CLOCK_OUT_MILLIS = 150L
+            val CLOCK_OUT_INTERPOLATOR = Interpolators.EMPHASIZED_ACCELERATE
         }
     }
 
