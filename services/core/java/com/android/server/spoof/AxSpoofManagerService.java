@@ -24,6 +24,7 @@ import android.os.Process;
 import android.os.Binder;
 import android.os.UserHandle;
 import android.provider.Settings;
+import android.security.pif.PlayIntegritySpoofService;
 import android.security.trickystore.CertProcessorService;
 import android.security.trickystore.TrickyStoreService;
 import android.text.TextUtils;
@@ -46,6 +47,21 @@ public final class AxSpoofManagerService extends SystemService {
     private static final String VENDING_PACKAGE = "com.android.vending";
     private static final String DROIDGUARD_PROCESS = "com.google.android.gms.unstable";
     private static final String PHOTOS_PACKAGE = "com.google.android.apps.photos";
+    private static final String[] GMS_RESTART_PACKAGES = {
+            VENDING_PACKAGE,
+            "com.google.android.gms",
+            "com.google.android.gsf",
+            "com.google.android.ims",
+            "com.google.android.contactkeys",
+            "com.google.android.safetycore",
+    };
+    private static final String[] GMS_KILL_PROCESSES = {
+            DROIDGUARD_PROCESS,
+            VENDING_PACKAGE,
+            "com.google.android.gms",
+            "com.google.android.gms.persistent",
+            "com.google.android.gsf",
+    };
 
     private static final String[] WATCHED_KEYS = {
             Settings.Secure.SPOOF_PIF_CONFIG,
@@ -89,6 +105,11 @@ public final class AxSpoofManagerService extends SystemService {
         BackgroundThread.getHandler().post(() -> {
             mUserId = userId;
             refreshAll();
+            PlayIntegritySpoofService.invalidate();
+            TrickyStoreService ts = TrickyStoreService.getInstance();
+            ts.refreshTargets();
+            ts.refreshKeyBox();
+            ts.refreshPatchLevel();
             maybeSeedDefaultTargets(false);
             Slog.i(TAG, "Spoof config reloaded for user " + userId);
             restartPifTargets();
@@ -100,11 +121,12 @@ public final class AxSpoofManagerService extends SystemService {
         if (mReady) {
             return;
         }
-        mUserId = ActivityManager.getCurrentUser();
+        mUserId = currentForegroundUserId();
         mDuckRkp = new DuckRkpManager(getContext(), BackgroundThread.getHandler(),
                 () -> BackgroundThread.getHandler().post(() -> {
                     if (mUserId == UserHandle.USER_SYSTEM) {
                         refreshAll();
+                        TrickyStoreService.getInstance().refreshKeyBox();
                         maybeSeedDefaultTargets(false);
                         restartPifTargets();
                     }
@@ -160,11 +182,20 @@ public final class AxSpoofManagerService extends SystemService {
                 refreshKey(key);
                 Slog.i(TAG, "Spoof config refreshed: " + key);
                 if (Settings.Secure.SPOOF_PIF_CONFIG.equals(key)) {
+                    PlayIntegritySpoofService.invalidate();
                     restartPifTargets();
                 } else if (Settings.Secure.SPOOF_PIF_PHOTOS.equals(key)) {
                     restartPhotos();
                 } else if (Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX.equals(key)) {
-                    maybeSeedDefaultTargets(true);
+                    TrickyStoreService.getInstance().refreshKeyBox();
+                    maybeSeedDefaultTargets(false);
+                    restartPifTargets();
+                } else if (Settings.Secure.SPOOF_TRICKYSTORE_TARGET.equals(key)) {
+                    TrickyStoreService.getInstance().refreshTargets();
+                    restartPifTargets();
+                } else if (Settings.Secure.SPOOF_TRICKYSTORE_PATCH.equals(key)) {
+                    TrickyStoreService.getInstance().refreshPatchLevel();
+                    restartPifTargets();
                 }
             }
         };
@@ -238,16 +269,22 @@ public final class AxSpoofManagerService extends SystemService {
         }
     }
 
-    /** Restarts DroidGuard and Play Store so they pick up a new PIF config. */
+    /** Restarts DroidGuard, Play Store, and GMS components so new spoof/keybox settings apply. */
     private void restartPifTargets() {
         try {
             ActivityManager am = getContext().getSystemService(ActivityManager.class);
             if (am == null) {
                 return;
             }
-            am.forceStopPackageAsUser(VENDING_PACKAGE, mUserId);
-            killProcesses(am, DROIDGUARD_PROCESS, false);
-            killProcesses(am, VENDING_PACKAGE, false);
+            for (String pkg : GMS_RESTART_PACKAGES) {
+                try {
+                    am.forceStopPackageAsUser(pkg, mUserId);
+                } catch (Throwable ignored) {
+                }
+            }
+            for (String proc : GMS_KILL_PROCESSES) {
+                killProcesses(am, proc, false);
+            }
         } catch (Throwable t) {
             Slog.w(TAG, "Failed to restart PIF target processes", t);
         }
@@ -290,10 +327,25 @@ public final class AxSpoofManagerService extends SystemService {
         }
     }
 
+    /**
+     * Foreground user, resolved with system identity. Callers of the keybox getter
+     * are attested apps and do not hold INTERACT_ACROSS_USERS.
+     */
+    private static int currentForegroundUserId() {
+        long token = Binder.clearCallingIdentity();
+        try {
+            return ActivityManager.getCurrentUser();
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
     private boolean canReadTrickyStoreKeybox() {
         int uid = Binder.getCallingUid();
         if (uid == android.os.Process.SYSTEM_UID || uid == android.os.Process.ROOT_UID) return true;
-        if (UserHandle.getUserId(uid) != mUserId) return false;
+        final int callingUserId = UserHandle.getUserId(uid);
+        if (callingUserId != currentForegroundUserId()
+                && callingUserId != UserHandle.USER_SYSTEM) return false;
         String[] packages = getContext().getPackageManager().getPackagesForUid(uid);
         if (packages == null) return false;
         for (String pkg : packages) {
