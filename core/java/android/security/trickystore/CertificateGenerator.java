@@ -88,6 +88,8 @@ public final class CertificateGenerator {
         public byte[] product;
         public byte[] manufacturer;
         public byte[] model;
+        /** DER AttestationApplicationId supplied externally; built locally when null. */
+        public byte[] attestationApplicationId;
         private final java.util.TreeMap<Integer, ASN1Encodable> mUserAuthFields =
                 new java.util.TreeMap<>();
 
@@ -351,7 +353,9 @@ public final class CertificateGenerator {
                 }
             }
             try {
-                sw.put(709, createApplicationId(uid, params.packages));
+                sw.put(709, params.attestationApplicationId != null
+                        ? new DEROctetString(params.attestationApplicationId)
+                        : createApplicationId(uid, params.packages));
             } catch (Throwable e) {
                 Log.w(TAG, "Failed to create application ID", e);
             }

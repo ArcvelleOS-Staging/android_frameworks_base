@@ -112,13 +112,16 @@ public final class CertProcessorService extends IAttestationProcessor.Stub {
             final CertificateFactory factory = CertificateFactory.getInstance("X.509");
             final X509Certificate leaf = (X509Certificate) factory.generateCertificate(
                     new ByteArrayInputStream(leafBytes));
-            final String[] packages = packagesFromLeaf(leaf);
+            final String[] fromLeaf = packagesFromLeaf(leaf);
             final String[] own = packagesForUid(uid);
             // An app may only have its own attested certificates re-signed.
-            if (packages == null || own == null
-                    || !Arrays.asList(own).containsAll(Arrays.asList(packages))) {
+            if (own == null) {
                 return null;
             }
+            if (fromLeaf != null && !Arrays.asList(own).containsAll(Arrays.asList(fromLeaf))) {
+                return null;
+            }
+            final String[] packages = fromLeaf != null ? fromLeaf : own;
             if (!ts.isAttestationTarget(uid, packages)) {
                 return null;
             }
@@ -177,6 +180,8 @@ public final class CertProcessorService extends IAttestationProcessor.Stub {
             kpParams.algorithm = request.getInt(AttestationClient.KEY_ALGORITHM);
             kpParams.keySize = request.getInt(AttestationClient.KEY_KEY_SIZE);
             kpParams.attestationChallenge = challenge;
+            kpParams.attestationApplicationId =
+                    request.getByteArray(AttestationClient.KEY_ATTESTATION_APPLICATION_ID);
 
             ArrayList<Integer> purposes =
                     request.getIntegerArrayList(AttestationClient.KEY_PURPOSES);
@@ -307,25 +312,34 @@ public final class CertProcessorService extends IAttestationProcessor.Stub {
             ASN1OctetString outer = ASN1OctetString.getInstance(extValue);
             ASN1Sequence keyDesc = ASN1Sequence.getInstance(outer.getOctets());
             if (keyDesc.size() < 7) return null;
-            ASN1Sequence swEnforced = ASN1Sequence.getInstance(keyDesc.getObjectAt(6));
-            for (ASN1Encodable entry : swEnforced) {
-                ASN1TaggedObject tagged = ASN1TaggedObject.getInstance(entry);
-                if (tagged.getTagNo() == TAG_ATTESTATION_APPLICATION_ID) {
-                    ASN1OctetString appIdBytes = ASN1OctetString.getInstance(tagged.getBaseObject());
-                    ASN1Sequence appId = ASN1Sequence.getInstance(appIdBytes.getOctets());
-                    ASN1Set pkgInfos = ASN1Set.getInstance(appId.getObjectAt(0));
-                    String[] result = new String[pkgInfos.size()];
-                    for (int i = 0; i < pkgInfos.size(); i++) {
-                        ASN1Sequence info = ASN1Sequence.getInstance(pkgInfos.getObjectAt(i));
-                        ASN1OctetString nameBytes = ASN1OctetString.getInstance(info.getObjectAt(0));
-                        result[i] = new String(nameBytes.getOctets(),
-                                java.nio.charset.StandardCharsets.UTF_8);
-                    }
-                    return result;
-                }
+            String[] result = extractAppIdFromSequence(
+                    ASN1Sequence.getInstance(keyDesc.getObjectAt(6)));
+            if (result != null) return result;
+            if (keyDesc.size() >= 8) {
+                return extractAppIdFromSequence(ASN1Sequence.getInstance(keyDesc.getObjectAt(7)));
             }
         } catch (Exception e) {
             Log.w(TAG, "Failed to read attested application ID", e);
+        }
+        return null;
+    }
+
+    private static String[] extractAppIdFromSequence(ASN1Sequence seq) {
+        for (ASN1Encodable entry : seq) {
+            ASN1TaggedObject tagged = ASN1TaggedObject.getInstance(entry);
+            if (tagged.getTagNo() == TAG_ATTESTATION_APPLICATION_ID) {
+                ASN1OctetString appIdBytes = ASN1OctetString.getInstance(tagged.getBaseObject());
+                ASN1Sequence appId = ASN1Sequence.getInstance(appIdBytes.getOctets());
+                ASN1Set pkgInfos = ASN1Set.getInstance(appId.getObjectAt(0));
+                String[] result = new String[pkgInfos.size()];
+                for (int i = 0; i < pkgInfos.size(); i++) {
+                    ASN1Sequence info = ASN1Sequence.getInstance(pkgInfos.getObjectAt(i));
+                    ASN1OctetString nameBytes = ASN1OctetString.getInstance(info.getObjectAt(0));
+                    result[i] = new String(nameBytes.getOctets(),
+                            java.nio.charset.StandardCharsets.UTF_8);
+                }
+                return result;
+            }
         }
         return null;
     }

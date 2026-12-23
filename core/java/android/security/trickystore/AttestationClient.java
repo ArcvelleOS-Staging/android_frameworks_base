@@ -73,6 +73,7 @@ public final class AttestationClient {
     static final String KEY_AUTH_TIMEOUT = "auth_timeout";
     static final String KEY_TRUSTED_USER_PRESENCE = "trusted_user_presence";
     static final String KEY_TRUSTED_CONFIRMATION = "trusted_confirmation";
+    static final String KEY_ATTESTATION_APPLICATION_ID = "attestation_application_id";
 
     private static volatile IAttestationProcessor sProcessor;
 
@@ -217,6 +218,9 @@ public final class AttestationClient {
                     break;
                 case Tag.ATTESTATION_CHALLENGE:
                     b.putByteArray(KEY_CHALLENGE, p.value.getBlob());
+                    break;
+                case Tag.ATTESTATION_APPLICATION_ID:
+                    b.putByteArray(KEY_ATTESTATION_APPLICATION_ID, p.value.getBlob());
                     break;
                 case Tag.ATTESTATION_ID_BRAND:
                     b.putByteArray(KEY_BRAND, p.value.getBlob());
