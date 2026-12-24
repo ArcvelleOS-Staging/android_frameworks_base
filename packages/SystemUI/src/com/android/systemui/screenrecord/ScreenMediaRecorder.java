@@ -32,6 +32,7 @@ import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
+import android.hardware.display.VirtualDisplayConfig;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.media.MediaFormat;
@@ -260,13 +261,17 @@ public class ScreenMediaRecorder {
         mMediaRecorder.prepare();
         // Create surface
         mInputSurface = mMediaRecorder.getSurface();
-        mVirtualDisplay = mMediaProjection.createVirtualDisplay(
+        VirtualDisplayConfig.Builder displayConfig = new VirtualDisplayConfig.Builder(
                 "Recording Display",
                 videoParameters.mWidth,
                 videoParameters.mHeight,
-                metrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                mInputSurface,
+                metrics.densityDpi)
+                .setFlags(DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR)
+                .setSurface(mInputSurface)
+                .setDisplayIdToMirror(mDisplayId)
+                .setRequestedRefreshRate(videoParameters.mRefreshRate);
+        mVirtualDisplay = mMediaProjection.createVirtualDisplay(
+                displayConfig,
                 new VirtualDisplay.Callback() {
                     @Override
                     public void onStopped() {
