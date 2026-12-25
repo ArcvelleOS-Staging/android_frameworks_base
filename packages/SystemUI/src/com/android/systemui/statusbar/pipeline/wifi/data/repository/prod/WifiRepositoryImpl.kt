@@ -419,6 +419,7 @@ constructor(
             ssid = this.title,
             hotspotDeviceType = hotspotDeviceType,
             wifiStandard = this.wifiStandard,
+            qcaWifiStandard = this.getQcaWifiStandard(),
         )
     }
 

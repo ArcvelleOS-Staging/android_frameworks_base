@@ -18,6 +18,7 @@ package com.android.systemui.statusbar.pipeline.wifi.ui.viewmodel
 
 import android.content.Context
 import android.net.wifi.ScanResult
+import com.android.settingslib.wifi.WifiUtils
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Background
@@ -169,6 +170,9 @@ constructor(
 private fun WifiNetworkModel.Active.toWifiStandardIcon(): Icon.Resource? {
     if (this.showExclamation) {
         return null
+    }
+    if (qcaWifiStandard == WifiUtils.QCA_WIFI_STANDARD_11BN) {
+        return Icon.Resource(R.drawable.ic_wifi_standard_8, null)
     }
     val resId =
         when (this.wifiStandard) {
