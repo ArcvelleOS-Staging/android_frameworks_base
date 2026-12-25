@@ -38,6 +38,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.Resources;
+import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.os.Bundle;
@@ -56,7 +57,9 @@ import android.widget.LinearLayout;
 
 import androidx.test.filters.SmallTest;
 
+import com.android.internal.graphics.ColorUtils;
 import com.android.internal.logging.nano.MetricsProto.MetricsEvent;
+import com.android.internal.util.ContrastColorUtil;
 import com.android.keyguard.KeyguardUpdateMonitor;
 import com.android.systemui.SysuiTestCase;
 import com.android.systemui.plugins.ActivityStarter;
@@ -64,6 +67,7 @@ import com.android.systemui.plugins.ActivityStarter.OnDismissAction;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.res.R;
 import com.android.systemui.shade.ShadeController;
+import com.android.systemui.shade.ui.ShadeColors;
 import com.android.systemui.statusbar.NotificationRemoteInputManager;
 import com.android.systemui.statusbar.SmartReplyController;
 import com.android.systemui.statusbar.SysuiStatusBarStateController;
@@ -575,6 +579,24 @@ public class SmartReplyViewTest extends SysuiTestCase {
         assertReplyButtonShownWithEqualMeasures(expectedView.getChildAt(0), mView.getChildAt(0));
         assertReplyButtonShownWithEqualMeasures(expectedView.getChildAt(1), mView.getChildAt(1));
         assertReplyButtonHidden(mView.getChildAt(2));
+    }
+
+    @Test
+    public void translucentReplyTint_contrastsWithNotificationSurface() {
+        setSmartReplies(new String[] {"Yes", "No"});
+        int surface = ShadeColors.opaqueNotificationBackground(mContext);
+        int tint = ContrastColorUtil.isColorDark(surface) ? 0x26ffffff : 0x26000000;
+        int visibleColor = ColorUtils.compositeColors(tint, surface);
+
+        mView.setBackgroundTintColor(tint, false);
+        Button chip = (Button) mView.getChildAt(0);
+        assertTrue(ContrastColorUtil.calculateContrast(chip.getCurrentTextColor(), visibleColor)
+                >= 4.5);
+
+        // An app-supplied color must continue to use the app's own palette.
+        mView.setBackgroundTintColor(tint, true);
+        assertTrue(ContrastColorUtil.calculateContrast(chip.getCurrentTextColor(),
+                tint | Color.BLACK) >= 4.5);
     }
 
     private void setSmartReplies(CharSequence[] choices) {

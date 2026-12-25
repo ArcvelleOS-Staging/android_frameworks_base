@@ -31,8 +31,10 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.internal.graphics.ColorUtils;
 import com.android.internal.util.ContrastColorUtil;
 import com.android.systemui.res.R;
+import com.android.systemui.shade.ui.ShadeColors;
 import com.android.systemui.statusbar.notification.NotificationUtils;
 import com.android.systemui.statusbar.notification.row.AnimatedActionBackgroundDrawable;
 
@@ -805,13 +807,18 @@ public class SmartReplyView extends ViewGroup {
         mCurrentBackgroundColor = backgroundColor;
         mCurrentColorized = colorized;
 
-        final boolean dark = ContrastColorUtil.isColorDark(backgroundColor);
+        // The chip is transparent. A pale tint over a dark shade is still a dark surface.
+        final int contrastBackground = !colorized && Color.alpha(backgroundColor) < 255
+                ? ColorUtils.compositeColors(backgroundColor,
+                        ShadeColors.opaqueNotificationBackground(mContext))
+                : backgroundColor | 0xff000000;
+        final boolean dark = ContrastColorUtil.isColorDark(contrastBackground);
 
         mCurrentTextColor = ContrastColorUtil.ensureTextContrast(
                 dark ? mDefaultTextColorDarkBg : mDefaultTextColor,
-                backgroundColor | 0xff000000, dark);
+                contrastBackground, dark);
         mCurrentStrokeColor = colorized ? mCurrentTextColor : ContrastColorUtil.ensureContrast(
-                mDefaultStrokeColor, backgroundColor | 0xff000000, dark, mMinStrokeContrast);
+                mDefaultStrokeColor, contrastBackground, dark, mMinStrokeContrast);
         mCurrentRippleColor = dark ? mRippleColorDarkBg : mRippleColor;
 
         int childCount = getChildCount();

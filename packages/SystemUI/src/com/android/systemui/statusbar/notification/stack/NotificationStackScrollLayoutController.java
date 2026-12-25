@@ -153,6 +153,8 @@ public class NotificationStackScrollLayoutController implements Dumpable {
     private static final String TAG = "StackScrollerController";
     private static final boolean DEBUG = Log.isLoggable(TAG, Log.DEBUG);
     private static final String HIGH_PRIORITY = "high_priority";
+    private static final String ALTERNATE_NOTIFICATION_COLOR =
+            "system:" + Settings.System.NOTIFICATION_BG_ALTERNATE_COLOR;
     /** Delay in milli-seconds before shade closes for clear all. */
     private static final int DELAY_BEFORE_SHADE_CLOSE = 200;
 
@@ -993,12 +995,16 @@ public class NotificationStackScrollLayoutController implements Dumpable {
                         case Settings.Secure.NOTIFICATION_HISTORY_ENABLED:
                             mHistoryEnabled = null;  // invalidate
                             break;
+                        case ALTERNATE_NOTIFICATION_COLOR:
+                            mView.updateBgColor();
+                            break;
                         case HIGH_PRIORITY:
                             mView.setHighPriorityBeforeSpeedBump("1".equals(newValue));
                             break;
                     }
                 },
                 HIGH_PRIORITY,
+                ALTERNATE_NOTIFICATION_COLOR,
                 Settings.Secure.NOTIFICATION_HISTORY_ENABLED);
 
         mKeyguardMediaController.setVisibilityChangedListener(visible -> {
