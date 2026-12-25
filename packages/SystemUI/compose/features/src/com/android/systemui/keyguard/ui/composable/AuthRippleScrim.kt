@@ -81,14 +81,14 @@ private fun DwellEffect(viewModel: AuthRippleScrimViewModel, modifier: Modifier 
  */
 @Composable
 private fun UnlockRippleEffect(viewModel: AuthRippleScrimViewModel, modifier: Modifier = Modifier) {
-    val isEnabled = viewModel.showUnlockRipple
+    if (!viewModel.showUnlockRipple) return
     viewModel.unlockRippleConfig?.let {
         Box(
             modifier
                 .fillMaxSize()
                 .rippleCircleEffect(
                     shaderConfig = it,
-                    isEnabled = isEnabled,
+                    isEnabled = true,
                     onAnimationFinished = { viewModel.finishShowingUnlockRipple() },
                 )
         )

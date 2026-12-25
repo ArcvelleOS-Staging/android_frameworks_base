@@ -38,10 +38,12 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 
 /** Business logic for device entry auth ripple interactions. */
@@ -57,6 +59,9 @@ constructor(
     peripheralFpsInteractor: PeripheralFpsInteractor,
     @Background private val backgroundScope: CoroutineScope,
 ) {
+    val isSideFps =
+        sideFpsSensorInteractor.isAvailable.stateIn(backgroundScope, SharingStarted.Eagerly, false)
+
     private val successfulEntryFromDeviceEntryIcon: Flow<Unit> =
         deviceEntrySourceInteractor.attemptEnterDeviceFromDeviceEntryIcon
             .map { keyguardInteractor.isKeyguardDismissible.value }
@@ -77,9 +82,18 @@ constructor(
     private val showUnlockRippleFromBiometricUnlock: Flow<BiometricUnlockSource> =
         deviceEntrySourceInteractor.deviceEntryFromBiometricSource
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val sfpsSensorLocation =
-        sideFpsSensorInteractor.sensorLocation.filterNotNull().map {
-            PointF(it.left.toFloat(), it.top + it.length / 2f)
+        keyguardInteractor.fingerprintSensorLocation.flatMapLatest { center ->
+            // AuthController already scales and rotates the physical sensor center.
+            // Use the edge overlay only when no center is available.
+            if (center != null) {
+                flowOf(PointF(center.x.toFloat(), center.y.toFloat()))
+            } else {
+                sideFpsSensorInteractor.sensorLocation.filterNotNull().map {
+                    PointF(it.left.toFloat(), it.top + it.length / 2f)
+                }
+            }
         }
 
     private val faceSensorOrigin =
@@ -130,6 +144,8 @@ constructor(
                 rippleEvents.trySend(AuthRippleEvent.PlayUnlockRipple)
                 it
             }
+            // Reattaching the scrim must not replay the last biometric unlock.
+            .shareIn(backgroundScope, SharingStarted.Eagerly, replay = 0)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val sensorOrigin: StateFlow<PointF> =
