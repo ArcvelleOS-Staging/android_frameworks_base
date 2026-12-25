@@ -34,6 +34,7 @@ import android.os.Handler;
 import android.os.SystemProperties;
 import android.provider.Settings;
 import android.util.Slog;
+import android.view.Surface;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
 import android.window.DisplayAreaInfo;
@@ -693,7 +694,9 @@ public class OneHandedController implements RemoteCallable<OneHandedController>,
     @Override
     public void onDisplayChange(int displayId, int fromRotation, int toRotation,
             DisplayAreaInfo newDisplayAreaInfo, WindowContainerTransaction wct) {
-        if (!isInitialized()) {
+        // A size-only display change can have no target rotation.
+        if (!isInitialized() || toRotation < Surface.ROTATION_0
+                || toRotation > Surface.ROTATION_270) {
             return;
         }
 
