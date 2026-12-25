@@ -372,6 +372,17 @@ public class OneHandedControllerTest extends OneHandedTestCase {
     }
 
     @Test
+    public void sizeOnlyDisplayChange_doesNotRotateToUndefined() {
+        when(mMockSettingsUitl.getSettingsOneHandedModeEnabled(any(), anyInt())).thenReturn(true);
+        when(mMockSettingsUitl.getSettingsSwipeToNotificationEnabled(any(), anyInt()))
+                .thenReturn(false);
+        mSpiedOneHandedController.onDisplayChange(mDisplay.getDisplayId(), Surface.ROTATION_0,
+                -1 /* undefined rotation */, null, new WindowContainerTransaction());
+
+        verify(mMockDisplayAreaOrganizer, never()).onRotateDisplay(any(), anyInt(), any());
+    }
+
+    @Test
     public void testOneHandedEnabledRotation90ShouldHandleRotate() {
         when(mMockSettingsUitl.getSettingsOneHandedModeEnabled(any(), anyInt())).thenReturn(true);
         when(mMockSettingsUitl.getSettingsSwipeToNotificationEnabled(any(), anyInt())).thenReturn(

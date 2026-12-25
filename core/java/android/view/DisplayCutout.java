@@ -1349,7 +1349,8 @@ public final class DisplayCutout {
     }
 
     private static int getSideOverride(int[] sideOverrides, @Rotation int rotation) {
-        if (sideOverrides == null || sideOverrides.length != 4) {
+        if (sideOverrides == null || sideOverrides.length != 4
+                || rotation < ROTATION_0 || rotation > ROTATION_270) {
             return INVALID_SIDE_OVERRIDE;
         }
         return sideOverrides[rotation];
