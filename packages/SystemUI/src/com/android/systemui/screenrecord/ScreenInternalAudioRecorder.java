@@ -26,6 +26,7 @@ import android.media.MediaFormat;
 import android.media.MediaMuxer;
 import android.media.MediaRecorder;
 import android.media.projection.MediaProjection;
+import android.os.SystemClock;
 import android.util.Log;
 import android.util.MathUtils;
 
@@ -37,7 +38,8 @@ import java.nio.ByteBuffer;
  */
 public class ScreenInternalAudioRecorder {
     private static String TAG = "ScreenAudioRecorder";
-    private static final int TIMEOUT = 500;
+    private static final int POLL_US = 10_000;
+    private static final int STALL_MS = 1_000;
     private static final float MIC_VOLUME_SCALE = 1.4f;
     private AudioRecord mAudioRecord;
     private AudioRecord mAudioRecordMic;
@@ -182,8 +184,8 @@ public class ScreenInternalAudioRecorder {
                     addAndConvertBuffers(bufferInternal, bufferMic, buffer, minShorts);
 
                     // shift unmixed shorts to the beginning of the buffer
-                    shiftToStart(bufferInternal, minShorts, offsetShortsInternal);
-                    shiftToStart(bufferMic, minShorts, offsetShortsMic);
+                    shiftToStart(bufferInternal, minShorts, readShortsInternal);
+                    shiftToStart(bufferMic, minShorts, readShortsMic);
 
                     // reset the offset for the next loop
                     offsetShortsInternal = readShortsInternal - minShorts;
@@ -199,7 +201,9 @@ public class ScreenInternalAudioRecorder {
                             ", shorts mic: " + readShortsMic);
                     break;
                 }
-                encode(buffer, readBytes);
+                if (!encode(buffer, readBytes)) {
+                    break;
+                }
             }
             endStream();
         });
@@ -232,59 +236,71 @@ public class ScreenInternalAudioRecorder {
         }
     }
 
-    private void encode(byte[] buffer, int readBytes) {
+    // A busy encoder may be waiting for us to release output buffers. Keep the
+    // current PCM chunk until it is accepted, but bound shutdown on a hung codec.
+    private int awaitInput() {
+        long deadline = SystemClock.elapsedRealtime() + STALL_MS;
+        do {
+            int index = mCodec.dequeueInputBuffer(POLL_US);
+            if (index >= 0) return index;
+            writeOutput(false);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        Log.e(TAG, "Timed out waiting for AAC input");
+        return -1;
+    }
+
+    private boolean encode(byte[] buffer, int readBytes) {
         int offset = 0;
         while (readBytes > 0) {
-            int totalBytesRead = 0;
-            int bufferIndex = mCodec.dequeueInputBuffer(TIMEOUT);
-            if (bufferIndex < 0) {
-                writeOutput();
-                return;
-            }
+            int bufferIndex = awaitInput();
+            if (bufferIndex < 0) return false;
             ByteBuffer buff = mCodec.getInputBuffer(bufferIndex);
             buff.clear();
             int bufferSize = buff.capacity();
             int bytesToRead = readBytes > bufferSize ? bufferSize : readBytes;
-            totalBytesRead += bytesToRead;
             readBytes -= bytesToRead;
             buff.put(buffer, offset, bytesToRead);
             offset += bytesToRead;
             mCodec.queueInputBuffer(bufferIndex, 0, bytesToRead, mPresentationTime, 0);
-            mTotalBytes += totalBytesRead;
+            mTotalBytes += bytesToRead;
             mPresentationTime = 1000000L * (mTotalBytes / 2) / mConfig.sampleRate;
 
-            writeOutput();
+            writeOutput(false);
         }
+        return true;
     }
 
     private void endStream() {
-        int bufferIndex = mCodec.dequeueInputBuffer(TIMEOUT);
-        mCodec.queueInputBuffer(bufferIndex, 0, 0, mPresentationTime,
+        int index = awaitInput();
+        if (index < 0) return;
+        mCodec.queueInputBuffer(index, 0, 0, mPresentationTime,
                 MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-        writeOutput();
+        writeOutput(true);
     }
 
-    private void writeOutput() {
-        while (true) {
-            MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
-            int bufferIndex = mCodec.dequeueOutputBuffer(bufferInfo, TIMEOUT);
-            if (bufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+    private void writeOutput(boolean draining) {
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        long deadline = SystemClock.elapsedRealtime() + STALL_MS;
+        do {
+            int index = mCodec.dequeueOutputBuffer(info, draining ? POLL_US : 0);
+            if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 mTrackId = mMuxer.addTrack(mCodec.getOutputFormat());
                 mMuxer.start();
                 continue;
             }
-            if (bufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                break;
+            if (index == MediaCodec.INFO_TRY_AGAIN_LATER && !draining) return;
+            if (index < 0) continue;
+            try {
+                if (mTrackId >= 0 && info.size > 0
+                        && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                    mMuxer.writeSampleData(mTrackId, mCodec.getOutputBuffer(index), info);
+                }
+                if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return;
+            } finally {
+                mCodec.releaseOutputBuffer(index, false);
             }
-            if (mTrackId < 0) return;
-            ByteBuffer buff = mCodec.getOutputBuffer(bufferIndex);
-
-            if (!((bufferInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
-                    && bufferInfo.size != 0)) {
-                mMuxer.writeSampleData(mTrackId, buff, bufferInfo);
-            }
-            mCodec.releaseOutputBuffer(bufferIndex, false);
-        }
+        } while (SystemClock.elapsedRealtime() < deadline);
+        if (draining) Log.w(TAG, "Timed out draining AAC output");
     }
 
     /**
@@ -318,19 +334,24 @@ public class ScreenInternalAudioRecorder {
         if (mMic) {
             mAudioRecordMic.stop();
         }
+        boolean interrupted = false;
+        while (mThread.isAlive()) {
+            try {
+                mThread.join();
+            } catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
         mAudioRecord.release();
-        if (mMic) {
-            mAudioRecordMic.release();
-        }
-        try {
-            mThread.join();
-        } catch (InterruptedException e) {
-            e.printStackTrace();
-        }
+        if (mMic) mAudioRecordMic.release();
         mCodec.stop();
         mCodec.release();
-        mMuxer.stop();
-        mMuxer.release();
+        try {
+            if (mTrackId >= 0) mMuxer.stop();
+        } finally {
+            mMuxer.release();
+        }
         mThread = null;
     }
 }
