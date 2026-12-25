@@ -6,4 +6,8 @@
 
     <!-- Name of a font family to use as regular font. For theming purpose. -->
     <string name="config_regularFontFamily" translatable="false">sans-serif-regular</string>
+    <!-- Whether to offer "Swipe up to use Face Unlock", e.g. because of a pop-up camera: only start
+         face auth on the lockscreen once the bouncer is shown. When true the option is shown in
+         Settings and enabled by default, otherwise it is hidden and ignored -->
+    <bool name="config_faceAuthOnSecurityView">false</bool>
 </resources>
