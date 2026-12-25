@@ -261,6 +261,20 @@ constructor(
                                 UserHandle.USER_CURRENT,
                             )
                         }
+                        if (intent.getBooleanExtra(EXTRA_CLEAR_HISTORY, false)) {
+                            Settings.Secure.putStringForUser(
+                                resolver,
+                                Settings.Secure.NOW_PLAYING_HISTORY,
+                                "[]",
+                                UserHandle.USER_CURRENT,
+                            )
+                            repository.clear()
+                        } else if (intent.hasExtra(EXTRA_REMOVE_TIMESTAMPS)) {
+                            val removeTs = intent.getLongArrayExtra(EXTRA_REMOVE_TIMESTAMPS)
+                            if (removeTs != null && removeTs.isNotEmpty()) {
+                                removeHistoryTimestamps(removeTs)
+                            }
+                        }
                     }
                 }
             }
@@ -1201,6 +1215,38 @@ constructor(
             false
         }
 
+    private fun removeHistoryTimestamps(timestamps: LongArray) {
+        val tsSet = timestamps.toHashSet()
+        scope.launch(Dispatchers.IO) {
+            try {
+                val resolver = context.contentResolver
+                val existing =
+                    Settings.Secure.getStringForUser(
+                        resolver,
+                        Settings.Secure.NOW_PLAYING_HISTORY,
+                        UserHandle.USER_CURRENT,
+                    )
+                if (existing.isNullOrBlank()) return@launch
+                val oldArray = JSONArray(existing)
+                val newArray = JSONArray()
+                for (i in 0 until oldArray.length()) {
+                    val item = oldArray.optJSONObject(i) ?: continue
+                    if (item.optLong("timestamp", -1L) !in tsSet) {
+                        newArray.put(item)
+                    }
+                }
+                Settings.Secure.putStringForUser(
+                    resolver,
+                    Settings.Secure.NOW_PLAYING_HISTORY,
+                    newArray.toString(),
+                    UserHandle.USER_CURRENT,
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to prune Now Playing history", e)
+            }
+        }
+    }
+
     companion object {
         private const val TAG = "NowPlayingController"
         private const val PIXEL_NOW_PLAYING_PACKAGE = "com.google.android.apps.pixel.nowplaying"
@@ -1211,6 +1257,8 @@ constructor(
         const val ACTION_UPDATE_SETTINGS = "com.android.systemui.nowplaying.ACTION_UPDATE_SETTINGS"
         const val ACTION_STATE_CHANGED = "com.android.systemui.nowplaying.ACTION_STATE_CHANGED"
 
+        const val EXTRA_CLEAR_HISTORY = "clear_history"
+        const val EXTRA_REMOVE_TIMESTAMPS = "remove_timestamps"
         const val EXTRA_SETTING_ENABLED = "enabled"
         const val EXTRA_SETTING_LOCKSCREEN_BUTTON = "lockscreen_button"
         const val EXTRA_SETTING_AUTO_DETECT = "auto_detect"
