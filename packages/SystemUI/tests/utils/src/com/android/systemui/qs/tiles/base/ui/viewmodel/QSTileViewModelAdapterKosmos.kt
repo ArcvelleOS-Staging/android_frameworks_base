@@ -31,6 +31,7 @@ val Kosmos.qsTileViewModelAdapterFactory by
                 return QSTileViewModelAdapter(
                     applicationCoroutineScope,
                     mock<QSHost> { whenever(context).thenReturn(testableContext) },
+                    mock(),
                     qsTileViewModel,
                     testDispatcher,
                 )

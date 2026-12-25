@@ -41,6 +41,9 @@ data class TileViewModel(private val tile: QSTile, val spec: TileSpec, val expan
             .filterNotNull()
             .distinctUntilChanged()
 
+    val currentTileUser: Int
+        get() = tile.currentTileUser
+
     val currentState: QSTile.State
         get() = tile.state
 

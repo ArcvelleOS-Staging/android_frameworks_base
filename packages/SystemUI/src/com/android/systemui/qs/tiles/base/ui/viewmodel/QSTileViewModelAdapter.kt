@@ -25,12 +25,14 @@ import com.android.systemui.animation.Expandable
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.dagger.qualifiers.MainImmediate
 import com.android.systemui.dagger.qualifiers.UiBackground
+import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.qs.QSTile
 import com.android.systemui.plugins.qs.TileDetailsViewModel
 import com.android.systemui.qs.QSHost
 import com.android.systemui.qs.tileimpl.QSTileImpl.DrawableIcon
 import com.android.systemui.qs.tileimpl.QSTileImpl.DrawableIconWithRes
 import com.android.systemui.qs.tileimpl.QSTileImpl.ResourceIcon
+import com.android.systemui.qs.tileimpl.QsTileLockscreenPolicy
 import com.android.systemui.qs.tiles.base.shared.model.QSTileConfig
 import com.android.systemui.qs.tiles.base.shared.model.QSTileState
 import com.android.systemui.qs.tiles.base.shared.model.QSTileUIConfig
@@ -58,6 +60,7 @@ class QSTileViewModelAdapter
 constructor(
     @MainImmediate private val applicationScope: CoroutineScope,
     private val qsHost: QSHost,
+    private val activityStarter: ActivityStarter,
     @Assisted private val qsTileViewModel: QSTileViewModel,
     @UiBackground private val uiBgDispatcher: CoroutineDispatcher,
 ) : QSTile, Dumpable {
@@ -136,18 +139,36 @@ constructor(
 
     override fun click(expandable: Expandable?) {
         if (isActionSupported(QSTileState.UserAction.CLICK)) {
+            val user = currentTileUser
+            if (QsTileLockscreenPolicy.defer(qsHost, activityStarter, tileSpec, user) {
+                    if (!isDestroyed && currentTileUser == user) {
+                        qsTileViewModel.onActionPerformed(QSTileUserAction.Click(null))
+                    }
+                }) return
             qsTileViewModel.onActionPerformed(QSTileUserAction.Click(expandable))
         }
     }
 
     override fun secondaryClick(expandable: Expandable?) {
         if (isActionSupported(QSTileState.UserAction.TOGGLE_CLICK)) {
+            val user = currentTileUser
+            if (QsTileLockscreenPolicy.defer(qsHost, activityStarter, tileSpec, user) {
+                    if (!isDestroyed && currentTileUser == user) {
+                        qsTileViewModel.onActionPerformed(QSTileUserAction.ToggleClick(null))
+                    }
+                }) return
             qsTileViewModel.onActionPerformed(QSTileUserAction.ToggleClick(expandable))
         }
     }
 
     override fun longClick(expandable: Expandable?) {
         if (isActionSupported(QSTileState.UserAction.LONG_CLICK)) {
+            val user = currentTileUser
+            if (QsTileLockscreenPolicy.defer(qsHost, activityStarter, tileSpec, user) {
+                    if (!isDestroyed && currentTileUser == user) {
+                        qsTileViewModel.onActionPerformed(QSTileUserAction.LongClick(null))
+                    }
+                }) return
             qsTileViewModel.onActionPerformed(QSTileUserAction.LongClick(expandable))
         }
     }

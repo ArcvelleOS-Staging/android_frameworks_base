@@ -100,7 +100,6 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.ToggleTargetSize
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.longPressLabelMoreDetails
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.longPressLabelSettings
-import com.android.systemui.qs.tiles.impl.ringer.QSTileRingerSlider
 import com.android.systemui.qs.panels.ui.viewmodel.AccessibilityUiState
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.IconProvider
@@ -110,6 +109,8 @@ import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.tileimpl.QSTileImpl
+import com.android.systemui.qs.tileimpl.QsTileLockscreenPolicy
+import com.android.systemui.qs.tiles.impl.ringer.QSTileRingerSlider
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
@@ -177,6 +178,10 @@ fun ContentScope.Tile(
             produceState(tile.currentState.toIconProvider(), tile) {
                 tile.state.collect { value = it.toIconProvider() }
             }
+
+        val tileContext = androidx.compose.ui.platform.LocalContext.current
+        fun canOpenDetails() =
+            !QsTileLockscreenPolicy.needsUnlock(tileContext, tile.spec.spec, tile.currentTileUser)
 
         val colors = TileDefaults.getColorForState(uiState, iconOnly)
         val hapticsViewModel: TileHapticsViewModel =
@@ -287,7 +292,7 @@ fun ContentScope.Tile(
                                 tile.settingsClick(expandable)
                             } else {
                                 val hasDetails =
-                                    QsDetailedView.isEnabled &&
+                                    QsDetailedView.isEnabled && canOpenDetails() &&
                                         detailsViewModel?.onTileClicked(tile.spec) == true
                                 if (!hasDetails) {
                                     tile.mainClick(expandable)
@@ -324,7 +329,7 @@ fun ContentScope.Tile(
                                 tile.toggleClick()
                             } else {
                                 val hasDetails =
-                                    QsDetailedView.isEnabled &&
+                                    QsDetailedView.isEnabled && canOpenDetails() &&
                                         detailsViewModel?.onTileClicked(tile.spec) == true
                                 if (hasDetails) return@onClick
 
