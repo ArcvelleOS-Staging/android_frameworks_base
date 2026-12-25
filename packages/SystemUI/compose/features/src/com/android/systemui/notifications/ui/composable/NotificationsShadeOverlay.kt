@@ -31,10 +31,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
@@ -122,6 +126,21 @@ constructor(
 
         val isFullWidth = LocalSceneContainerPreloadedResources.current.isFullWidthShade
 
+        // Reserve a deliberate upward fling for dismissal. Normal vertical scrolling
+        // and horizontal swipes on individual notifications stay with the stack.
+        val dismissVelocity = with(LocalDensity.current) { 1600.dp.toPx() }
+        val dismissOnFling = remember(viewModel, dismissVelocity) {
+            object : NestedScrollConnection {
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (available.y < -dismissVelocity && -available.y > kotlin.math.abs(available.x)) {
+                        viewModel.onUpwardFling()
+                        return Velocity(0f, available.y)
+                    }
+                    return Velocity.Zero
+                }
+            }
+        }
+
         val targetBlurRadiusPx: Float by
             remember(layoutState) {
                 derivedStateOf { viewModel.calculateTargetBlurRadius(layoutState.transitionState) }
@@ -202,7 +221,7 @@ constructor(
                         stackBottomPadding = { notificationStackPadding },
                         shouldDrawScrimBackground = false,
                         modifier =
-                            Modifier.fillMaxWidth().focusProperties {
+                            Modifier.fillMaxWidth().nestedScroll(dismissOnFling).focusProperties {
                                 // The `ScrollingNotificationPanel` is a compose placeholder. Therefore,
                                 // focus on the view that actually shows notifications.
                                 onEnter = { stackScrollView.asView().requestFocus() }

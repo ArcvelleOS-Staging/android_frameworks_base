@@ -64,6 +64,23 @@ class QuickSettingsShadeOverlayActionsViewModelTest : SysuiTestCase() {
     }
 
     @Test
+    fun swipeEnd_switchesToNotificationsShade() =
+        kosmos.runTest {
+            enableDualShade(wideLayout = false)
+            val action = actions?.get(Swipe.End) as ShowOverlay
+            assertThat(action.overlay).isEqualTo(Overlays.NotificationsShade)
+            assertThat((action.hideCurrentOverlays as HideCurrentOverlays.Some).overlays)
+                .containsExactly(Overlays.QuickSettingsShade)
+        }
+
+    @Test
+    fun swipeEnd_whileEditing_keepsQuickSettingsOpen() =
+        kosmos.runTest {
+            editModeViewModel.startEditing()
+            assertThat(actions?.get(Swipe.End)).isNull()
+        }
+
+    @Test
     fun up_hidesShade() =
         kosmos.runTest {
             assertThat((actions?.get(Swipe.Up) as? HideOverlay)?.overlay)
