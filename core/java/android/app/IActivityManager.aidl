@@ -1081,6 +1081,7 @@ interface IActivityManager {
     String getSpoofTrickyStoreTarget();
     String getSpoofTrickyStoreKeyBox();
     String getSpoofTrickyStorePatch();
+    IBinder getSpoofAttestationProcessor();
     Bundle getDuckRkpState();
     void setDuckRkpEnabled(boolean enabled);
     void provisionDuckRkp();

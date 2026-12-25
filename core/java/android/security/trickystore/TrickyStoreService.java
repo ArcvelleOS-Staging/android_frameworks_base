@@ -16,9 +16,6 @@
 
 package android.security.trickystore;
 
-import android.app.ActivityManager;
-import android.app.IActivityManager;
-import android.os.RemoteException;
 import android.os.SystemClock;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
@@ -38,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * @hide
@@ -46,6 +44,19 @@ public class TrickyStoreService {
     private static final String TAG = "TrickyStoreService";
 
     private static TrickyStoreService sInstance;
+
+    /** Supplies stored configuration. Only system_server sets one. */
+    public interface ConfigSource {
+        String getTargets();
+        String getKeyBox();
+        String getPatchLevels();
+    }
+
+    private static volatile ConfigSource sConfigSource;
+
+    public static void setConfigSource(ConfigSource source) {
+        sConfigSource = source;
+    }
 
     private static final class FetchResult {
         final boolean success;
@@ -195,26 +206,21 @@ public class TrickyStoreService {
         Log.i(TAG, "TrickyStoreService initialized");
     }
 
-    private FetchResult fetchFromAms(Fetcher fetcher) {
+    private FetchResult fetchConfig(Function<ConfigSource, String> getter) {
+        final ConfigSource source = sConfigSource;
+        if (source == null) {
+            return new FetchResult(false, null);
+        }
         try {
-            IActivityManager am = ActivityManager.getService();
-            if (am == null) {
-                Log.w(TAG, "ActivityManager not ready, retaining last trickystore configuration");
-                return new FetchResult(false, null);
-            }
-            return new FetchResult(true, fetcher.fetch(am));
+            return new FetchResult(true, getter.apply(source));
         } catch (Exception e) {
             Log.e(TAG, "Failed to fetch trickystore config; retaining existing values", e);
             return new FetchResult(false, null);
         }
     }
 
-    private interface Fetcher {
-        String fetch(IActivityManager am) throws RemoteException;
-    }
-
     public synchronized void refreshTargets() {
-        FetchResult fetched = fetchFromAms(am -> am.getSpoofTrickyStoreTarget());
+        FetchResult fetched = fetchConfig(ConfigSource::getTargets);
         if (!fetched.success) return;
         if (fetched.value == null || fetched.value.trim().isEmpty()) {
             mPackageModes = Collections.emptyMap();
@@ -296,7 +302,7 @@ public class TrickyStoreService {
     }
 
     private void refreshKeyBoxLocked() {
-        FetchResult fetched = fetchFromAms(am -> am.getSpoofTrickyStoreKeyBox());
+        FetchResult fetched = fetchConfig(ConfigSource::getKeyBox);
         if (!fetched.success) return;
         String raw = fetched.value;
         if (raw == null || raw.trim().isEmpty()) {
@@ -386,7 +392,7 @@ public class TrickyStoreService {
     }
 
     private void refreshPatchLevelLocked() {
-        FetchResult fetched = fetchFromAms(am -> am.getSpoofTrickyStorePatch());
+        FetchResult fetched = fetchConfig(ConfigSource::getPatchLevels);
         if (!fetched.success) return;
         String content = fetched.value;
         if (content == null || content.trim().isEmpty()) {
@@ -757,6 +763,18 @@ public class TrickyStoreService {
             if (mode == Mode.SKIP) continue;
             if (mode == Mode.GENERATE) return hasKeyboxes();
             if (mode == Mode.AUTO && hasKeyboxes() && isTeeBroken()) return true;
+        }
+        return false;
+    }
+
+    /** True if any of {@code packages} is a non-SKIP target. */
+    public boolean isAttestationTarget(int callingUid, String[] packages) {
+        if (packages == null) return false;
+        maybeRefreshTargets();
+        for (String pkg : packages) {
+            if (XPOSED_PACKAGES.contains(pkg)) continue;
+            Mode mode = mPackageModes.get(pkg);
+            if (mode != null && mode != Mode.SKIP) return true;
         }
         return false;
     }

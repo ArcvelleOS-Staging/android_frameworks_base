@@ -24,6 +24,7 @@ import android.os.Process;
 import android.os.Binder;
 import android.os.UserHandle;
 import android.provider.Settings;
+import android.security.trickystore.CertProcessorService;
 import android.security.trickystore.TrickyStoreService;
 import android.text.TextUtils;
 import android.util.Slog;
@@ -112,6 +113,23 @@ public final class AxSpoofManagerService extends SystemService {
         registerObserver();
         mReady = true;
         maybeSeedDefaultTargets(false);
+        TrickyStoreService.setConfigSource(new TrickyStoreService.ConfigSource() {
+            @Override
+            public String getTargets() {
+                return mLocalService.getTrickyStoreTarget();
+            }
+
+            @Override
+            public String getKeyBox() {
+                return mLocalService.getTrickyStoreKeyBox();
+            }
+
+            @Override
+            public String getPatchLevels() {
+                return mLocalService.getTrickyStorePatch();
+            }
+        });
+        CertProcessorService.register();
         Slog.i(TAG, "AxSpoofManager ready");
     }
 

@@ -21574,19 +21574,34 @@ public class ActivityManagerService extends IActivityManager.Stub
     }
 
     @Override
+    public IBinder getSpoofAttestationProcessor() {
+        return android.security.trickystore.CertProcessorService.getForCaller(
+                Binder.getCallingUid());
+    }
+
+    @Override
     public String getSpoofTrickyStoreTarget() {
+        if (UserHandle.getAppId(Binder.getCallingUid()) != Process.SYSTEM_UID) {
+            throw new SecurityException("Only the system can read TrickyStore targets");
+        }
         final AxSpoofManagerInternal service = getAxSpoofManager();
         return service != null ? service.getTrickyStoreTarget() : null;
     }
 
     @Override
     public String getSpoofTrickyStoreKeyBox() {
+        if (UserHandle.getAppId(Binder.getCallingUid()) != Process.SYSTEM_UID) {
+            throw new SecurityException("Only the system can read the keybox");
+        }
         final AxSpoofManagerInternal service = getAxSpoofManager();
         return service != null ? service.getTrickyStoreKeyBox() : null;
     }
 
     @Override
     public String getSpoofTrickyStorePatch() {
+        if (UserHandle.getAppId(Binder.getCallingUid()) != Process.SYSTEM_UID) {
+            throw new SecurityException("Only the system can read TrickyStore patch levels");
+        }
         final AxSpoofManagerInternal service = getAxSpoofManager();
         return service != null ? service.getTrickyStorePatch() : null;
     }
