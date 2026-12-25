@@ -87,4 +87,6 @@
     <string name="qs_show_fewer_tiles">Show less</string>
     <string name="qs_tile_preview_collapsed">Compact view</string>
     <string name="qs_tile_preview_expanded">All tiles available</string>
+    <!-- Lock screen hint when face unlock only starts after swiping up -->
+    <string name="face_unlock_swipe_up">Swipe up for face unlock...</string>
 </resources>
