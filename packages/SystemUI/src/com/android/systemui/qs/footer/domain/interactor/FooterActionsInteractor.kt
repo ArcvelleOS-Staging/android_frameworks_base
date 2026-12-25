@@ -43,7 +43,7 @@ import com.android.systemui.qs.footer.domain.model.SecurityButtonConfig
 import com.android.systemui.security.data.repository.SecurityRepository
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.policy.DeviceProvisionedController
-import com.android.systemui.statusbar.policy.KeyguardStateController;
+import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.supervision.data.repository.SupervisionRepository
 import com.android.systemui.user.data.repository.UserSwitcherRepository
 import com.android.systemui.user.domain.interactor.UserSwitcherInteractor
@@ -83,6 +83,9 @@ interface FooterActionsInteractor {
 
     /** Show the foreground services dialog. */
     fun showForegroundServicesDialog(expandable: Expandable)
+
+    /** Check the current user's lock screen preference when a power menu is requested. */
+    val isPowerMenuAllowed: Boolean
 
     /** Show the power menu dialog. */
     fun showPowerMenuDialog(
@@ -160,10 +163,23 @@ constructor(
         fgsManagerController.showDialog(expandable)
     }
 
+    override val isPowerMenuAllowed: Boolean
+        get() =
+            !keyguardStateController.isShowing ||
+                !keyguardStateController.isMethodSecure ||
+                Settings.System.getIntForUser(
+                    context.contentResolver,
+                    Settings.System.LOCKSCREEN_ENABLE_POWER_MENU,
+                    1,
+                    UserHandle.USER_CURRENT,
+                ) != 0
+
     override fun showPowerMenuDialog(
         globalActionsDialogLite: GlobalActionsDialogLite,
         expandable: Expandable,
     ) {
+        if (!isPowerMenuAllowed) return
+
         uiEventLogger.log(GlobalActionsEvent.GA_OPEN_QS)
         globalActionsDialogLite.showOrHideDialog(
             keyguardStateController.isShowing(),

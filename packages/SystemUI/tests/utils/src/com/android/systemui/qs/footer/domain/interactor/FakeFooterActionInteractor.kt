@@ -57,6 +57,8 @@ class FakeFooterActionInteractor : FooterActionsInteractor {
         // EMPTY
     }
 
+    override var isPowerMenuAllowed = true
+
     override fun showPowerMenuDialog(
         globalActionsDialogLite: GlobalActionsDialogLite,
         expandable: Expandable,

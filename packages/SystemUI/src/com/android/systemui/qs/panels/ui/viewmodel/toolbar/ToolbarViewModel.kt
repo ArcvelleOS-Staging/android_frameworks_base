@@ -170,7 +170,8 @@ constructor(
 
     private val onPowerMenuToggleButtonClicked = {
         LargeScreenQSInlinePowerMenu.expectInNewMode()
-        isInlinePowerMenuVisible = !isInlinePowerMenuVisible
+        isInlinePowerMenuVisible =
+            !isInlinePowerMenuVisible && footerActionsInteractor.isPowerMenuAllowed
     }
 
     private fun onUserSwitcherClicked(expandable: Expandable) {

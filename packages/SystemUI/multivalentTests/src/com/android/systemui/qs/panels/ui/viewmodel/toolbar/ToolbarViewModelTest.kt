@@ -221,6 +221,26 @@ class ToolbarViewModelTest : SysuiTestCase() {
 
     @EnableFlags(LargeScreenQSInlinePowerMenu.FLAG_NAME)
     @Test
+    fun powerMenuToggle_respectsLockscreenPolicyAndCanStillDismiss() =
+        with(kosmos) {
+            runTest {
+                setQsInlinePowerMenuEnabled(true)
+                footerActionsInteractor.fake.isPowerMenuAllowed = false
+                underTest.powerMenuToggleButtonUiState.onClick.invoke()
+                assertThat(underTest.isInlinePowerMenuVisible).isFalse()
+
+                footerActionsInteractor.fake.isPowerMenuAllowed = true
+                underTest.powerMenuToggleButtonUiState.onClick.invoke()
+                assertThat(underTest.isInlinePowerMenuVisible).isTrue()
+
+                footerActionsInteractor.fake.isPowerMenuAllowed = false
+                underTest.powerMenuToggleButtonUiState.onClick.invoke()
+                assertThat(underTest.isInlinePowerMenuVisible).isFalse()
+            }
+        }
+
+    @EnableFlags(LargeScreenQSInlinePowerMenu.FLAG_NAME)
+    @Test
     fun powerMenuToggle_flagEnabled_togglesVisibility() =
         with(kosmos) {
             runTest {
