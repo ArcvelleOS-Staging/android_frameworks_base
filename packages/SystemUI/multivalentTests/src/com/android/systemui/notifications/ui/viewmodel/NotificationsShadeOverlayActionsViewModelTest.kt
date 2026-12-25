@@ -61,6 +61,16 @@ class NotificationsShadeOverlayActionsViewModelTest : SysuiTestCase() {
     }
 
     @Test
+    fun swipeStart_switchesToQuickSettingsShade() =
+        kosmos.runTest {
+            enableDualShade(wideLayout = false)
+            val action = actions?.get(Swipe.Start) as ShowOverlay
+            assertThat(action.overlay).isEqualTo(Overlays.QuickSettingsShade)
+            assertThat((action.hideCurrentOverlays as HideCurrentOverlays.Some).overlays)
+                .containsExactly(Overlays.NotificationsShade)
+        }
+
+    @Test
     fun up_hidesShade() =
         kosmos.runTest {
             assertThat((actions?.get(Swipe.Up) as? HideOverlay)?.overlay)

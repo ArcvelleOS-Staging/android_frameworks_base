@@ -41,6 +41,11 @@ constructor(private val editModeViewModel: EditModeViewModel) : UserActionsViewM
         editModeViewModel.isEditing
             .map { isEditing ->
                 val hideQuickSettings = HideOverlay(Overlays.QuickSettingsShade)
+                val showNotifications =
+                    ShowOverlay(
+                        Overlays.NotificationsShade,
+                        hideCurrentOverlays = HideCurrentOverlays.Some(Overlays.QuickSettingsShade),
+                    )
                 buildMap {
                     if (isEditing) {
                         // When editing, the back gesture is handled outside of this view-model.
@@ -49,16 +54,10 @@ constructor(private val editModeViewModel: EditModeViewModel) : UserActionsViewM
                     } else {
                         put(Back, hideQuickSettings)
                         put(Swipe.Up, hideQuickSettings)
+                        put(Swipe.End, showNotifications)
                     }
 
-                    put(
-                        Swipe.Down(fromSource = TopEdgeStartHalf),
-                        ShowOverlay(
-                            Overlays.NotificationsShade,
-                            hideCurrentOverlays =
-                                HideCurrentOverlays.Some(Overlays.QuickSettingsShade),
-                        ),
-                    )
+                    put(Swipe.Down(fromSource = TopEdgeStartHalf), showNotifications)
                 }
             }
             .collect { actions -> setActions(actions) }

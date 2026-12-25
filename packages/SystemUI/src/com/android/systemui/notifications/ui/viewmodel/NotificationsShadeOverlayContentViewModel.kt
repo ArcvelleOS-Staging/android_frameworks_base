@@ -199,6 +199,10 @@ constructor(
         }
     }
 
+    fun onUpwardFling() {
+        shadeInteractor.collapseNotificationsShade(loggingReason = "notification stack fling up")
+    }
+
     fun onScrimClicked() {
         shadeInteractor.collapseNotificationsShade(loggingReason = "shade scrim clicked")
     }
