@@ -33,7 +33,12 @@ import com.android.systemui.deviceentry.domain.interactor.AuthRippleInteractor
 import com.android.systemui.deviceentry.domain.interactor.AuthRippleInteractor.DwellRipplePhase
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.lifecycle.HydratedActivatable
+import com.android.systemui.keyguard.shared.model.BiometricUnlockMode
+import com.android.systemui.keyguard.shared.model.BiometricUnlockSource
+import com.android.systemui.power.domain.interactor.PowerInteractor
+import com.android.systemui.power.shared.model.ScreenPowerState
 import com.android.systemui.res.R
+import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.surfaceeffects.core.dwellrippleeffect.AnimationConfig
 import com.android.systemui.surfaceeffects.core.dwellrippleeffect.DwellEffectConfig
 import com.android.systemui.surfaceeffects.core.ripple.RippleAnimationConfig
@@ -41,16 +46,23 @@ import com.android.systemui.surfaceeffects.core.ripple.RippleShader
 import com.android.systemui.surfaceeffects.core.ripple.RippleShader.FadeParams
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AuthRippleScrimViewModel
 @AssistedInject
 constructor(
     @Main private val sysuiContext: Context,
     private val authRippleInteractor: AuthRippleInteractor,
-    keyguardInteractor: KeyguardInteractor,
+    private val keyguardInteractor: KeyguardInteractor,
+    private val powerInteractor: PowerInteractor,
+    private val shadeInteractor: ShadeInteractor,
 ) : HydratedActivatable() {
     private val color =
         keyguardInteractor.isDozing.map { isDozing ->
@@ -73,7 +85,19 @@ constructor(
     var showUnlockRipple: Boolean by mutableStateOf(false)
         private set
 
-    val unlockRippleConfig: RippleAnimationConfig? by
+    private var isSideFpsWake by mutableStateOf(false)
+    val unlockRippleConfig: RippleAnimationConfig?
+        get() {
+            val config = baseUnlockRippleConfig ?: return null
+            if (!isSideFpsWake) return config
+            return config.copy(
+                duration = SIDE_FPS_WAKE_DURATION_MS,
+                color = Color.WHITE,
+                opacity = SIDE_FPS_WAKE_ALPHA,
+            )
+        }
+
+    private val baseUnlockRippleConfig: RippleAnimationConfig? by
         combine(unlockRippleOrigin, color) { origin: PointF, color: Int ->
                 RippleAnimationConfig(
                     rippleShape = RippleShader.RippleShape.CIRCLE,
@@ -136,7 +160,47 @@ constructor(
 
     override suspend fun onActivated() {
         super.onActivated()
-        authRippleInteractor.showUnlockRipple.collect { showUnlockRipple = true }
+        coroutineScope {
+            launch {
+                shadeInteractor.isAnyExpanded.collect { expanded ->
+                    if (expanded && showUnlockRipple) finishShowingUnlockRipple()
+                }
+            }
+            authRippleInteractor.showUnlockRipple.collectLatest { source ->
+                val wakeFromSideSensor =
+                    source == BiometricUnlockSource.FINGERPRINT_SENSOR &&
+                        authRippleInteractor.isSideFps.value &&
+                        (BiometricUnlockMode.isWakeAndDismiss(
+                            keyguardInteractor.biometricUnlockState.value.mode
+                        ) || powerInteractor.screenPowerState.value != ScreenPowerState.SCREEN_ON)
+                if (wakeFromSideSensor) {
+                    // Wait for a visible panel, but never replay a stale unlock on a later wake.
+                    val ready = withTimeoutOrNull(SCREEN_ON_TIMEOUT_MS) {
+                        combine(
+                            powerInteractor.screenPowerState,
+                            keyguardInteractor.isDozing,
+                            shadeInteractor.isAnyExpanded,
+                        ) { screen, dozing, expanded ->
+                            when {
+                                expanded || screen == ScreenPowerState.SCREEN_TURNING_OFF -> false
+                                screen == ScreenPowerState.SCREEN_ON && !dozing -> true
+                                else -> null
+                            }
+                        }.first { it != null }
+                    }
+                    if (ready != true) {
+                        finishShowingUnlockRipple()
+                        return@collectLatest
+                    }
+                }
+                if (shadeInteractor.isAnyExpanded.value) {
+                    finishShowingUnlockRipple()
+                } else {
+                    isSideFpsWake = wakeFromSideSensor
+                    showUnlockRipple = true
+                }
+            }
+        }
     }
 
     override suspend fun onDeactivated() {
@@ -158,6 +222,9 @@ constructor(
         const val DWELL_FADE_OUT_DURATION_MS = 83L
 
         const val RIPPLE_ANIMATION_DURATION_MS: Long = 800
+        private const val SIDE_FPS_WAKE_DURATION_MS = 420L
+        private const val SIDE_FPS_WAKE_ALPHA = 112
+        private const val SCREEN_ON_TIMEOUT_MS = 850L
 
         private const val DWELL_PULSE_TIME_FRACTION =
             (DWELL_PULSE_DURATION_MS.toFloat()) /

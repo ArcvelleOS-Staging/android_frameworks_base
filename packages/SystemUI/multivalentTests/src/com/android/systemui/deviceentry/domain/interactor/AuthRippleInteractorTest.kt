@@ -17,6 +17,7 @@
 package com.android.systemui.deviceentry.domain.interactor
 
 import android.content.res.Configuration
+import android.graphics.Point
 import android.graphics.PointF
 import android.graphics.Rect
 import android.platform.test.annotations.EnableFlags
@@ -72,6 +73,7 @@ class AuthRippleInteractorTest : SysuiTestCase() {
             keyguardRepository.setKeyguardDismissible(true)
             runCurrent()
             deviceEntrySourceInteractor.attemptEnterDeviceFromDeviceEntryIcon()
+            runCurrent()
             assertThat(showUnlockRipple).isNull()
         }
 
@@ -85,9 +87,11 @@ class AuthRippleInteractorTest : SysuiTestCase() {
             keyguardRepository.setKeyguardDismissible(true)
             runCurrent()
             deviceEntrySourceInteractor.attemptEnterDeviceFromDeviceEntryIcon()
+            runCurrent()
             assertThat(showUnlockRipple).isEqualTo(BiometricUnlockSource.FINGERPRINT_SENSOR)
         }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     @DisableSceneContainer
     fun faceUnlocked_showsAuthRipple() =
@@ -97,9 +101,11 @@ class AuthRippleInteractorTest : SysuiTestCase() {
                 BiometricUnlockMode.WAKE_AND_DISMISS,
                 BiometricUnlockSource.FACE_SENSOR,
             )
+            runCurrent()
             assertThat(showUnlockRipple).isEqualTo(BiometricUnlockSource.FACE_SENSOR)
         }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     @DisableSceneContainer
     fun fingerprintUnlocked_showsAuthRipple() =
@@ -109,8 +115,35 @@ class AuthRippleInteractorTest : SysuiTestCase() {
                 BiometricUnlockMode.WAKE_AND_DISMISS,
                 BiometricUnlockSource.FINGERPRINT_SENSOR,
             )
+            runCurrent()
             assertThat(showUnlockRippleFromBiometricUnlock)
                 .isEqualTo(BiometricUnlockSource.FINGERPRINT_SENSOR)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @EnableSceneContainer
+    fun sideFingerprint_usesCurrentDisplaySensorCenter() =
+        testScope.runTest {
+            val sensorOrigin by collectLastValue(underTest.sensorOrigin)
+            fingerprintPropertyRepository.setProperties(
+                sensorId = 0,
+                strength = SensorStrength.STRONG,
+                sensorType = FingerprintSensorType.POWER_BUTTON,
+                sensorLocations = emptyMap(),
+            )
+            keyguardRepository.setFingerprintSensorLocation(Point(1080, 1025))
+            runCurrent()
+            keyguardRepository.setBiometricUnlockState(
+                BiometricUnlockMode.WAKE_AND_DISMISS,
+                BiometricUnlockSource.FINGERPRINT_SENSOR,
+            )
+            runCurrent()
+            assertThat(sensorOrigin).isEqualTo(PointF(1080f, 1025f))
+
+            keyguardRepository.setFingerprintSensorLocation(Point(720, 683))
+            runCurrent()
+            assertThat(sensorOrigin).isEqualTo(PointF(720f, 683f))
         }
 
     @Test
