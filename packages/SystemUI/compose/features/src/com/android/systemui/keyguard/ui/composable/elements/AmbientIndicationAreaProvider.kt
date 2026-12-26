@@ -19,6 +19,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.SystemClock
+import android.os.SystemProperties
 import android.os.UserHandle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +54,9 @@ import com.android.settingslib.Utils
 import com.android.systemui.broadcast.BroadcastDispatcher
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
+import com.android.systemui.media.remedia.data.repository.MediaPipelineRepository
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.keyguard.ui.composable.elements.BaseLockscreenElement.ElementSource
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElement
@@ -63,11 +66,17 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenSc
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.user.domain.interactor.SelectedUserInteractor
+import com.android.systemui.util.settings.repository.SecureSettingsForUserRepository
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 private const val PREFIX = "com.google.android.ambientindication."
@@ -124,10 +133,28 @@ constructor(
     private val keyguardInteractor: KeyguardInteractor,
     private val activityStarter: ActivityStarter,
     @Application applicationScope: CoroutineScope,
+    media: MediaPipelineRepository,
+    settings: SecureSettingsForUserRepository,
+    @Background background: CoroutineDispatcher,
 ) : LockscreenElementProvider {
     private data class Indication(val user: Int, val song: Song, val expiresAt: Long)
 
-    private val supported = context.packageManager.hasSystemFeature("co.aospa.feature.NOW_PLAYING")
+    private val gapps = SystemProperties.get("ro.com.google.gmsversion").isNotBlank()
+    private val supported =
+        gapps || context.packageManager.hasSystemFeature("co.aospa.feature.NOW_PLAYING")
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val playback =
+        users.selectedUser.flatMapLatest { user ->
+            localPlaybackTitle(context, user, settings, media, background)
+                .map { label ->
+                    label?.let {
+                        Indication(user, Song(it, 0L, null, null, null), Long.MAX_VALUE)
+                    }
+                }
+                .onStart { emit(null) }
+        }
+
     private val indication = MutableStateFlow<Indication?>(null)
 
     init {
@@ -170,7 +197,10 @@ constructor(
         override fun LockscreenScope<ElementContentScope>.LockscreenElement() {
             if (!supported) return
             val current by indication.collectAsState()
-            val item = current ?: return
+            // Only collect while the lock screen is composed. Local playback takes precedence
+            // over an ambient match and never inherits the other song's favorite or open action.
+            val local = if (gapps) playback.collectAsState(initial = null).value else null
+            val item = local ?: current ?: return
             if (!item.isCurrent()) return
 
             val dozing by keyguardInteractor.isDozing.collectAsState()
