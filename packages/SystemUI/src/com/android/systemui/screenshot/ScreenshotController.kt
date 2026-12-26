@@ -20,7 +20,6 @@ import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.BroadcastReceiver
 import android.content.ClipData
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -227,6 +226,10 @@ internal constructor(
                     0,
                     screenshot.userHandle.identifier,
                 ) == 1
+        screenshotHandler.defaultTimeoutMillis =
+            if (clipboardOnly) SCREENSHOT_CLIPBOARD_ONLY_TIMEOUT_MILLIS
+            else SCREENSHOT_CORNER_DEFAULT_TIMEOUT_MILLIS
+        screenshotHandler.resetTimeout()
         val requestId = actionsController.setCurrentScreenshot(
             if (clipboardOnly) screenshot.copy(clipboardOnly = true) else screenshot
         )
@@ -533,6 +536,7 @@ internal constructor(
         currentRequestCallbacks.clear()
         viewProxy.reset()
         removeWindow()
+        screenshotHandler.defaultTimeoutMillis = SCREENSHOT_CORNER_DEFAULT_TIMEOUT_MILLIS
         screenshotHandler.cancelTimeout()
     }
 
@@ -547,27 +551,38 @@ internal constructor(
         val captureLabel = packageLabel
         bgExecutor.execute {
             val directory = File(app.cacheDir, "screenshot")
-            val file = File(directory, "$requestId.png")
+            val fileName = "$requestId.png"
+            val file = File(directory, fileName)
             val timestamp = System.currentTimeMillis()
             val uri = try {
                 check(directory.isDirectory || directory.mkdirs())
-                // A second capture must not invalidate an active share or paste.
-                directory.listFiles()?.forEach {
-                    if (timestamp - it.lastModified() > 3_600_000L) it.delete()
-                }
                 file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
                 val contentUri =
-                    FileProvider.getUriForFile(app, "com.android.systemui.fileprovider", file)
+                    FileProvider.getUriForFile(app, FILEPROVIDER_AUTHORITY, file)
                 check(owner.identifier == ActivityManager.getCurrentUser())
                 val clip = ClipData.newUri(app.contentResolver, "Screenshot", contentUri)
                 clip.description.extras = PersistableBundle().apply {
-                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
                     putBoolean(ClipboardListener.EXTRA_SUPPRESS_OVERLAY, true)
+                    putString(EXTRA_CLIPBOARD_REQUEST_ID, fileName)
                 }
                 checkNotNull(app.getSystemService(ClipboardManager::class.java)).setPrimaryClip(clip)
+                // Sweep expired cache files only after switching the active clip so active pastes stay valid.
+                directory.listFiles()?.forEach {
+                    if (timestamp - it.lastModified() > CLIPBOARD_CACHE_TTL_MS &&
+                        !isActiveClipboardFile(app, it.name)
+                    ) {
+                        it.delete()
+                    }
+                }
                 android.os.Handler(app.mainLooper).postDelayed(
-                    { java.util.concurrent.ForkJoinPool.commonPool().execute { file.delete() } },
-                    3_600_000L,
+                    {
+                        java.util.concurrent.ForkJoinPool.commonPool().execute {
+                            if (!isActiveClipboardFile(app, fileName)) {
+                                file.delete()
+                            }
+                        }
+                    },
+                    CLIPBOARD_CACHE_TTL_MS,
                 )
                 contentUri
             } catch (e: Exception) {
@@ -579,6 +594,7 @@ internal constructor(
                 if (uri == null) {
                     logScreenshotResultStatus(null, owner)
                 } else {
+                    Toast.makeText(app, R.string.clipboard_image_copied, Toast.LENGTH_SHORT).show()
                     actionsController.setCompletedScreenshot(
                         requestId, ScreenshotSavedResult(uri, owner, timestamp)
                     )
@@ -591,11 +607,14 @@ internal constructor(
                         ),
                     ) { done ->
                         if (owner.identifier != ActivityManager.getCurrentUser()) {
+                            logScreenshotResultStatus(null, owner)
                             done(false)
                         } else {
                             saveScreenshotInBackground(
                                 screenshot, requestId, Consumer { saved ->
                                     if (saved != null) {
+                                        screenshotHandler.defaultTimeoutMillis =
+                                            SCREENSHOT_CORNER_DEFAULT_TIMEOUT_MILLIS
                                         Toast.makeText(app, R.string.screenshot_saved_title,
                                             Toast.LENGTH_SHORT).show()
                                     }
@@ -673,6 +692,7 @@ internal constructor(
                     finisher.accept(result.uri)
                 } catch (e: Exception) {
                     Log.d(TAG, "Failed to store screenshot", e)
+                    logScreenshotResultStatus(null, screenshot.userHandle)
                     if (LogConfig.DEBUG_CALLBACK) {
                         Log.d(TAG, "calling back with uri: null")
                     }
@@ -729,6 +749,21 @@ internal constructor(
         private const val SETTINGS_SECURE_USER_SETUP_COMPLETE = "user_setup_complete"
 
         const val SCREENSHOT_CORNER_DEFAULT_TIMEOUT_MILLIS: Int = 3000
+        private const val SCREENSHOT_CLIPBOARD_ONLY_TIMEOUT_MILLIS: Int = 6000
+        const val FILEPROVIDER_AUTHORITY: String = "com.android.systemui.fileprovider"
+        const val EXTRA_CLIPBOARD_REQUEST_ID: String =
+            "com.android.systemui.screenshot.CLIPBOARD_REQUEST_ID"
+        private const val CLIPBOARD_CACHE_TTL_MS: Long = 3_600_000L
+
+        private fun isActiveClipboardFile(context: Context, fileName: String): Boolean {
+            return try {
+                val cm = context.getSystemService(ClipboardManager::class.java)
+                val extras = cm?.primaryClipDescription?.extras
+                extras?.getString(EXTRA_CLIPBOARD_REQUEST_ID) == fileName
+            } catch (_: Exception) {
+                true
+            }
+        }
 
         /** Does the aspect ratio of the bitmap with insets removed match the bounds. */
         private fun aspectRatiosMatch(

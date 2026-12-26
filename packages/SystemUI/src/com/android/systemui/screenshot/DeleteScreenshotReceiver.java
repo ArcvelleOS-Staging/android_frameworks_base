@@ -22,10 +22,13 @@ import static com.android.systemui.screenshot.SmartActionsReceiver.EXTRA_ID;
 import static com.android.systemui.screenshot.SmartActionsReceiver.EXTRA_SMART_ACTIONS_ENABLED;
 
 import android.content.BroadcastReceiver;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.PersistableBundle;
 
 import com.android.systemui.dagger.qualifiers.Background;
 
@@ -60,6 +63,22 @@ public class DeleteScreenshotReceiver extends BroadcastReceiver {
         mBackgroundExecutor.execute(() -> {
             ContentResolver resolver = context.getContentResolver();
             resolver.delete(uri, null, null);
+            if (ScreenshotController.FILEPROVIDER_AUTHORITY.equals(uri.getAuthority())) {
+                String fileName = uri.getLastPathSegment();
+                ClipboardManager cm = context.getSystemService(ClipboardManager.class);
+                if (cm != null && fileName != null) {
+                    try {
+                        ClipDescription desc = cm.getPrimaryClipDescription();
+                        PersistableBundle extras = desc != null ? desc.getExtras() : null;
+                        if (extras != null && fileName.equals(
+                                extras.getString(ScreenshotController.EXTRA_CLIPBOARD_REQUEST_ID))) {
+                            cm.clearPrimaryClip();
+                        }
+                    } catch (RuntimeException ignored) {
+                        // Ignore clipboard failures while removing a cached screenshot.
+                    }
+                }
+            }
         });
         if (intent.getBooleanExtra(EXTRA_SMART_ACTIONS_ENABLED, false)) {
             mScreenshotSmartActions.notifyScreenshotAction(

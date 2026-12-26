@@ -56,6 +56,7 @@ import com.android.systemui.screenshot.ActionIntentCreator;
 import com.android.systemui.screenshot.ActionIntentExecutor;
 import com.android.systemui.screenshot.ImageExporter;
 import com.android.systemui.screenshot.LogConfig;
+import com.android.systemui.screenshot.ScreenshotController;
 import com.android.systemui.screenshot.ScreenshotEvent;
 import com.android.systemui.screenshot.scroll.CropView.CropBoundary;
 import com.android.systemui.screenshot.scroll.ScrollCaptureController.LongScreenshot;
@@ -469,7 +470,9 @@ public class LongScreenshotActivity extends Activity {
             return;
         }
         if (deleteAfterScrollCapture() && mOriginalScreenshotUri != null
-                && !Uri.EMPTY.equals(mOriginalScreenshotUri)) {
+                && !Uri.EMPTY.equals(mOriginalScreenshotUri)
+                && !ScreenshotController.FILEPROVIDER_AUTHORITY.equals(
+                        mOriginalScreenshotUri.getAuthority())) {
             Log.i(TAG,
                     "Scroll capture saved, deleting original screenshot " + mOriginalScreenshotUri);
             getContentResolver().delete(mOriginalScreenshotUri, null, null);
