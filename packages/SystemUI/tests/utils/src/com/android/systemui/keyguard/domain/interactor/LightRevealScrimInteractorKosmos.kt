@@ -23,6 +23,8 @@ import com.android.systemui.kosmos.applicationCoroutineScope
 import com.android.systemui.minmode.fakeMinModeManager
 import com.android.systemui.kosmos.testDispatcher
 import com.android.systemui.power.domain.interactor.powerInteractor
+import com.android.systemui.user.domain.interactor.selectedUserInteractor
+import com.android.systemui.util.settings.data.repository.secureSettingsForUserRepository
 import java.util.Optional
 
 val Kosmos.lightRevealScrimInteractor by
@@ -35,5 +37,8 @@ val Kosmos.lightRevealScrimInteractor by
             { powerInteractor },
             backgroundDispatcher = testDispatcher,
             Optional.of(fakeMinModeManager),
+            { keyguardInteractor },
+            selectedUserInteractor,
+            secureSettingsForUserRepository,
         )
     }

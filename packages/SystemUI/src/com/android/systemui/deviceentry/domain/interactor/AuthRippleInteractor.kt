@@ -24,6 +24,8 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.shared.model.BiometricUnlockSource
+import com.android.systemui.user.domain.interactor.SelectedUserInteractor
+import com.android.systemui.util.settings.repository.SecureSettingsForUserRepository
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,6 +59,8 @@ constructor(
     sideFpsSensorInteractor: SideFpsSensorInteractor,
     facePropertyRepository: FacePropertyRepository,
     peripheralFpsInteractor: PeripheralFpsInteractor,
+    selectedUserInteractor: SelectedUserInteractor,
+    secureSettings: SecureSettingsForUserRepository,
     @Background private val backgroundScope: CoroutineScope,
 ) {
     val isSideFps =
@@ -143,6 +147,17 @@ constructor(
             .map {
                 rippleEvents.trySend(AuthRippleEvent.PlayUnlockRipple)
                 it
+            }
+            // Finish the UDFPS dwell animation above even when the unlock wave is off.
+            // Read on the background scope for each event. Changing the preference must
+            // never replay the previous unlock.
+            .filter { source ->
+                source != BiometricUnlockSource.FINGERPRINT_SENSOR ||
+                    secureSettings.getBoolForUser(
+                        selectedUserInteractor.getSelectedUserId(),
+                        "fingerprint_unlock_ripple",
+                        defaultValue = true,
+                    )
             }
             // Reattaching the scrim must not replay the last biometric unlock.
             .shareIn(backgroundScope, SharingStarted.Eagerly, replay = 0)

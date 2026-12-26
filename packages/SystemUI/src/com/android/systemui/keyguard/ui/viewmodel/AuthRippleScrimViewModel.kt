@@ -86,14 +86,19 @@ constructor(
         private set
 
     private var isSideFpsWake by mutableStateOf(false)
+    private var isFingerprintUnlock by mutableStateOf(false)
     val unlockRippleConfig: RippleAnimationConfig?
         get() {
             val config = baseUnlockRippleConfig ?: return null
-            if (!isSideFpsWake) return config
+            if (!isFingerprintUnlock) return config
             return config.copy(
-                duration = SIDE_FPS_WAKE_DURATION_MS,
-                color = Color.WHITE,
-                opacity = SIDE_FPS_WAKE_ALPHA,
+                duration = FINGERPRINT_RIPPLE_DURATION_MS,
+                color = if (isSideFpsWake) Color.WHITE else config.color,
+                opacity = if (isSideFpsWake) SIDE_FPS_WAKE_ALPHA else config.opacity,
+                sparkleStrength = 0f,
+                shouldDistort = false,
+                baseRingFadeParams = fingerprintRingFade,
+                centerFillFadeParams = fingerprintFillFade,
             )
         }
 
@@ -196,6 +201,7 @@ constructor(
                 if (shadeInteractor.isAnyExpanded.value) {
                     finishShowingUnlockRipple()
                 } else {
+                    isFingerprintUnlock = source == BiometricUnlockSource.FINGERPRINT_SENSOR
                     isSideFpsWake = wakeFromSideSensor
                     showUnlockRipple = true
                 }
@@ -222,8 +228,8 @@ constructor(
         const val DWELL_FADE_OUT_DURATION_MS = 83L
 
         const val RIPPLE_ANIMATION_DURATION_MS: Long = 800
-        private const val SIDE_FPS_WAKE_DURATION_MS = 420L
-        private const val SIDE_FPS_WAKE_ALPHA = 112
+        private const val FINGERPRINT_RIPPLE_DURATION_MS = 380L
+        private const val SIDE_FPS_WAKE_ALPHA = 210
         private const val SCREEN_ON_TIMEOUT_MS = 850L
 
         private const val DWELL_PULSE_TIME_FRACTION =
@@ -256,6 +262,10 @@ constructor(
                 }
             }
 
+        private val fingerprintRingFade =
+            FadeParams(fadeInStart = 0f, fadeInEnd = .16f, fadeOutStart = .26f, fadeOutEnd = 1f)
+        private val fingerprintFillFade =
+            FadeParams(fadeInStart = 0f, fadeInEnd = .18f, fadeOutStart = .22f, fadeOutEnd = .72f)
         val baseRingFadeParams =
             FadeParams(fadeInStart = 0f, fadeInEnd = .2f, fadeOutStart = .2f, fadeOutEnd = 1f)
         val centerFillFadeParams =

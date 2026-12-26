@@ -23,6 +23,8 @@ import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.keyguard.data.repository.DEFAULT_REVEAL_DURATION
 import com.android.systemui.keyguard.data.repository.MINMODE_REVEAL_DURATION
 import com.android.systemui.keyguard.data.repository.LightRevealScrimRepository
+import com.android.systemui.keyguard.shared.model.BiometricUnlockMode
+import com.android.systemui.keyguard.shared.model.BiometricUnlockSource
 import com.android.systemui.keyguard.shared.model.Edge
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.minmode.MinModeManager
@@ -30,11 +32,14 @@ import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.power.shared.model.ScreenPowerState
 import com.android.systemui.power.shared.model.WakeSleepReason
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.statusbar.CircleReveal
 import com.android.systemui.statusbar.LiftReveal
 import com.android.systemui.statusbar.LightRevealEffect
 import com.android.systemui.statusbar.PowerButtonReveal
 import com.android.systemui.util.kotlin.BooleanFlowOperators.anyOf
+import com.android.systemui.user.domain.interactor.SelectedUserInteractor
 import com.android.systemui.util.kotlin.sample
+import com.android.systemui.util.settings.repository.SecureSettingsForUserRepository
 import dagger.Lazy
 import java.util.Optional
 import javax.inject.Inject
@@ -58,6 +63,9 @@ constructor(
     private val powerInteractor: Lazy<PowerInteractor>,
     @Background backgroundDispatcher: CoroutineDispatcher,
     private val minModeManagerOptional: Optional<MinModeManager>,
+    private val keyguardInteractor: Lazy<KeyguardInteractor>,
+    private val selectedUserInteractor: SelectedUserInteractor,
+    private val secureSettings: SecureSettingsForUserRepository,
 ) {
     private val minModeManager = minModeManagerOptional.orElse(null)
 
@@ -105,10 +113,26 @@ constructor(
      * LiftReveal.
      */
     val lightRevealEffect: Flow<LightRevealEffect> =
-        transitionInteractor.startedKeyguardTransitionStep.sample(repository.revealEffect) { step, effect ->
-            // Use the default screen-off effect on the way to AOD. Keep the edge reveal on wake.
-            if (step.to == KeyguardState.AOD && effect is PowerButtonReveal) LiftReveal else effect
-        }
+        transitionInteractor.startedKeyguardTransitionStep
+            .sample(repository.revealEffect, ::Pair)
+            .map { (step, effect) ->
+                val biometricUnlock = keyguardInteractor.get().biometricUnlockState.value
+                val skipFingerprintReveal =
+                    effect is CircleReveal &&
+                        biometricUnlock.source == BiometricUnlockSource.FINGERPRINT_SENSOR &&
+                        BiometricUnlockMode.isWakeAndDismiss(biometricUnlock.mode) &&
+                        !secureSettings.getBoolForUser(
+                            selectedUserInteractor.getSelectedUserId(),
+                            "fingerprint_unlock_ripple",
+                            defaultValue = true,
+                        )
+                // Use the default screen-off effect on the way to AOD. Keep the edge reveal on wake.
+                if (skipFingerprintReveal || (step.to == KeyguardState.AOD && effect is PowerButtonReveal)) {
+                    LiftReveal
+                } else {
+                    effect
+                }
+            }
 
     /** Limit the max alpha for the scrim to allow for some transparency */
     val maxAlpha: Flow<Float> =
