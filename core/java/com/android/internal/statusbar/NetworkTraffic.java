@@ -1,5 +1,6 @@
 /*
- * SPDX-FileCopyrightText: 2017-2025 The LineageOS project
+ * SPDX-FileCopyrightText: 2026 The LineageOS project
+ * SPDX-FileCopyrightText: 2026 kenway214
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -10,8 +11,6 @@ import android.content.Context;
 import android.content.res.Resources;
 import android.database.ContentObserver;
 import android.graphics.Color;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.net.ConnectivityManager;
@@ -25,9 +24,13 @@ import android.os.Message;
 import android.os.SystemClock;
 import android.os.UserHandle;
 import android.provider.Settings;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.TextView;
 
@@ -63,6 +66,9 @@ public class NetworkTraffic extends TextView {
     private static final int UNITS_MEGABYTES = 3;
     private static final int UNITS_AUTOBYTES = 4;
 
+    private static final int DISPLAY_STYLE_COMBINED = 0;
+    private static final int DISPLAY_STYLE_SEPARATE = 1;
+
     // Thresholds themselves are always defined in kbps
     private static final long AUTOHIDE_THRESHOLD_KILOBITS = 10;
     private static final long AUTOHIDE_THRESHOLD_MEGABITS = 100;
@@ -75,6 +81,7 @@ public class NetworkTraffic extends TextView {
 
     private int mMode = MODE_DISABLED;
     private boolean mNetworkTrafficIsVisible;
+    private boolean mForceUpdate;
     private long mTxKbps;
     private long mRxKbps;
     private long mLastTxBytes;
@@ -83,6 +90,10 @@ public class NetworkTraffic extends TextView {
     private boolean mAutoHide;
     private long mAutoHideThreshold;
     private int mUnits;
+    private boolean mShowUnits;
+    private int mNumberSizePercent;
+    private int mUnitSizePercent;
+    private int mDisplayStyle;
     private int mIconTint = Color.WHITE;
 
     // Network tracking related variables
@@ -110,6 +121,12 @@ public class NetworkTraffic extends TextView {
         mTextSize = resources.getDimensionPixelSize(R.dimen.net_traffic_text_size);
         setTypeface(Typeface.create(resources.getString(
                 com.android.internal.R.string.config_headlineFontFamily), Typeface.BOLD));
+
+        setSingleLine(true);
+        setIncludeFontPadding(false);
+        setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        setVisibility(GONE);
+        setTextColor(Color.WHITE);
 
         mNetworkTrafficIsVisible = false;
 
@@ -200,21 +217,34 @@ public class NetworkTraffic extends TextView {
                     setText("");
                     setVisibility(GONE);
                 } else {
-                    StringBuilder output = new StringBuilder();
-                    if (showUpstream && showDownstream) {
-                        output.append(formatOutput(mTxKbps + mRxKbps));
-                    } else if (showUpstream) {
-                        // Get information for uplink ready so the line return can be added
-                        output.append(formatOutput(mTxKbps));
-                    } else if (showDownstream) {
-                        // Add information for downlink if it's called for
-                        output.append(formatOutput(mRxKbps));
+                    final boolean separate =
+                            mMode == MODE_UPSTREAM_AND_DOWNSTREAM
+                                    && mDisplayStyle == DISPLAY_STYLE_SEPARATE;
+
+                    final CharSequence displayText;
+                    if (separate) {
+                        setSingleLine(false);
+                        setMaxLines(2);
+                        setLineSpacing(0f, 0.9f);
+                        setTextSize(TypedValue.COMPLEX_UNIT_PX, mTextSize * 0.65f * mNumberSizePercent / 100f);
+                        displayText = buildSeparateDisplayText(
+                                formatOutput(mTxKbps), formatOutput(mRxKbps));
+                    } else {
+                        setSingleLine(true);
+                        setTextSize(TypedValue.COMPLEX_UNIT_PX,
+                                mTextSize * mNumberSizePercent / 100f);
+                        if (showUpstream && showDownstream) {
+                            displayText = buildDisplayText(formatOutput(mTxKbps + mRxKbps));
+                        } else if (showUpstream) {
+                            displayText = buildDisplayText(formatOutput(mTxKbps));
+                        } else {
+                            displayText = buildDisplayText(formatOutput(mRxKbps));
+                        }
                     }
 
-                    // Update view if there's anything new to show
-                    if (!output.toString().contentEquals(getText())) {
-                        setTextSize(TypedValue.COMPLEX_UNIT_PX, (float) mTextSize);
-                        setText(output.toString());
+                    if (mForceUpdate || !displayText.toString().contentEquals(getText())) {
+                        setText(displayText);
+                        mForceUpdate = false;
                     }
                     setVisibility(VISIBLE);
                 }
@@ -227,9 +257,8 @@ public class NetworkTraffic extends TextView {
                 }
             }
 
-            private String formatOutput(long kbps) {
+            private FormatResult formatOutput(long kbps) {
                 final String value;
-                final String unit;
                 int unitid = 0;
                 switch (mUnits) {
                     case UNITS_KILOBITS:
@@ -237,26 +266,18 @@ public class NetworkTraffic extends TextView {
                         unitid = R.string.kilobitspersecond_short;
                         break;
                     case UNITS_MEGABITS:
-                        value = String.format("%.1f", (float) kbps / 1000);
+                        value = formatSpeed((float) kbps / 1000);
                         unitid = R.string.megabitspersecond_short;
                         break;
                     case UNITS_KILOBYTES:
                     case UNITS_AUTOBYTES:
                         if (kbps < 8000 || mUnits == UNITS_KILOBYTES) {
-                            value = String.format("%.0f", (float) kbps / 8);
+                            value = formatSpeed((float) kbps / 8);
                             unitid = R.string.kilobytespersecond_short;
                             break;
                         }
                     case UNITS_MEGABYTES: {
-                        final String format;
-                        if (kbps < 80000) {
-                            format = "%.2f";
-                        } else if (kbps < 800000) {
-                            format = "%.1f";
-                        } else {
-                            format = "%.0f";
-                        }
-                        value = String.format(format, (float) kbps / 8000);
+                        value = formatSpeed((float) kbps / 8000);
                     }
                         unitid = R.string.megabytespersecond_short;
                         break;
@@ -265,17 +286,93 @@ public class NetworkTraffic extends TextView {
                         break;
                 }
 
+                String unit = null;
                 if (unitid != 0) {
                     unit = mContext.getString(unitid);
-                    return value + "\n" + unit;
-                } else {
-                    return value;
                 }
+                return new FormatResult(value, unit);
             }
         };
         mObserver = new SettingsObserver(mTrafficHandler);
-        updateSettings();
     }
+
+    private CharSequence buildDisplayText(FormatResult result) {
+        if (!mShowUnits || result.unit == null) {
+            return result.value;
+        }
+        String full = result.value + " " + result.unit;
+        if (mUnitSizePercent != 100) {
+            SpannableStringBuilder ssb = new SpannableStringBuilder(full);
+            int unitStart = result.value.length() + 1;
+            ssb.setSpan(new RelativeSizeSpan(mUnitSizePercent / 100f), unitStart, full.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            return ssb;
+        }
+        return full;
+    }
+
+    private CharSequence buildSeparateDisplayText(FormatResult upResult, FormatResult downResult) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(upResult.value);
+        if (mShowUnits && upResult.unit != null) {
+            sb.append(' ').append(upResult.unit);
+        }
+        sb.append('\n');
+        sb.append(downResult.value);
+        if (mShowUnits && downResult.unit != null) {
+            sb.append(' ').append(downResult.unit);
+        }
+
+        if (mShowUnits && mUnitSizePercent != 100) {
+            SpannableStringBuilder ssb = new SpannableStringBuilder(sb.toString());
+            String str = sb.toString();
+            int nlIdx = str.indexOf('\n');
+            int spaceIdx1 = str.indexOf(' ');
+            if (spaceIdx1 > 0 && upResult.unit != null && spaceIdx1 < nlIdx) {
+                ssb.setSpan(new RelativeSizeSpan(mUnitSizePercent / 100f), spaceIdx1 + 1,
+                        spaceIdx1 + 1 + upResult.unit.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            int secondLineStart = nlIdx + 1;
+            int spaceIdx2 = str.indexOf(' ', secondLineStart);
+            if (spaceIdx2 > 0 && downResult.unit != null) {
+                ssb.setSpan(new RelativeSizeSpan(mUnitSizePercent / 100f), spaceIdx2 + 1,
+                        spaceIdx2 + 1 + downResult.unit.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            return ssb;
+        }
+        return sb.toString();
+    }
+
+    /** Sets the text color tint for this view based on the current dark theme state. */
+    public void setNetworkTrafficTint(int color) {
+        mIconTint = color;
+        setTextColor(mIconTint);
+    }
+
+    /** Called by the host to notify that the container visibility has changed. */
+    public void onVisibilityChanged(boolean isVisible) {
+        if (mNetworkTrafficIsVisible != isVisible) {
+            mNetworkTrafficIsVisible = isVisible;
+            updateViewState();
+        }
+    }
+
+
+    private final CustomStatusBarItem.DarkReceiver mDarkReceiver =
+            new CustomStatusBarItem.DarkReceiver() {
+                public void onDarkChanged(ArrayList<Rect> areas, float darkIntensity, int tint) {
+                    setNetworkTrafficTint(tint);
+                }
+                public void setFillColors(int darkColor, int lightColor) {}
+            };
+
+    private final CustomStatusBarItem.VisibilityReceiver mVisibilityReceiver =
+            new CustomStatusBarItem.VisibilityReceiver() {
+                public void onVisibilityChanged(boolean isVisible) {
+                    NetworkTraffic.this.onVisibilityChanged(isVisible);
+                }
+            };
 
     private void unregisterNetworkCallbacks() {
         if (mNetworkCallback != null) {
@@ -342,32 +439,17 @@ public class NetworkTraffic extends TextView {
         }
     }
 
-    private final CustomStatusBarItem.DarkReceiver mDarkReceiver =
-            new CustomStatusBarItem.DarkReceiver() {
-                public void onDarkChanged(ArrayList<Rect> areas, float darkIntensity, int tint) {
-                    mIconTint = tint;
-                    setTextColor(mIconTint);
-                }
-                public void setFillColors(int darkColor, int lightColor) {}
-            };
-
-    private final CustomStatusBarItem.VisibilityReceiver mVisibilityReceiver =
-            new CustomStatusBarItem.VisibilityReceiver() {
-                public void onVisibilityChanged(boolean isVisible) {
-                    if (mNetworkTrafficIsVisible != isVisible) {
-                        mNetworkTrafficIsVisible = isVisible;
-                        updateViewState();
-                    }
-                }
-            };
-
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
 
         CustomStatusBarItem.Manager manager = CustomStatusBarItem.findManager((View) this);
-        manager.addDarkReceiver(mDarkReceiver);
-        manager.addVisibilityReceiver(mVisibilityReceiver);
+        if (manager != null) {
+            manager.addDarkReceiver(mDarkReceiver);
+            manager.addVisibilityReceiver(mVisibilityReceiver);
+        } else {
+            mNetworkTrafficIsVisible = true;
+        }
 
         mObserver.observe();
         updateSettings();
@@ -396,6 +478,18 @@ public class NetworkTraffic extends TextView {
             resolver.registerContentObserver(
                     Settings.Secure.getUriFor(Settings.Secure.NETWORK_TRAFFIC_UNITS), false, this,
                     UserHandle.USER_ALL);
+            resolver.registerContentObserver(
+                    Settings.Secure.getUriFor(Settings.Secure.NETWORK_TRAFFIC_SHOW_UNITS),
+                    false, this, UserHandle.USER_ALL);
+            resolver.registerContentObserver(
+                    Settings.Secure.getUriFor(Settings.Secure.NETWORK_TRAFFIC_NUMBER_SIZE),
+                    false, this, UserHandle.USER_ALL);
+            resolver.registerContentObserver(
+                    Settings.Secure.getUriFor(Settings.Secure.NETWORK_TRAFFIC_UNIT_SIZE),
+                    false, this, UserHandle.USER_ALL);
+            resolver.registerContentObserver(
+                    Settings.Secure.getUriFor(Settings.Secure.NETWORK_TRAFFIC_DISPLAY_STYLE),
+                    false, this, UserHandle.USER_ALL);
         }
 
         void unobserve() {
@@ -420,6 +514,15 @@ public class NetworkTraffic extends TextView {
                 Settings.Secure.getInt(resolver, Settings.Secure.NETWORK_TRAFFIC_AUTOHIDE, 0) == 1;
         mUnits = Settings.Secure.getInt(
                 resolver, Settings.Secure.NETWORK_TRAFFIC_UNITS, UNITS_KILOBYTES);
+        mShowUnits = Settings.Secure.getInt(
+                resolver, Settings.Secure.NETWORK_TRAFFIC_SHOW_UNITS, 1) == 1;
+        mNumberSizePercent = Math.max(20, Math.min(100, Settings.Secure.getInt(
+                resolver, Settings.Secure.NETWORK_TRAFFIC_NUMBER_SIZE, 100)));
+        mUnitSizePercent = Math.max(20, Math.min(100, Settings.Secure.getInt(
+                resolver, Settings.Secure.NETWORK_TRAFFIC_UNIT_SIZE, 100)));
+        mDisplayStyle = Settings.Secure.getInt(
+                resolver, Settings.Secure.NETWORK_TRAFFIC_DISPLAY_STYLE, 0);
+        mForceUpdate = true;
 
         manageNetworkCallbacks();
 
@@ -448,6 +551,15 @@ public class NetworkTraffic extends TextView {
         mTrafficHandler.sendEmptyMessage(MESSAGE_TYPE_UPDATE_VIEW);
     }
 
+    private String formatSpeed(float val) {
+        int roundedVal = Math.round(val * 10);
+        if (roundedVal % 10 == 0) {
+            return String.valueOf(roundedVal / 10);
+        } else {
+            return String.format("%.1f", (float) roundedVal / 10);
+        }
+    }
+
     private static class LinkPropertiesHolder {
         private final Network mNetwork;
         private final LinkProperties mLinkProperties;
@@ -463,6 +575,16 @@ public class NetworkTraffic extends TextView {
 
         public LinkProperties getLinkProperties() {
             return mLinkProperties;
+        }
+    }
+
+    private static class FormatResult {
+        final String value;
+        final String unit;
+
+        FormatResult(String value, String unit) {
+            this.value = value;
+            this.unit = unit;
         }
     }
 }

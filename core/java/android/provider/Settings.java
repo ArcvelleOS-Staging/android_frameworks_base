@@ -14347,6 +14347,33 @@ public final class Settings {
         public static final String NETWORK_TRAFFIC_UNITS = "network_traffic_units";
 
         /**
+         * Whether to show measurement units (kB/s, etc.) after the traffic value
+         * @hide
+         */
+        public static final String NETWORK_TRAFFIC_SHOW_UNITS = "network_traffic_show_units";
+
+        /**
+         * Size of the number text as a percentage of the base dimension (20-100)
+         * @hide
+         */
+        public static final String NETWORK_TRAFFIC_NUMBER_SIZE = "network_traffic_number_size";
+
+        /**
+         * Size of the unit text as a percentage of the number text size (20-100)
+         * Only applies when NETWORK_TRAFFIC_SHOW_UNITS is enabled.
+         * @hide
+         */
+        public static final String NETWORK_TRAFFIC_UNIT_SIZE = "network_traffic_unit_size";
+
+        /**
+         * Display style for network traffic when mode=3 (both directions)
+         * 0 = combined (show total on one line, default)
+         * 1 = separate (show upload/download on separate lines)
+         * @hide
+         */
+        public static final String NETWORK_TRAFFIC_DISPLAY_STYLE = "network_traffic_display_style";
+
+        /**
          * Our GameSpace can't write to device_config directly [GTS]
          * Use this as intermediate to pass device_config property
          * from our GameSpace to com.android.server.app.GameManagerService
