@@ -572,5 +572,6 @@ public class SecureSettingsValidators {
         VALIDATORS.put(Secure.NETWORK_TRAFFIC_NUMBER_SIZE, new InclusiveIntegerRangeValidator(20, 100));
         VALIDATORS.put(Secure.NETWORK_TRAFFIC_UNIT_SIZE, new InclusiveIntegerRangeValidator(20, 100));
         VALIDATORS.put(Secure.NETWORK_TRAFFIC_DISPLAY_STYLE, new InclusiveIntegerRangeValidator(0, 1));
+        VALIDATORS.put(Secure.NETWORK_TRAFFIC_LOCATION, new InclusiveIntegerRangeValidator(0, 1));
     }
 }

@@ -137,12 +137,16 @@ public class CustomStatusBarItemHolder extends RelativeLayout
         darkReceiver.setFillColors(
                 mContext.getColor(R.color.dark_mode_icon_color_dual_tone_fill),
                 mContext.getColor(R.color.light_mode_icon_color_dual_tone_fill));
-        mDarkReceivers.add(darkReceiver);
+        if (!mDarkReceivers.contains(darkReceiver)) {
+            mDarkReceivers.add(darkReceiver);
+        }
         darkReceiver.onDarkChanged(mLastAreas, mLastDarkIntensity, mLastTint);
     }
 
     public void addVisibilityReceiver(CustomStatusBarItem.VisibilityReceiver visibilityReceiver) {
-        mVisibilityReceivers.add(visibilityReceiver);
+        if (!mVisibilityReceivers.contains(visibilityReceiver)) {
+            mVisibilityReceivers.add(visibilityReceiver);
+        }
         visibilityReceiver.onVisibilityChanged(mItemHolderIsVisible);
     }
 }

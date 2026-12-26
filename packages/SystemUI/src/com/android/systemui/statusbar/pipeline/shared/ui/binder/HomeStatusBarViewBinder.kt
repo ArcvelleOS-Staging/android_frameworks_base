@@ -19,6 +19,13 @@ package com.android.systemui.statusbar.pipeline.shared.ui.binder
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.view.View
+import kotlinx.coroutines.awaitCancellation
+import android.view.ViewGroup
+import android.provider.Settings
+import android.os.UserHandle
+import android.os.Looper
+import android.os.Handler
+import android.database.ContentObserver
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -72,9 +79,39 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
     ) {
         // Set some top-level views to gone before we get started
         val systemInfoView = view.requireViewById<View>(R.id.status_bar_end_side_content)
+        val endSideGroup = systemInfoView as ViewGroup
+        val startSideGroup = view.requireViewById<ViewGroup>(R.id.status_bar_start_side_except_heads_up)
         val clockView = view.requireViewById<View>(R.id.clock)
         val notificationIconsArea = view.requireViewById<View>(R.id.notificationIcons)
         val networkTrafficView = view.requireViewById<View>(R.id.network_traffic_holder)
+        var latestNotifVis: VisibilityModel? = null
+        var trafficLocation = Settings.Secure.getIntForUser(
+            view.context.contentResolver,
+            Settings.Secure.NETWORK_TRAFFIC_LOCATION,
+            0,
+            UserHandle.USER_CURRENT,
+        )
+
+        fun applyNetworkTrafficLocation(location: Int) {
+            trafficLocation = location
+            val targetParent = if (location == 1) endSideGroup else startSideGroup
+            if (networkTrafficView.parent !== targetParent) {
+                (networkTrafficView.parent as? ViewGroup)?.removeView(networkTrafficView)
+                if (location == 1) {
+                    targetParent.addView(networkTrafficView, 0)
+                } else {
+                    val clockIndex = targetParent.indexOfChild(clockView)
+                    val insertIndex = if (clockIndex >= 0) clockIndex + 1 else 0
+                    targetParent.addView(networkTrafficView, insertIndex)
+                }
+            }
+            if (location == 1) {
+                networkTrafficView.visibility = View.VISIBLE
+            } else {
+                latestNotifVis?.let { networkTrafficView.adjustVisibility(it) }
+            }
+        }
+        applyNetworkTrafficLocation(trafficLocation)
 
         // GONE because this shouldn't take space in the layout
         systemInfoView.hideInitially()
@@ -147,8 +184,37 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
 
                 launch {
                     viewModel.isNotificationIconContainerVisible.collect {
+                        latestNotifVis = it
                         notificationIconsArea.adjustVisibility(it)
-                        networkTrafficView.adjustVisibility(it)
+                        if (trafficLocation == 0) {
+                            networkTrafficView.adjustVisibility(it)
+                        }
+                    }
+                }
+
+                launch {
+                    val resolver = view.context.contentResolver
+                    val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                        override fun onChange(selfChange: Boolean) {
+                            val loc = Settings.Secure.getIntForUser(
+                                resolver,
+                                Settings.Secure.NETWORK_TRAFFIC_LOCATION,
+                                0,
+                                UserHandle.USER_CURRENT,
+                            )
+                            applyNetworkTrafficLocation(loc)
+                        }
+                    }
+                    resolver.registerContentObserver(
+                        Settings.Secure.getUriFor(Settings.Secure.NETWORK_TRAFFIC_LOCATION),
+                        false,
+                        observer,
+                        UserHandle.USER_ALL,
+                    )
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        resolver.unregisterContentObserver(observer)
                     }
                 }
 
