@@ -5542,9 +5542,11 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
                 final List<String> packageNames = changedPackages.getPackageNames();
                 for (int index = packageNames.size() - 1; index >= 0; index--) {
                     // Filter out the changes if the calling package should not be able to see it.
+                    final String pkgName = packageNames.get(index);
                     final PackageStateInternal packageState =
-                            snapshot.getPackageStateInternal(packageNames.get(index));
-                    if (snapshot.shouldFilterApplication(packageState, callingUid, userId)) {
+                            snapshot.getPackageStateInternal(pkgName);
+                    if (snapshot.shouldFilterApplication(packageState, callingUid, userId)
+                            || snapshot.shouldHideFromCaller(callingUid, pkgName)) {
                         packageNames.remove(index);
                     }
                 }

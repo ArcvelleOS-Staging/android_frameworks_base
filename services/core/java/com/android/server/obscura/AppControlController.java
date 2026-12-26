@@ -861,7 +861,7 @@ public class AppControlController {
                 }
             } else if (scopeMode == android.app.ObscuraManager.SCOPE_MODE_WHITELIST) {
                 Set<String> scopeList = mAppScopeLists.get(callerPackage);
-                if (scopeList == null || !scopeList.contains(targetPackage)) {
+                if (scopeList != null && !scopeList.contains(targetPackage)) {
                     return true;
                 }
             }

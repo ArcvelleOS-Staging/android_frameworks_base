@@ -1172,8 +1172,6 @@ public class ComputerEngine implements Computer {
 
     public final ApplicationInfo getApplicationInfo(String packageName,
             @PackageManager.ApplicationInfoFlagsBits long flags, int userId) {
-        if (isAppDetached(packageName, Binder.getCallingUid(), userId)) return null;
-        if (shouldHideFromCaller(Binder.getCallingUid(), packageName)) return null;
         return getApplicationInfoInternal(packageName, flags, Binder.getCallingUid(), userId);
     }
 
@@ -1187,8 +1185,6 @@ public class ComputerEngine implements Computer {
             @PackageManager.ApplicationInfoFlagsBits long flags,
             int filterCallingUid, int userId) {
         if (!mUserManager.exists(userId)) return null;
-        if (isAppDetached(packageName, filterCallingUid, userId)) return null;
-        if (shouldHideFromCaller(filterCallingUid, packageName)) return null;
         flags = updateFlagsForApplication(flags, userId);
 
         if (!isRecentsAccessingChildProfiles(Binder.getCallingUid(), userId)) {
@@ -1197,6 +1193,8 @@ public class ComputerEngine implements Computer {
                     "get application info");
         }
 
+        if (isAppDetached(packageName, filterCallingUid, userId)) return null;
+        if (shouldHideFromCaller(filterCallingUid, packageName)) return null;
         return getApplicationInfoInternalBody(packageName, flags, filterCallingUid, userId);
     }
 
@@ -1855,8 +1853,6 @@ public class ComputerEngine implements Computer {
 
     public final PackageInfo getPackageInfo(String packageName,
             @PackageManager.PackageInfoFlagsBits long flags, int userId) {
-        if (isAppDetached(packageName, Binder.getCallingUid(), userId)) return null;
-        if (shouldHideFromCaller(Binder.getCallingUid(), packageName)) return null;
         return getPackageInfoInternal(packageName, PackageManager.VERSION_CODE_HIGHEST,
                 flags, Binder.getCallingUid(), userId);
     }
@@ -1870,11 +1866,12 @@ public class ComputerEngine implements Computer {
     public final PackageInfo getPackageInfoInternal(String packageName, long versionCode,
             long flags, int filterCallingUid, int userId) {
         if (!mUserManager.exists(userId)) return null;
-        if (shouldHideFromCaller(filterCallingUid, packageName)) return null;
         flags = updateFlagsForPackage(flags, userId);
         enforceCrossUserPermission(Binder.getCallingUid(), userId,
                 false /* requireFullPermission */, false /* checkShell */, "get package info");
 
+        if (isAppDetached(packageName, filterCallingUid, userId)) return null;
+        if (shouldHideFromCaller(filterCallingUid, packageName)) return null;
         return getPackageInfoInternalBody(packageName, versionCode, flags, filterCallingUid,
                 userId);
     }
