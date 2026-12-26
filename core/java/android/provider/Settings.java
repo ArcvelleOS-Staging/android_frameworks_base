@@ -14415,6 +14415,14 @@ public final class Settings {
         public static final String NETWORK_TRAFFIC_UNITS = "network_traffic_units";
 
         /**
+         * Position of the network traffic indicator in the status bar
+         * 0 = left (next to clock, default)
+         * 1 = right (next to status icons)
+         * @hide
+         */
+        public static final String NETWORK_TRAFFIC_LOCATION = "network_traffic_location";
+
+        /**
          * Our GameSpace can't write to device_config directly [GTS]
          * Use this as intermediate to pass device_config property
          * from our GameSpace to com.android.server.app.GameManagerService
