@@ -148,6 +148,7 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                 launch {
                     viewModel.isNotificationIconContainerVisible.collect {
                         notificationIconsArea.adjustVisibility(it)
+                        networkTrafficView.adjustVisibility(it)
                     }
                 }
 
@@ -160,16 +161,13 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                         // animating, then we can use the baseVis default animation
                         if (animState.isAnimatingChip()) {
                             // Just apply the visibility of the view, but don't animate
-                            networkTrafficView.visibility = baseVis.visibility
                             systemInfoView.visibility = baseVis.visibility
                             // Now apply the animation state, with its animator
                             when (animState) {
                                 AnimatingIn -> {
-                                    systemEventChipAnimateIn?.invoke(networkTrafficView)
                                     systemEventChipAnimateIn?.invoke(systemInfoView)
                                 }
                                 AnimatingOut -> {
-                                    systemEventChipAnimateOut?.invoke(networkTrafficView)
                                     systemEventChipAnimateOut?.invoke(systemInfoView)
                                 }
                                 else -> {
@@ -177,7 +175,6 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                 }
                             }
                         } else {
-                            networkTrafficView.adjustVisibility(baseVis)
                             systemInfoView.adjustVisibility(baseVis)
                         }
                     }

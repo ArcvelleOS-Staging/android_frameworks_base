@@ -102,6 +102,25 @@
                         android:gravity="center_vertical|start"
                     />
 
+                    <com.android.systemui.statusbar.CustomStatusBarItemHolder
+                        android:id="@+id/network_traffic_holder"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:layout_gravity="center_vertical"
+                        android:layoutDirection="ltr"
+                        android:gravity="center"
+                        android:paddingStart="2dp"
+                        android:paddingEnd="4dp"
+                        >
+                        <com.android.internal.statusbar.NetworkTraffic
+                            android:id="@+id/network_traffic"
+                            android:layout_width="wrap_content"
+                            android:layout_height="match_parent"
+                            android:maxLines="2"
+                            android:gravity="center"
+                        />
+                    </com.android.systemui.statusbar.CustomStatusBarItemHolder>
+
                     <!-- To avoid chips causing notifs to re-layout, wrap them in a FrameLayout
                     so they can overlap -->
                     <FrameLayout
@@ -149,23 +168,6 @@
                 android:orientation="horizontal"
                 android:gravity="center_vertical|end"
                 android:clipChildren="false">
-
-                <com.android.systemui.statusbar.CustomStatusBarItemHolder
-                    android:id="@+id/network_traffic_holder"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layoutDirection="ltr"
-                    android:gravity="center"
-                    android:paddingLeft="2dp"
-                    >
-                    <com.android.internal.statusbar.NetworkTraffic
-                        android:id="@+id/network_traffic"
-                        android:layout_width="wrap_content"
-                        android:layout_height="match_parent"
-                        android:maxLines="2"
-                        android:gravity="center"
-                    />
-                </com.android.systemui.statusbar.CustomStatusBarItemHolder>
 
                 <include
                     android:id="@+id/user_switcher_container"
