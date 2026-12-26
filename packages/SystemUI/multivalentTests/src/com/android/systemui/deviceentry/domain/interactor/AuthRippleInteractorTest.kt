@@ -38,6 +38,8 @@ import com.android.systemui.keyguard.shared.model.BiometricUnlockMode
 import com.android.systemui.keyguard.shared.model.BiometricUnlockSource
 import com.android.systemui.kosmos.testScope
 import com.android.systemui.testKosmos
+import com.android.systemui.user.domain.interactor.selectedUserInteractor
+import com.android.systemui.util.settings.fakeSettings
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
@@ -103,6 +105,34 @@ class AuthRippleInteractorTest : SysuiTestCase() {
             )
             runCurrent()
             assertThat(showUnlockRipple).isEqualTo(BiometricUnlockSource.FACE_SENSOR)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @DisableSceneContainer
+    fun fingerprintRippleOff_doesNotReplayOrSuppressFace() =
+        testScope.runTest {
+            val user = kosmos.selectedUserInteractor.getSelectedUserId()
+            val key = "fingerprint_unlock_ripple"
+            kosmos.fakeSettings.putIntForUser(key, 0, user)
+            val ripple by collectLastValue(underTest.showUnlockRipple)
+            runCurrent()
+            keyguardRepository.setBiometricUnlockState(
+                BiometricUnlockMode.WAKE_AND_DISMISS,
+                BiometricUnlockSource.FINGERPRINT_SENSOR,
+            )
+            runCurrent()
+            assertThat(ripple).isNull()
+            kosmos.fakeSettings.putIntForUser(key, 1, user)
+            runCurrent()
+            assertThat(ripple).isNull()
+            kosmos.fakeSettings.putIntForUser(key, 0, user)
+            keyguardRepository.setBiometricUnlockState(
+                BiometricUnlockMode.WAKE_AND_DISMISS,
+                BiometricUnlockSource.FACE_SENSOR,
+            )
+            runCurrent()
+            assertThat(ripple).isEqualTo(BiometricUnlockSource.FACE_SENSOR)
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)

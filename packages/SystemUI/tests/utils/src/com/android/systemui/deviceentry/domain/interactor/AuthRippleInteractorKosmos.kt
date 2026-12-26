@@ -22,6 +22,8 @@ import com.android.systemui.biometrics.domain.interactor.sideFpsSensorInteractor
 import com.android.systemui.keyguard.domain.interactor.keyguardInteractor
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.testScope
+import com.android.systemui.user.domain.interactor.selectedUserInteractor
+import com.android.systemui.util.settings.data.repository.secureSettingsForUserRepository
 
 val Kosmos.authRippleInteractor by
     Kosmos.Fixture {
@@ -32,6 +34,8 @@ val Kosmos.authRippleInteractor by
             sideFpsSensorInteractor = sideFpsSensorInteractor,
             facePropertyRepository = facePropertyRepository,
             peripheralFpsInteractor = peripheralFpsInteractor,
+            selectedUserInteractor = selectedUserInteractor,
+            secureSettings = secureSettingsForUserRepository,
             backgroundScope = testScope.backgroundScope,
         )
     }
