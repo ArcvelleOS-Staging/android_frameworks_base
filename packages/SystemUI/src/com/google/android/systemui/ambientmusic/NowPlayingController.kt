@@ -23,6 +23,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -124,17 +125,32 @@ constructor(
         }
         lastSavedLocalTrackKey = pending.trackKey
         val now = System.currentTimeMillis()
-        saveToHistory(pending.song, pending.displayTitle, now)
-        broadcastState(
-            state = STATE_FOUND,
-            title = pending.displayTitle,
-            rawTitle = pending.song.title,
-            artist = pending.song.artist,
-            album = pending.song.album,
-            coverArtUrl = null,
-            url = pending.openUrl,
-            timestamp = now,
-        )
+        scope.launch {
+            val resolvedCover =
+                pending.song.coverArtUrl
+                    ?: withContext(Dispatchers.IO) {
+                        ShazamRecognizer.fetchCoverArtUrl(pending.song.title, pending.song.artist)
+                    }
+            val finalSong =
+                if (resolvedCover != null && resolvedCover != pending.song.coverArtUrl) {
+                    pending.song.copy(coverArtUrl = resolvedCover)
+                } else {
+                    pending.song
+                }
+            saveToHistory(finalSong, pending.displayTitle, now)
+            mainHandler.post {
+                broadcastState(
+                    state = STATE_FOUND,
+                    title = pending.displayTitle,
+                    rawTitle = finalSong.title,
+                    artist = finalSong.artist,
+                    album = finalSong.album,
+                    coverArtUrl = finalSong.coverArtUrl,
+                    url = pending.openUrl,
+                    timestamp = now,
+                )
+            }
+        }
     }
 
     private val restoreIdleRunnable = Runnable {
@@ -817,12 +833,10 @@ constructor(
             val state = controller.playbackState?.state ?: continue
             if (state != PlaybackState.STATE_PLAYING) continue
             val metadata = controller.metadata ?: continue
-            val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
-            if (title.isNotEmpty()) {
-                playingController = controller
-                playingMetadata = metadata
-                break
-            }
+            if (!isMusicSession(controller, metadata)) continue
+            playingController = controller
+            playingMetadata = metadata
+            break
         }
 
         if (playingController == null || playingMetadata == null) {
@@ -895,12 +909,18 @@ constructor(
         )
 
         if (trackKey != lastSavedLocalTrackKey) {
+            val metaCover =
+                ShazamRecognizer.normalizeCoverUrl(
+                    playingMetadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+                        ?: playingMetadata.getString(MediaMetadata.METADATA_KEY_ART_URI)
+                        ?: playingMetadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+                )
             val song =
                 RecognizedSong(
                     title = title,
                     artist = displayArtist.ifBlank { "Unknown Artist" },
                     album = album,
-                    coverArtUrl = null,
+                    coverArtUrl = metaCover,
                     url = openUrl,
                 )
             cancelPendingLocalTrackSave()
@@ -909,6 +929,56 @@ constructor(
         } else {
             cancelPendingLocalTrackSave()
         }
+    }
+
+    private fun isMusicSession(controller: MediaController, metadata: MediaMetadata): Boolean {
+        val pkg = controller.packageName?.lowercase().orEmpty()
+        if (pkg.isEmpty()) return false
+        if (pkg in NON_MUSIC_EXACT_PACKAGES || NON_MUSIC_PREFIXES.any { pkg.startsWith(it) }) {
+            return false
+        }
+
+        val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
+        val artist =
+            metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.trim().orEmpty()
+        if (title.isEmpty() || artist.isEmpty()) return false
+        if (looksLikeUrlOrDomain(title) || looksLikeUrlOrDomain(artist)) return false
+
+        val isKnownMusic =
+            pkg in KNOWN_MUSIC_EXACT_PACKAGES || KNOWN_MUSIC_KEYWORDS.any { pkg.contains(it) }
+        val appCategory =
+            try {
+                context.packageManager.getApplicationInfo(controller.packageName, 0).category
+            } catch (_: Exception) {
+                ApplicationInfo.CATEGORY_UNDEFINED
+            }
+        if (
+            !isKnownMusic &&
+                (appCategory == ApplicationInfo.CATEGORY_VIDEO ||
+                    appCategory == ApplicationInfo.CATEGORY_SOCIAL ||
+                    appCategory == ApplicationInfo.CATEGORY_GAME ||
+                    appCategory == ApplicationInfo.CATEGORY_NEWS ||
+                    appCategory == ApplicationInfo.CATEGORY_MAPS ||
+                    appCategory == ApplicationInfo.CATEGORY_PRODUCTIVITY)
+        ) {
+            return false
+        }
+        return isKnownMusic || appCategory == ApplicationInfo.CATEGORY_AUDIO
+    }
+
+    private fun looksLikeUrlOrDomain(value: String): Boolean {
+        val lower = value.lowercase()
+        return lower.contains("http://") ||
+            lower.contains("https://") ||
+            lower.contains("www.") ||
+            lower.contains("x.com") ||
+            lower.contains("twitter.com") ||
+            lower.contains("youtu.be") ||
+            lower.contains(".com/") ||
+            lower.contains(".org/") ||
+            lower.contains(".net/") ||
+            lower.contains(".io/")
     }
 
     private fun cancelPendingLocalTrackSave() {
@@ -1300,5 +1370,88 @@ constructor(
         private val SCREEN_OFF_BACKOFF_STEPS_MS =
             longArrayOf(90_000L, 90_000L, 180_000L, 180_000L, 300_000L, 300_000L)
         private const val MAX_HISTORY_ITEMS = 50
+        private val NON_MUSIC_EXACT_PACKAGES =
+            setOf(
+                "com.twitter.android",
+                "com.x.android",
+                "com.google.android.youtube",
+                "app.revanced.android.youtube",
+                "app.rvx.android.youtube",
+                "com.android.chrome",
+                "com.sec.android.app.sbrowser",
+                "org.videolan.vlc",
+                "com.whatsapp",
+                "com.whatsapp.w4b",
+            )
+        private val NON_MUSIC_PREFIXES =
+            listOf(
+                "com.chrome.",
+                "com.brave.",
+                "org.mozilla.",
+                "com.microsoft.emmx",
+                "com.opera.",
+                "com.kiwibrowser.",
+                "com.vivaldi.",
+                "com.duckduckgo.",
+                "com.ucmobile.",
+                "com.instagram.",
+                "com.zhiliaoapp.musically",
+                "com.ss.android.ugc.",
+                "com.facebook.",
+                "com.reddit.",
+                "org.telegram.",
+                "tw.nekomimi.nekogram",
+                "xyz.nextalone.nagram",
+                "com.netflix.",
+                "com.mxtech.",
+                "com.bilibili.",
+                "tv.twitch.",
+                "com.disney.",
+                "com.amazon.avod.",
+            )
+        private val KNOWN_MUSIC_EXACT_PACKAGES =
+            setOf(
+                "com.spotify.music",
+                "com.spotify.lite",
+                "com.google.android.apps.youtube.music",
+                "app.revanced.android.apps.youtube.music",
+                "app.rvx.android.apps.youtube.music",
+                "com.apple.android.music",
+                "com.soundcloud.android",
+                "deezer.android.app",
+                "com.amazon.mp3",
+                "com.aspiro.tidal",
+                "com.maxmpz.audioplayer",
+                "in.krosbits.musicolet",
+                "com.miui.player",
+                "com.sec.android.app.music",
+                "com.sonyericsson.music",
+                "com.foobar2000.foobar2000",
+                "com.aimp.player",
+                "org.oxycblt.auxio",
+                "com.netease.cloudmusic",
+                "com.tencent.qqmusic",
+                "com.qobuz.music",
+                "com.bandcamp.android",
+                "com.plexapp.plexamp",
+            )
+        private val KNOWN_MUSIC_KEYWORDS =
+            listOf(
+                "rimusic",
+                "metrolist",
+                "outertune",
+                "innertune",
+                "symfonium",
+                "gramophone",
+                "blackplayer",
+                "hibymusic",
+                "saltplayer",
+                "namida",
+                "poweramp",
+                "joox",
+                "resso",
+                "anghami",
+                "audiomack",
+            )
     }
 }

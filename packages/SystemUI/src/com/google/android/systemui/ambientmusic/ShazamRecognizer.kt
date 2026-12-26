@@ -25,6 +25,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.sqrt
@@ -213,10 +214,13 @@ internal object ShazamRecognizer {
                     track.optJSONObject("share")?.optString("href", "") ?: ""
                 }
             val images = track.optJSONObject("images")
-            val coverArtUrl =
-                images?.optString("coverarthq", "")?.ifBlank {
-                    images.optString("coverart", "")
-                }?.ifBlank { null }
+            val rawCover =
+                images?.optString("coverarthq", "")
+                    ?.ifBlank { images.optString("coverart", "") }
+                    ?.ifBlank { track.optJSONObject("share")?.optString("image", "") ?: "" }
+                    ?.ifBlank { images.optString("background", "") }
+                    ?.ifBlank { null }
+            val coverArtUrl = normalizeCoverUrl(rawCover) ?: fetchCoverArtUrl(title, artist)
 
             var album: String? = null
             val sections = track.optJSONArray("sections")
@@ -248,6 +252,55 @@ internal object ShazamRecognizer {
         } catch (e: Exception) {
             Log.e(TAG, "Shazam recognition request failed", e)
             return null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    internal fun normalizeCoverUrl(url: String?): String? {
+        val trimmed = url?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        return when {
+            trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+            trimmed.startsWith("http://", ignoreCase = true) -> "https://" + trimmed.substring(7)
+            else -> null
+        }
+    }
+
+    internal fun fetchCoverArtUrl(title: String, artist: String): String? {
+        val cleanTitle =
+            title
+                .replace(Regex("""\s*[(\[]\s*(?:feat\.?|ft\.?|from\s+".*?").*?[)\]]""", RegexOption.IGNORE_CASE), "")
+                .trim()
+        val queries =
+            listOf("$title $artist".trim(), "$cleanTitle $artist".trim(), cleanTitle)
+                .filter { it.isNotBlank() }
+                .distinct()
+        for (q in queries) {
+            val found = queryItunesArtwork(q)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun queryItunesArtwork(query: String): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val url = URL("https://itunes.apple.com/search?term=$encoded&entity=song&limit=1")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 4000
+                readTimeout = 4000
+            }
+            if (conn.responseCode !in 200..299) return null
+            val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            val results = JSONObject(body).optJSONArray("results") ?: return null
+            if (results.length() == 0) return null
+            val art100 = results.getJSONObject(0).optString("artworkUrl100", "").trim()
+            if (art100.isEmpty()) null else normalizeCoverUrl(art100.replace("100x100bb", "600x600bb"))
+        } catch (_: Exception) {
+            null
         } finally {
             conn?.disconnect()
         }
