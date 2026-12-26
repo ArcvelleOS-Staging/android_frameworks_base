@@ -422,7 +422,7 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
     }
 
     void updatePercentText() {
-        if (!NewStatusBarIcons.isEnabled()) {
+        if (usesSeparatePercentView()) {
             updatePercentTextLegacy();
             return;
         }
@@ -554,13 +554,22 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         }
     }
 
+    private boolean usesSeparatePercentView() {
+        return !NewStatusBarIcons.isEnabled() || mBatteryIconView.getVisibility() == View.GONE;
+    }
+
+    private boolean canShowPercent() {
+        // The status bar has its own style picker even when the Battery page hides its switch.
+        return mIsStatusBar || mShowPercentAvailable;
+    }
+
     void updateShowPercent() {
-        if (!NewStatusBarIcons.isEnabled() || mBatteryIconView.getVisibility() == View.GONE) {
+        if (usesSeparatePercentView()) {
             updateShowPercentLegacy();
             return;
         }
 
-        if (!mShowPercentAvailable || mUnifiedBattery == null) return;
+        if (!canShowPercent() || mUnifiedBattery == null) return;
 
         boolean shouldShow = mShowPercentMode == MODE_ON || mShowPercentMode == MODE_ESTIMATE;
         if (!mBatteryStateUnknown && !shouldShow && (mShowPercentMode != MODE_OFF)) {
@@ -599,7 +608,7 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
                 com.android.internal.R.bool.config_defaultBatteryPercentageSetting)
                 ? 1 : 0, UserHandle.USER_CURRENT));
         boolean shouldShow =
-                (mShowPercentAvailable && systemSetting && mShowPercentMode != MODE_OFF)
+                (canShowPercent() && systemSetting && mShowPercentMode != MODE_OFF)
                 || mShowPercentMode == MODE_ON
                 || mShowPercentMode == MODE_ESTIMATE;
         shouldShow = shouldShow && !mBatteryStateUnknown;
