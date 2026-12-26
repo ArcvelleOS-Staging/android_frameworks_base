@@ -402,6 +402,23 @@ public class BroadcastSkipPolicy {
      */
     private @Nullable String shouldSkipMessage(@NonNull BroadcastRecord r,
             @NonNull BroadcastFilter filter, boolean preflight) {
+        // The bundled companion sends preference updates without sharing its
+        // UID with the receiver. Check the actual sender before SystemUI handles
+        // its preferences. Never trust an action or an intent extra as identity.
+        if ("com.android.systemui".equals(filter.packageName)
+                && ("com.android.systemui.nowplaying.ACTION_UPDATE_SETTINGS".equals(r.intent.getAction())
+                || "com.android.systemui.nowplaying.QUERY_LOCAL_TRACK".equals(r.intent.getAction())
+                || "com.google.android.apps.pixel.nowplaying.ACTION_AMBIENT_SHOW".equals(r.intent.getAction())
+                || "com.google.android.apps.pixel.nowplaying.ACTION_AMBIENT_HIDE".equals(r.intent.getAction()))) {
+            final String companion = "com.google.android.apps.pixel.nowplaying";
+            if (!filter.packageName.equals(r.intent.getPackage())
+                    || !companion.equals(r.callerPackage) || r.callingUid < 0
+                    || r.callingUid != mService.getPackageManagerInternal().getPackageUid(
+                            companion, PackageManager.MATCH_SYSTEM_ONLY, UserHandle.USER_SYSTEM)) {
+                return "Untrusted Now Playing sender";
+            }
+        }
+
         if (r.options != null && !r.options.testRequireCompatChange(filter.owningUid)) {
             return "Compat change filtered: broadcasting " + r.intent.toString()
                     + " to uid " + filter.owningUid + " due to compat change "

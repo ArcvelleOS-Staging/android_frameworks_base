@@ -23,6 +23,7 @@ import android.os.UserHandle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,8 +48,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.android.compose.animation.scene.ElementContentScope
 import com.android.compose.animation.scene.ElementKey
+import com.android.settingslib.PixelNowPlaying
 import com.android.settingslib.Utils
 import com.android.systemui.broadcast.BroadcastDispatcher
 import com.android.systemui.dagger.SysUISingleton
@@ -63,6 +66,8 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenSc
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.user.domain.interactor.SelectedUserInteractor
+import com.google.android.systemui.ambientmusic.AmbientIndicationContainer
+import com.google.android.systemui.ambientmusic.AmbientIndicationRepository
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -124,10 +129,12 @@ constructor(
     private val keyguardInteractor: KeyguardInteractor,
     private val activityStarter: ActivityStarter,
     @Application applicationScope: CoroutineScope,
+    private val music: AmbientIndicationRepository,
 ) : LockscreenElementProvider {
     private data class Indication(val user: Int, val song: Song, val expiresAt: Long)
 
-    private val supported = context.packageManager.hasSystemFeature("co.aospa.feature.NOW_PLAYING")
+    private val bundled = PixelNowPlaying.isSupported(context)
+    private val supported = !bundled && context.packageManager.hasSystemFeature("co.aospa.feature.NOW_PLAYING")
     private val indication = MutableStateFlow<Indication?>(null)
 
     init {
@@ -168,6 +175,25 @@ constructor(
 
         @Composable
         override fun LockscreenScope<ElementContentScope>.LockscreenElement() {
+            if (bundled) {
+                // Scene Container skips the view blueprint. Host the same view in its
+                // existing indication slot, including the original actions and long press.
+                val state by music.state.collectAsState()
+                val user by users.selectedUser.collectAsState(initial = UserHandle.USER_NULL)
+                val primary by keyguardInteractor.primaryBouncerShowing.collectAsState()
+                val alternate by keyguardInteractor.alternateBouncerShowing.collectAsState()
+                if (state == null || user != UserHandle.USER_SYSTEM || primary || alternate) return
+                val x by music.offsetXDp.collectAsState()
+                val y by music.offsetYDp.collectAsState()
+                AndroidView(
+                    factory = { ctx ->
+                        AmbientIndicationContainer(ctx).apply { setActivityStarter(activityStarter) }
+                    },
+                    modifier = Modifier.fillMaxWidth().offset(x.dp, y.dp),
+                    update = { it.updateState(state, true) },
+                )
+                return
+            }
             if (!supported) return
             val current by indication.collectAsState()
             val item = current ?: return

@@ -36,6 +36,7 @@ import android.media.session.PlaybackState
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.PowerManager
 import android.os.SystemClock
@@ -44,6 +45,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.util.Log
+import com.android.settingslib.PixelNowPlaying
 import com.android.systemui.CoreStartable
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
@@ -75,6 +77,7 @@ constructor(
     @Application private val scope: CoroutineScope,
     @Main private val mainHandler: Handler,
     private val repository: AmbientIndicationRepository,
+    private val activityStarter: com.android.systemui.plugins.ActivityStarter,
     private val keyguardStateController: KeyguardStateController,
     private val wakefulnessLifecycle: WakefulnessLifecycle,
     private val secureSettingsRepository: SecureSettingsRepository,
@@ -93,7 +96,18 @@ constructor(
     private val mediaSessionManager: MediaSessionManager? =
         context.getSystemService(MediaSessionManager::class.java)
 
+    private fun available(): Boolean =
+        android.app.ActivityManager.getCurrentUser() == UserHandle.USER_SYSTEM &&
+            PixelNowPlaying.launchIntent(context) != null
+
+    private fun canRecord(): Boolean =
+        available() && context.packageManager.checkPermission(
+            android.Manifest.permission.RECORD_AUDIO, PixelNowPlaying.PACKAGE,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            !context.getSystemService(android.media.AudioManager::class.java)!!.isMicrophoneMute
+
     private var enabled = false
+    private var showLockScreenMedia = false
     private var autoDetect = false
     private var screenOffAutoDetect = false
     private var lockscreenButton = true
@@ -196,7 +210,24 @@ constructor(
     private val recognizeReceiver =
         object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) {
+                if (!available()) return
                 when (intent.action) {
+                    ACTION_QUERY_LOCAL_TRACK -> {
+                        // available() above checks the installed companion and its signing cert.
+                        if (!isOrderedBroadcast || sentFromPackage != PixelNowPlaying.PACKAGE) return
+                        val uid = runCatching {
+                            context.packageManager.getPackageUid(PixelNowPlaying.PACKAGE, 0)
+                        }.getOrNull() ?: return
+                        if (sentFromUid != uid) return
+                        val importance = runCatching {
+                            context.getSystemService(android.app.ActivityManager::class.java)
+                                ?.getUidImportance(uid)
+                        }.getOrNull()
+                        if (importance != android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+                            return
+                        }
+                        setResultExtras(currentLocalTrack())
+                    }
                     ACTION_RECOGNIZE -> {
                         if (enabled) {
                             triggerRecognition(isAuto = false)
@@ -207,13 +238,20 @@ constructor(
                     }
                     ACTION_UPDATE_SETTINGS -> {
                         val resolver = context.contentResolver
+                        // The companion also sends auto_detect when toggling its master
+                        // switch. Keep the user's separate microphone preference intact.
+                        val masterChanged = intent.hasExtra(EXTRA_SETTING_ENABLED) &&
+                            intent.getBooleanExtra(EXTRA_SETTING_ENABLED, true) !=
+                                (Settings.Secure.getInt(
+                                    resolver, Settings.Secure.NOW_PLAYING_ENABLED, 1,
+                                ) == 1)
                         if (intent.hasExtra(EXTRA_SETTING_ENABLED)) {
                             val v = intent.getBooleanExtra(EXTRA_SETTING_ENABLED, true)
                             Settings.Secure.putIntForUser(
                                 resolver,
                                 Settings.Secure.NOW_PLAYING_ENABLED,
                                 if (v) 1 else 0,
-                                UserHandle.USER_CURRENT,
+                                UserHandle.USER_SYSTEM,
                             )
                         }
                         if (intent.hasExtra(EXTRA_SETTING_LOCKSCREEN_BUTTON)) {
@@ -222,16 +260,16 @@ constructor(
                                 resolver,
                                 Settings.Secure.NOW_PLAYING_LOCKSCREEN_BUTTON,
                                 if (v) 1 else 0,
-                                UserHandle.USER_CURRENT,
+                                UserHandle.USER_SYSTEM,
                             )
                         }
-                        if (intent.hasExtra(EXTRA_SETTING_AUTO_DETECT)) {
+                        if (!masterChanged && intent.hasExtra(EXTRA_SETTING_AUTO_DETECT)) {
                             val v = intent.getBooleanExtra(EXTRA_SETTING_AUTO_DETECT, false)
                             Settings.Secure.putIntForUser(
                                 resolver,
                                 Settings.Secure.NOW_PLAYING_AUTO_DETECT,
                                 if (v) 1 else 0,
-                                UserHandle.USER_CURRENT,
+                                UserHandle.USER_SYSTEM,
                             )
                         }
                         if (intent.hasExtra(EXTRA_SETTING_SCREEN_OFF_AUTO_DETECT)) {
@@ -241,7 +279,7 @@ constructor(
                                 resolver,
                                 Settings.Secure.NOW_PLAYING_SCREEN_OFF_AUTO_DETECT,
                                 if (v) 1 else 0,
-                                UserHandle.USER_CURRENT,
+                                UserHandle.USER_SYSTEM,
                             )
                         }
                         if (intent.hasExtra(EXTRA_SETTING_MUSIC_APP)) {
@@ -250,7 +288,7 @@ constructor(
                                 resolver,
                                 Settings.Secure.NOW_PLAYING_MUSIC_APP,
                                 app,
-                                UserHandle.USER_CURRENT,
+                                UserHandle.USER_SYSTEM,
                             )
                         }
                         if (intent.hasExtra(EXTRA_SETTING_OFFSET_X)) {
@@ -262,7 +300,7 @@ constructor(
                                 resolver,
                                 Settings.Secure.NOW_PLAYING_OFFSET_X,
                                 xDp,
-                                UserHandle.USER_CURRENT,
+                                UserHandle.USER_SYSTEM,
                             )
                         }
                         if (intent.hasExtra(EXTRA_SETTING_OFFSET_Y)) {
@@ -274,7 +312,7 @@ constructor(
                                 resolver,
                                 Settings.Secure.NOW_PLAYING_OFFSET_Y,
                                 yDp,
-                                UserHandle.USER_CURRENT,
+                                UserHandle.USER_SYSTEM,
                             )
                         }
                         if (intent.getBooleanExtra(EXTRA_CLEAR_HISTORY, false)) {
@@ -282,7 +320,7 @@ constructor(
                                 resolver,
                                 Settings.Secure.NOW_PLAYING_HISTORY,
                                 "[]",
-                                UserHandle.USER_CURRENT,
+                                UserHandle.USER_SYSTEM,
                             )
                             repository.clear()
                         } else if (intent.hasExtra(EXTRA_REMOVE_TIMESTAMPS)) {
@@ -330,47 +368,87 @@ constructor(
             }
         }
 
+    private fun setEnabled(value: Boolean) {
+        enabled = value && available()
+        syncMediaSessionListener()
+        if (!enabled) {
+            mainHandler.removeCallbacks(restoreIdleRunnable)
+            mainHandler.removeCallbacks(autoDetectRunnable)
+            cancelScreenOffPoll()
+            cancelPendingProximityCheck()
+            consecutiveScreenOffMisses = 0
+            repository.clear()
+        } else {
+            if (activeLocalTrackKey == null) {
+                showIdleStateIfEnabled()
+            }
+            if (isSleeping && screenOffAutoDetect && !isInCall()) {
+                consecutiveScreenOffMisses = 0
+                scheduleScreenOffPoll(SCREEN_OFF_INITIAL_DELAY_MS)
+            }
+        }
+    }
+
     override fun start() {
+        if (!PixelNowPlaying.isSupported(context)) return
+        val lifecycle = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                setEnabled(Settings.Secure.getInt(
+                    context.contentResolver, Settings.Secure.NOW_PLAYING_ENABLED, 1,
+                ) == 1)
+            }
+        }
+        val packages = IntentFilter(Intent.ACTION_PACKAGE_CHANGED).apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package")
+            addDataSchemeSpecificPart(
+                PixelNowPlaying.PACKAGE, android.os.PatternMatcher.PATTERN_LITERAL,
+            )
+        }
+        context.registerReceiver(lifecycle, packages, Context.RECEIVER_NOT_EXPORTED)
+        context.registerReceiver(
+            lifecycle, IntentFilter(Intent.ACTION_USER_SWITCHED), Context.RECEIVER_NOT_EXPORTED,
+        )
         val filter =
             IntentFilter().apply {
                 addAction(ACTION_RECOGNIZE)
                 addAction(ACTION_SCREEN_OFF_POLL)
-                addAction(ACTION_UPDATE_SETTINGS)
             }
         context.registerReceiverAsUser(
             recognizeReceiver,
-            UserHandle.ALL,
+            UserHandle.SYSTEM,
             filter,
+            null,
+            mainHandler,
+            Context.RECEIVER_NOT_EXPORTED,
+        )
+        // BroadcastSkipPolicy verifies the sending UID for both exported companion actions.
+        context.registerReceiverAsUser(
+            recognizeReceiver,
+            UserHandle.SYSTEM,
+            IntentFilter(ACTION_UPDATE_SETTINGS).apply { addAction(ACTION_QUERY_LOCAL_TRACK) },
             null,
             mainHandler,
             Context.RECEIVER_EXPORTED,
         )
         wakefulnessLifecycle.addObserver(wakefulnessObserver)
+        scope.launch {
+            secureSettingsRepository
+                .boolSetting(Settings.Secure.MEDIA_CONTROLS_LOCK_SCREEN, defaultValue = true)
+                .collect { value ->
+                    mainHandler.post {
+                        showLockScreenMedia = value
+                        syncMediaSessionListener()
+                    }
+                }
+        }
 
         scope.launch {
             secureSettingsRepository
                 .boolSetting(Settings.Secure.NOW_PLAYING_ENABLED, defaultValue = true)
                 .collect { value ->
-                    mainHandler.post {
-                        enabled = value
-                        syncMediaSessionListener()
-                        if (!value) {
-                            mainHandler.removeCallbacks(restoreIdleRunnable)
-                            mainHandler.removeCallbacks(autoDetectRunnable)
-                            cancelScreenOffPoll()
-                            cancelPendingProximityCheck()
-                            consecutiveScreenOffMisses = 0
-                            repository.clear()
-                        } else {
-                            if (activeLocalTrackKey == null) {
-                                showIdleStateIfEnabled()
-                            }
-                            if (isSleeping && screenOffAutoDetect && !isInCall()) {
-                                consecutiveScreenOffMisses = 0
-                                scheduleScreenOffPoll(SCREEN_OFF_INITIAL_DELAY_MS)
-                            }
-                        }
-                    }
+                    mainHandler.post { setEnabled(value) }
                 }
         }
 
@@ -381,12 +459,12 @@ constructor(
                 .collect { value ->
                     mainHandler.post {
                         autoDetect = value
-                        if (initialized && value && !enabled) {
+                        if (initialized && value && !enabled && available()) {
                             Settings.Secure.putIntForUser(
                                 context.contentResolver,
                                 Settings.Secure.NOW_PLAYING_ENABLED,
                                 1,
-                                UserHandle.USER_CURRENT,
+                                UserHandle.USER_SYSTEM,
                             )
                         }
                         if (!value) {
@@ -411,12 +489,12 @@ constructor(
                 .collect { value ->
                     mainHandler.post {
                         screenOffAutoDetect = value
-                        if (initialized && value && !enabled) {
+                        if (initialized && value && !enabled && available()) {
                             Settings.Secure.putIntForUser(
                                 context.contentResolver,
                                 Settings.Secure.NOW_PLAYING_ENABLED,
                                 1,
-                                UserHandle.USER_CURRENT,
+                                UserHandle.USER_SYSTEM,
                             )
                         }
                         if (!value) {
@@ -448,12 +526,12 @@ constructor(
                 .collect { value ->
                     mainHandler.post {
                         lockscreenButton = value
-                        if (initialized && value && !enabled) {
+                        if (initialized && value && !enabled && available()) {
                             Settings.Secure.putIntForUser(
                                 context.contentResolver,
                                 Settings.Secure.NOW_PLAYING_ENABLED,
                                 1,
-                                UserHandle.USER_CURRENT,
+                                UserHandle.USER_SYSTEM,
                             )
                         }
                         initialized = true
@@ -484,6 +562,18 @@ constructor(
     }
 
     fun triggerRecognition(isAuto: Boolean, isScreenOff: Boolean = false) {
+        // A manual request can arrive just as a player starts or changes tracks.
+        // Prefer its current metadata before opening the microphone.
+        if (!isAuto && enabled && showLockScreenMedia && available() && !isInCall()) {
+            refreshActiveMedia()
+            if (activeLocalTrackKey != null) return
+        }
+        if (!enabled || !canRecord()) {
+            if (!isAuto && enabled && available()) {
+                PixelNowPlaying.launchIntent(context)?.let { activityStarter.startActivity(it, true) }
+            }
+            return
+        }
         if (isInCall() || !recognizing.compareAndSet(false, true)) {
             if (isScreenOff) {
                 scheduleNextScreenOffPoll(matched = false)
@@ -528,7 +618,11 @@ constructor(
             val song =
                 try {
                     withContext(Dispatchers.IO) {
-                        ShazamRecognizer.recordAndRecognize(earlySilenceExit = isScreenOff)
+                        ShazamRecognizer.recordAndRecognize(earlySilenceExit = isScreenOff) {
+                            canRecord() && !isInCall() && Settings.Secure.getInt(
+                                context.contentResolver, Settings.Secure.NOW_PLAYING_ENABLED, 1,
+                            ) == 1
+                        }
                     }
                 } finally {
                     try {
@@ -537,9 +631,15 @@ constructor(
                 }
             recognizing.set(false)
             mainHandler.post {
-                if (!enabled) {
+                if (!enabled || !available()) {
                     repository.clear()
+                    return@post
+                }
+                // A player may have started while the recognition request was in flight.
+                if (!canRecord() || activeLocalTrackKey != null) {
+                    restoreIdleRunnable.run()
                     broadcastState(STATE_IDLE)
+                    if (isScreenOff) scheduleNextScreenOffPoll(matched = false)
                     return@post
                 }
                 if (song != null) {
@@ -582,9 +682,7 @@ constructor(
                         timestamp = now,
                     )
                     mainHandler.removeCallbacks(restoreIdleRunnable)
-                    if (activeLocalTrackKey == null) {
-                        mainHandler.postDelayed(restoreIdleRunnable, RESULT_TTL_MS)
-                    }
+                    mainHandler.postDelayed(restoreIdleRunnable, RESULT_TTL_MS)
                     if (isScreenOff) {
                         scheduleNextScreenOffPoll(matched = true)
                     }
@@ -766,7 +864,7 @@ constructor(
 
     private fun syncMediaSessionListener() {
         val msm = mediaSessionManager ?: return
-        val shouldListen = enabled && (autoDetect || screenOffAutoDetect)
+        val shouldListen = enabled && showLockScreenMedia
         if (shouldListen && !mediaListenerRegistered) {
             try {
                 msm.addOnActiveSessionsChangedListener(sessionsChangedListener, null, mainHandler)
@@ -781,6 +879,10 @@ constructor(
                 msm.removeOnActiveSessionsChangedListener(sessionsChangedListener)
             } catch (_: Exception) {}
             mediaListenerRegistered = false
+            if (activeLocalTrackKey != null) {
+                mainHandler.removeCallbacks(restoreIdleRunnable)
+                showIdleStateIfEnabled()
+            }
             clearTrackedControllers()
             cancelPendingLocalTrackSave()
             activeLocalTrackKey = null
@@ -790,6 +892,7 @@ constructor(
     }
 
     private fun updateTrackedControllers(controllers: List<MediaController>?) {
+        if (!mediaListenerRegistered) return
         val incoming = controllers.orEmpty()
         val incomingTokens = incoming.mapTo(HashSet()) { it.sessionToken }
         val iterator = trackedControllers.entries.iterator()
@@ -823,23 +926,45 @@ constructor(
         trackedControllers.clear()
     }
 
+    /** Answer one foreground Identify request without exposing session controls or history. */
+    private fun currentLocalTrack(): Bundle? {
+        if (!enabled || !showLockScreenMedia || keyguardStateController.isShowing || isInCall()) {
+            return null
+        }
+        val sessions = runCatching { mediaSessionManager?.getActiveSessions(null) }.getOrNull()
+        val data = localMusicMetadata(sessions.orEmpty()) ?: return null
+        val artist = data.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?.takeIf { it.isNotBlank() }
+            ?: data.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+        return Bundle().apply {
+            putString("title", data.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim()?.take(512))
+            putString("artist", artist?.trim()?.take(512))
+            putString("album", data.getString(MediaMetadata.METADATA_KEY_ALBUM)?.trim()?.take(512))
+        }
+    }
+
+    private fun localMusicMetadata(controllers: Collection<MediaController>): MediaMetadata? {
+        for (controller in controllers) {
+            // A player may disappear between fetching the session list and reading its state.
+            val data = runCatching {
+                if (UserHandle.getUserId(controller.sessionToken.uid) != UserHandle.USER_SYSTEM ||
+                    controller.playbackInfo?.playbackType !=
+                        MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL ||
+                    controller.playbackState?.state != PlaybackState.STATE_PLAYING
+                ) return@runCatching null
+                controller.metadata?.takeIf { isMusicSession(controller, it) }
+            }.getOrNull()
+            if (data != null) return data
+        }
+        return null
+    }
+
     private fun refreshActiveMedia() {
-        if (!enabled || !(autoDetect || screenOffAutoDetect)) {
+        if (!enabled || !showLockScreenMedia) {
             return
         }
-        var playingController: MediaController? = null
-        var playingMetadata: MediaMetadata? = null
-        for (controller in trackedControllers.values) {
-            val state = controller.playbackState?.state ?: continue
-            if (state != PlaybackState.STATE_PLAYING) continue
-            val metadata = controller.metadata ?: continue
-            if (!isMusicSession(controller, metadata)) continue
-            playingController = controller
-            playingMetadata = metadata
-            break
-        }
-
-        if (playingController == null || playingMetadata == null) {
+        val playingMetadata = localMusicMetadata(trackedControllers.values)
+        if (playingMetadata == null) {
             if (activeLocalTrackKey != null || pendingLocalTrack != null) {
                 cancelPendingLocalTrackSave()
                 activeLocalTrackKey = null
@@ -872,11 +997,10 @@ constructor(
         val displayKey = "$trackKey|${album.orEmpty().lowercase()}"
         activeLocalTrackKey = trackKey
         mainHandler.removeCallbacks(autoDetectRunnable)
-        mainHandler.removeCallbacks(restoreIdleRunnable)
-
         if (recognizing.get() || displayKey == displayedLocalDisplayKey) {
             return
         }
+        mainHandler.removeCallbacks(restoreIdleRunnable)
         displayedLocalDisplayKey = displayKey
 
         val displayTitle = formatDisplayTitle(title, album)
@@ -908,7 +1032,8 @@ constructor(
             )
         )
 
-        if (trackKey != lastSavedLocalTrackKey) {
+        // With automatic identification off, keep playback local and ephemeral.
+        if ((autoDetect || screenOffAutoDetect) && trackKey != lastSavedLocalTrackKey) {
             val metaCover =
                 ShazamRecognizer.normalizeCoverUrl(
                     playingMetadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
@@ -1031,19 +1156,16 @@ constructor(
     }
 
     private fun buildOpenSongIntent(title: String, artist: String, fallbackUrl: String): Intent {
-        if (isPackageInstalled(PIXEL_NOW_PLAYING_PACKAGE)) {
+        PixelNowPlaying.launchIntent(context)?.let { launcher ->
             val historyIntent =
                 Intent(ACTION_PIXEL_NOW_PLAYING_HISTORY).apply {
-                    setPackage(PIXEL_NOW_PLAYING_PACKAGE)
+                    setPackage(PixelNowPlaying.PACKAGE)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             if (historyIntent.resolveActivity(context.packageManager) != null) {
                 return historyIntent
             }
-            context.packageManager.getLaunchIntentForPackage(PIXEL_NOW_PLAYING_PACKAGE)?.let {
-                it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                return it
-            }
+            return launcher.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
         val searchTerm = "$title $artist".trim()
@@ -1052,7 +1174,7 @@ constructor(
             Settings.Secure.getStringForUser(
                     context.contentResolver,
                     Settings.Secure.NOW_PLAYING_MUSIC_APP,
-                    UserHandle.USER_CURRENT,
+                    UserHandle.USER_SYSTEM,
                 )
                 .orEmpty()
                 .trim()
@@ -1202,7 +1324,7 @@ constructor(
                 if (url != null) putExtra(EXTRA_URL, url)
                 if (timestamp > 0L) putExtra(EXTRA_TIMESTAMP, timestamp)
             }
-        context.sendBroadcastAsUser(intent, UserHandle.ALL)
+        context.sendBroadcastAsUser(intent, UserHandle.SYSTEM)
     }
 
     private fun saveToHistory(song: RecognizedSong, displayTitle: String, timestamp: Long) {
@@ -1213,7 +1335,7 @@ constructor(
                     Settings.Secure.getStringForUser(
                         resolver,
                         Settings.Secure.NOW_PLAYING_HISTORY,
-                        UserHandle.USER_CURRENT,
+                        UserHandle.USER_SYSTEM,
                     )
                 val oldArray =
                     if (!existing.isNullOrBlank()) {
@@ -1270,7 +1392,7 @@ constructor(
                     resolver,
                     Settings.Secure.NOW_PLAYING_HISTORY,
                     newArray.toString(),
-                    UserHandle.USER_CURRENT,
+                    UserHandle.USER_SYSTEM,
                 )
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to save Now Playing history", e)
@@ -1294,7 +1416,7 @@ constructor(
                     Settings.Secure.getStringForUser(
                         resolver,
                         Settings.Secure.NOW_PLAYING_HISTORY,
-                        UserHandle.USER_CURRENT,
+                        UserHandle.USER_SYSTEM,
                     )
                 if (existing.isNullOrBlank()) return@launch
                 val oldArray = JSONArray(existing)
@@ -1309,7 +1431,7 @@ constructor(
                     resolver,
                     Settings.Secure.NOW_PLAYING_HISTORY,
                     newArray.toString(),
-                    UserHandle.USER_CURRENT,
+                    UserHandle.USER_SYSTEM,
                 )
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to prune Now Playing history", e)
@@ -1319,9 +1441,10 @@ constructor(
 
     companion object {
         private const val TAG = "NowPlayingController"
-        private const val PIXEL_NOW_PLAYING_PACKAGE = "com.google.android.apps.pixel.nowplaying"
         private const val ACTION_PIXEL_NOW_PLAYING_HISTORY =
             "com.google.android.apps.pixel.nowplaying.NOW_PLAYING_HISTORY"
+        private const val ACTION_QUERY_LOCAL_TRACK =
+            "com.android.systemui.nowplaying.QUERY_LOCAL_TRACK"
         const val ACTION_RECOGNIZE = "com.android.systemui.nowplaying.ACTION_RECOGNIZE"
         const val ACTION_SCREEN_OFF_POLL = "com.android.systemui.nowplaying.ACTION_SCREEN_OFF_POLL"
         const val ACTION_UPDATE_SETTINGS = "com.android.systemui.nowplaying.ACTION_UPDATE_SETTINGS"

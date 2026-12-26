@@ -45,8 +45,20 @@ class AmbientIndicationRepository @Inject constructor() {
     private val _offsetYDp = MutableStateFlow(0)
     val offsetYDp: StateFlow<Int> = _offsetYDp.asStateFlow()
 
+    // An app indication can expire after SystemUI has already switched tracks.
+    private var controllerState: AmbientIndicationState? = null
+
     fun setState(newState: AmbientIndicationState?) {
+        controllerState = newState
         _state.value = newState
+    }
+
+    fun showExternal(indication: AmbientIndicationState) {
+        _state.value = indication
+    }
+
+    fun hideExternal() {
+        _state.value = controllerState
     }
 
     fun setOffsetX(xDp: Int) {
@@ -58,6 +70,6 @@ class AmbientIndicationRepository @Inject constructor() {
     }
 
     fun clear() {
-        _state.value = null
+        setState(null)
     }
 }

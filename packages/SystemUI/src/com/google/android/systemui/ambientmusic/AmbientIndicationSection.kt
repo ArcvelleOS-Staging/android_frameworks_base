@@ -188,7 +188,7 @@ constructor(
 
     private companion object {
         val VIEW_ID = R.id.ambient_indication_container
-        const val NON_UDFPS_BOTTOM_MARGIN_DP = 12f
+        const val NON_UDFPS_BOTTOM_MARGIN_DP = 18f
         const val MIN_BELOW_UDFPS_GAP_DP = 96f
     }
 }

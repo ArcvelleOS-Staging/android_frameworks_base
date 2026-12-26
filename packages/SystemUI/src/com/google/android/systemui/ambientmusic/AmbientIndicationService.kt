@@ -45,23 +45,39 @@ constructor(
     private val repository: AmbientIndicationRepository,
 ) : CoreStartable {
 
-    private val hideRunnable = Runnable { repository.clear() }
+    private val hideRunnable = Runnable { repository.hideExternal() }
 
     private val receiver =
         object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
+                if (
+                    android.app.ActivityManager.getCurrentUser() != UserHandle.USER_SYSTEM ||
+                        com.android.settingslib.PixelNowPlaying.launchIntent(context) == null ||
+                        android.provider.Settings.Secure.getInt(
+                            context.contentResolver,
+                            android.provider.Settings.Secure.NOW_PLAYING_ENABLED,
+                            1,
+                        ) != 1
+                ) return
                 when (intent.action) {
                     ACTION_SHOW, ACTION_PIXEL_NOW_PLAYING_SHOW -> handleShow(intent)
                     ACTION_HIDE, ACTION_PIXEL_NOW_PLAYING_HIDE -> handleHide(intent)
-                    Intent.ACTION_USER_SWITCHED -> {
-                        mainHandler.removeCallbacks(hideRunnable)
-                        repository.clear()
-                    }
                 }
             }
         }
 
+    // A registered receiver cannot be shared between different user scopes.
+    private val userSwitchReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != Intent.ACTION_USER_SWITCHED) return
+                mainHandler.removeCallbacks(hideRunnable)
+                repository.clear()
+            }
+        }
+
     override fun start() {
+        if (!com.android.settingslib.PixelNowPlaying.isSupported(context)) return
         val indicationFilter =
             IntentFilter().apply {
                 addAction(ACTION_SHOW)
@@ -69,7 +85,7 @@ constructor(
             }
         context.registerReceiverAsUser(
             receiver,
-            UserHandle.ALL,
+            UserHandle.SYSTEM,
             indicationFilter,
             PERMISSION_AMBIENT_INDICATION,
             mainHandler,
@@ -83,7 +99,7 @@ constructor(
             }
         context.registerReceiverAsUser(
             receiver,
-            UserHandle.ALL,
+            UserHandle.SYSTEM,
             pixelAppFilter,
             null,
             mainHandler,
@@ -92,7 +108,7 @@ constructor(
 
         val userFilter = IntentFilter(Intent.ACTION_USER_SWITCHED)
         context.registerReceiverAsUser(
-            receiver,
+            userSwitchReceiver,
             UserHandle.ALL,
             userFilter,
             null,
@@ -120,12 +136,12 @@ constructor(
 
         if (TextUtils.isEmpty(text)) {
             mainHandler.removeCallbacks(hideRunnable)
-            repository.clear()
+            repository.hideExternal()
             return
         }
 
         val (title, subtitle) = parseTrackText(text!!, iconOverride)
-        repository.setState(
+        repository.showExternal(
             AmbientIndicationState(
                 text = title,
                 subtitle = subtitle,
@@ -149,7 +165,7 @@ constructor(
             return
         }
         mainHandler.removeCallbacks(hideRunnable)
-        repository.clear()
+        repository.hideExternal()
     }
 
     private fun parseTrackText(

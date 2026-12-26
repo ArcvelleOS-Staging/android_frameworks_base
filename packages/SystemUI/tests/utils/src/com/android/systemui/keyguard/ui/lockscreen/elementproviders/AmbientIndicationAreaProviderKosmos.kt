@@ -34,5 +34,6 @@ val Kosmos.ambientIndicationAreaProvider by
             keyguardInteractor,
             activityStarter,
             applicationCoroutineScope,
+            com.google.android.systemui.ambientmusic.AmbientIndicationRepository(),
         )
     }

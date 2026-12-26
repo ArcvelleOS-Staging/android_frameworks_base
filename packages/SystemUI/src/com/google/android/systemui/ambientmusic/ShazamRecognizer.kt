@@ -55,8 +55,11 @@ internal object ShazamRecognizer {
     private const val CONNECT_TIMEOUT_MS = 8000
     private const val READ_TIMEOUT_MS = 8000
 
-    fun recordAndRecognize(earlySilenceExit: Boolean = false): RecognizedSong? {
-        val samples = recordAudio(earlySilenceExit) ?: return null
+    fun recordAndRecognize(
+        earlySilenceExit: Boolean = false,
+        allowed: () -> Boolean,
+    ): RecognizedSong? {
+        val samples = recordAudio(earlySilenceExit, allowed) ?: return null
         if (computeRms(samples) < SILENCE_RMS_THRESHOLD) {
             Log.d(TAG, "Audio clip is mostly silence; skipping recognition")
             return null
@@ -66,10 +69,10 @@ internal object ShazamRecognizer {
             Log.d(TAG, "Not enough spectral peaks to build signature")
             return null
         }
-        return queryShazam(signature)
+        return if (allowed()) queryShazam(signature) else null
     }
 
-    private fun recordAudio(earlySilenceExit: Boolean): ShortArray? {
+    private fun recordAudio(earlySilenceExit: Boolean, allowed: () -> Boolean): ShortArray? {
         val minBufBytes =
             AudioRecord.getMinBufferSize(
                 ShazamSignatureGenerator.SAMPLE_RATE,
@@ -101,7 +104,9 @@ internal object ShazamRecognizer {
             var totalRead = 0
             var checkedEarlySilence = false
             recorder.startRecording()
+            val deadline = android.os.SystemClock.elapsedRealtime() + 9_000L
             while (totalRead < TOTAL_SAMPLES) {
+                if (!allowed() || android.os.SystemClock.elapsedRealtime() >= deadline) return null
                 val read = recorder.read(samples, totalRead, minOf(2048, TOTAL_SAMPLES - totalRead))
                 if (read < 0) {
                     Log.e(TAG, "AudioRecord read error: $read")

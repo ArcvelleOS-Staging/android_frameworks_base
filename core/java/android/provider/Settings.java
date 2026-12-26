@@ -12568,7 +12568,6 @@ public final class Settings {
          * JSON array storing recent Now Playing identified song history.
          * @hide
          */
-        @Readable
         public static final String NOW_PLAYING_HISTORY =
                 "now_playing_history";
 
@@ -12577,7 +12576,6 @@ public final class Settings {
          * (e.g. "spotify", "ytmusic", "applemusic", "youtube", or "" for default/ask).
          * @hide
          */
-        @Readable
         public static final String NOW_PLAYING_MUSIC_APP =
                 "now_playing_music_app";
 
