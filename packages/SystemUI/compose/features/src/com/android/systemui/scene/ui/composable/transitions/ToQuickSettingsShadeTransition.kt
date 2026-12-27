@@ -16,14 +16,10 @@
 
 package com.android.systemui.scene.ui.composable.transitions
 
-import androidx.compose.animation.core.tween
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.compose.animation.scene.reveal.ContainerRevealHaptics
-import com.android.compose.animation.scene.reveal.verticalContainerReveal
 import com.android.mechanics.behavior.VerticalExpandContainerSpec
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
-import com.android.systemui.shade.ui.composable.OverlayShade
-import kotlin.time.Duration.Companion.milliseconds
 
 fun TransitionBuilder.toQuickSettingsShadeTransition(
     durationScale: Double = 1.0,
@@ -31,16 +27,14 @@ fun TransitionBuilder.toQuickSettingsShadeTransition(
     revealHaptics: ContainerRevealHaptics,
     earlyFades: Boolean = false,
 ) {
-    spec = tween(durationMillis = (DefaultDuration * durationScale).inWholeMilliseconds.toInt())
-
-    verticalContainerReveal(
-        container = QuickSettingsShade.Elements.Panel,
+    shadePanelTransition(
+        panel = QuickSettingsShade.Elements.Panel,
+        durationScale = durationScale,
         motionSpec = shadeExpansionMotion,
         haptics = revealHaptics,
         useMechanics = true,
     )
 
-    fractionRange(end = .5f) { fade(OverlayShade.Elements.Scrim) }
     if (earlyFades) {
         fractionRange(start = .1f, end = 0.2f) { fade(QuickSettingsShade.Elements.StatusBar) }
         fractionRange(start = .15f, end = 0.25f) { fade(QuickSettingsShade.Elements.Header) }
@@ -51,5 +45,3 @@ fun TransitionBuilder.toQuickSettingsShadeTransition(
         }
     }
 }
-
-private val DefaultDuration = 300.milliseconds
