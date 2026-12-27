@@ -1809,7 +1809,8 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
             String[] clientPackages = mPackageManager.getPackagesForUid(callingUid);
             if (clientPackages != null && clientPackages.length > 0) {
                 for (String clientPkg : clientPackages) {
-                    if (ObscuraService.get().isSpoofSettingEnabled(clientPkg, "accessibility_enabled")) {
+                    if (ObscuraService.get().isSpoofSettingEnabled(
+                            clientPkg, "accessibility_enabled", resolvedUserId)) {
                         return new ParceledListSlice<>(new ArrayList<>());
                     }
                 }
@@ -1833,7 +1834,8 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
             }
             if (callerPkgs != null) {
                 for (String clientPkg : callerPkgs) {
-                    if (ObscuraService.get().shouldHidePackageFromCaller(clientPkg, servicePkg)) {
+                    if (ObscuraService.get().shouldHidePackageFromCaller(
+                            clientPkg, servicePkg, resolvedUserId)) {
                         serviceInfos.remove(i);
                         break;
                     }
@@ -1855,17 +1857,6 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
 
         synchronized (mLock) {
             final int callingUid = Binder.getCallingUid();
-            if (callingUid >= Process.FIRST_APPLICATION_UID) {
-                String[] clientPackages = mPackageManager.getPackagesForUid(callingUid);
-                if (clientPackages != null && clientPackages.length > 0) {
-                    for (String clientPkg : clientPackages) {
-                        if (ObscuraService.get().isSpoofSettingEnabled(clientPkg, "accessibility_enabled")) {
-                            return Collections.emptyList();
-                        }
-                    }
-                }
-            }
-
             final int deviceId = mProxyManager.getFirstDeviceIdForUidLocked(
                     callingUid);
             if (mProxyManager.isProxyedDeviceId(deviceId)) {
@@ -1877,6 +1868,18 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
             // performs the current profile parent resolution.
             final int resolvedUserId = mSecurityPolicy
                     .resolveCallingUserIdEnforcingPermissionsLocked(userId);
+
+            if (callingUid >= Process.FIRST_APPLICATION_UID) {
+                String[] clientPackages = mPackageManager.getPackagesForUid(callingUid);
+                if (clientPackages != null && clientPackages.length > 0) {
+                    for (String clientPkg : clientPackages) {
+                        if (ObscuraService.get().isSpoofSettingEnabled(
+                                clientPkg, "accessibility_enabled", resolvedUserId)) {
+                            return Collections.emptyList();
+                        }
+                    }
+                }
+            }
 
             // The automation service can suppress other services.
             final AccessibilityUserState userState = getUserStateLocked(resolvedUserId);
@@ -1904,7 +1907,8 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
                         boolean hide = false;
                         if (callerPkgs != null) {
                             for (String clientPkg : callerPkgs) {
-                                if (ObscuraService.get().shouldHidePackageFromCaller(clientPkg, servicePkg)) {
+                                if (ObscuraService.get().shouldHidePackageFromCaller(
+                                        clientPkg, servicePkg, resolvedUserId)) {
                                     hide = true;
                                     break;
                                 }

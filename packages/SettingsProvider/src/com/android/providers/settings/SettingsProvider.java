@@ -642,9 +642,36 @@ public class SettingsProvider extends ContentProvider {
         return null;
     }
 
+    private static final String[] GLOBAL_SPOOF_KEYS = {
+        "adb_enabled",
+        "development_settings_enabled",
+        "adb_wifi_enabled",
+        "package_verifier_user_consent",
+        "verify_apps_over_usb",
+    };
+
+    private static final String[] SECURE_SPOOF_KEYS = {
+        "accessibility_enabled",
+        "enabled_accessibility_services",
+        "accessibility_display_inversion_enabled",
+    };
+
+    private String getSpoofableCallingPackage() {
+        if (UserHandle.getAppId(Binder.getCallingUid())
+                < android.os.Process.FIRST_APPLICATION_UID) {
+            return null;
+        }
+        String callingPackage = getCallingPackage();
+        if (callingPackage == null) return null;
+        if (callingPackage.startsWith("com.android.")
+                || callingPackage.startsWith("com.google.android.")) {
+            return null;
+        }
+        return callingPackage;
+    }
+
     private String getSpoofedValue(String name) {
-        if (name == null || UserHandle.getAppId(Binder.getCallingUid())
-                < android.os.Process.FIRST_APPLICATION_UID) return null;
+        if (name == null) return null;
         switch (name) {
             case "adb_enabled":
             case "development_settings_enabled":
@@ -658,22 +685,39 @@ public class SettingsProvider extends ContentProvider {
             default:
                 return null;
         }
-        String callingPackage = getCallingPackage();
+        String callingPackage = getSpoofableCallingPackage();
         if (callingPackage == null) return null;
-        if (callingPackage.startsWith("com.android.")
-                || callingPackage.startsWith("com.google.android.")) {
-            return null;
-        }
-        String settings = null;
         try {
             ObscuraManager obscuraManager =
                     getContext().getSystemService(ObscuraManager.class);
             if (obscuraManager != null) {
-                settings = obscuraManager.getSpoofedSettingForUser(
+                return obscuraManager.getSpoofedSettingForUser(
                         callingPackage, name, UserHandle.getCallingUserId());
             }
         } catch (Exception e) {}
-        return settings;
+        return null;
+    }
+
+    private Map<String, String> getSpoofedValuesForKeys(String[] keys, int userId) {
+        String callingPackage = getSpoofableCallingPackage();
+        if (callingPackage == null) return null;
+        Map<String, String> spoofedValues = null;
+        try {
+            ObscuraManager obscuraManager =
+                    getContext().getSystemService(ObscuraManager.class);
+            if (obscuraManager == null) return null;
+            for (String key : keys) {
+                String value = obscuraManager.getSpoofedSettingForUser(
+                        callingPackage, key, userId);
+                if (value != null) {
+                    if (spoofedValues == null) {
+                        spoofedValues = new HashMap<>();
+                    }
+                    spoofedValues.put(key, value);
+                }
+            }
+        } catch (Exception e) {}
+        return spoofedValues;
     }
 
     @Override
@@ -703,13 +747,38 @@ public class SettingsProvider extends ContentProvider {
 
         final int callingDeviceId = getDeviceId();
         if (args.name != null) {
-            String spoofed = getSpoofedValue(args.name);
-            if (spoofed != null) {
-                synchronized (mLock) {
-                    SettingsState state = mSettingsRegistry.getSettingsLocked(
-                            SettingsState.SETTINGS_TYPE_GLOBAL, UserHandle.USER_SYSTEM, Context.DEVICE_ID_DEFAULT);
-                    SettingsState.Setting s = state.new Setting(args.name, spoofed, true, null, null);
-                    return packageSettingForQuery(s, normalizedProjection, null);
+            final int spoofType;
+            final int spoofUserId;
+            switch (args.table) {
+                case TABLE_GLOBAL -> {
+                    spoofType = SettingsState.SETTINGS_TYPE_GLOBAL;
+                    spoofUserId = UserHandle.USER_SYSTEM;
+                }
+                case TABLE_SECURE -> {
+                    spoofType = SettingsState.SETTINGS_TYPE_SECURE;
+                    spoofUserId = UserHandle.getCallingUserId();
+                }
+                case TABLE_SYSTEM -> {
+                    spoofType = SettingsState.SETTINGS_TYPE_SYSTEM;
+                    spoofUserId = UserHandle.getCallingUserId();
+                }
+                default -> {
+                    spoofType = -1;
+                    spoofUserId = UserHandle.USER_SYSTEM;
+                }
+            }
+            if (spoofType != -1) {
+                String spoofed = getSpoofedValue(args.name);
+                if (spoofed != null) {
+                    synchronized (mLock) {
+                        SettingsState state = mSettingsRegistry.getSettingsLocked(
+                                spoofType, spoofUserId, Context.DEVICE_ID_DEFAULT);
+                        if (state != null) {
+                            SettingsState.Setting s = state.new Setting(
+                                    args.name, spoofed, true, null, null);
+                            return packageSettingForQuery(s, normalizedProjection, null);
+                        }
+                    }
                 }
             }
         }
@@ -1586,6 +1655,10 @@ public class SettingsProvider extends ContentProvider {
             Slog.v(LOG_TAG, "getAllGlobalSettings()");
         }
 
+        // Query Obscura outside mLock to avoid lock inversion with AppControlController.
+        final Map<String, String> spoofedValues = getSpoofedValuesForKeys(
+                GLOBAL_SPOOF_KEYS, UserHandle.getCallingUserId());
+
         synchronized (mLock) {
             // Get the settings.
             // Note that global settings are applicable only for the default device, hence pass
@@ -1617,6 +1690,9 @@ public class SettingsProvider extends ContentProvider {
                     continue;
                 }
                 String value = getEffectiveValue(setting, sReadableGlobalSettingsWithRedactedValue);
+                if (spoofedValues != null && spoofedValues.containsKey(name)) {
+                    value = spoofedValues.get(name);
+                }
                 appendSettingToCursor(result, String.valueOf(setting.getId()), setting.getName(),
                         value, String.valueOf(setting.isValuePreservedInRestore()));
             }
@@ -1776,6 +1852,9 @@ public class SettingsProvider extends ContentProvider {
         final int ssaidUserId = resolveOwningUserIdForSecureSetting(callingUserId,
                 Settings.Secure.ANDROID_ID);
         final PackageInfo ssaidCallingPkg = getCallingPackageInfo(ssaidUserId);
+        // Query Obscura outside mLock to avoid lock inversion with AppControlController.
+        final Map<String, String> spoofedValues = getSpoofedValuesForKeys(
+                SECURE_SPOOF_KEYS, callingUserId);
 
         synchronized (mLock) {
             List<String> names = getSettingsNamesLocked(SETTINGS_TYPE_SECURE, callingUserId,
@@ -1820,6 +1899,9 @@ public class SettingsProvider extends ContentProvider {
                 }
 
                 String value = getEffectiveValue(setting, sReadableSecureSettingsWithRedactedValue);
+                if (spoofedValues != null && spoofedValues.containsKey(name)) {
+                    value = spoofedValues.get(name);
+                }
                 appendSettingToCursor(result, String.valueOf(setting.getId()), setting.getName(),
                         value, String.valueOf(setting.isValuePreservedInRestore()));
             }

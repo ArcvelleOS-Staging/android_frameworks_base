@@ -1526,7 +1526,8 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
         ArchiveState archiveState;
         synchronized (mLock) {
             PackageSetting ps = mSettings.getPackageLPr(packageName);
-            if (ps == null || snapshot.shouldFilterApplication(ps, binderUid, userId)) {
+            if (ps == null || snapshot.shouldFilterApplication(ps, binderUid, userId)
+                    || snapshot.shouldHideFromCaller(binderUid, packageName)) {
                 return null;
             }
             var psi = ps.getUserStateOrDefault(userId);

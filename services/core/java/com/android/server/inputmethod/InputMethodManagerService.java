@@ -1764,10 +1764,11 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
         final int callingUid = Binder.getCallingUid();
         String[] clientPackages = mContext.getPackageManager().getPackagesForUid(callingUid);
         if (clientPackages != null && clientPackages.length > 0) {
-            if (ObscuraService.get().isPackageIsolated(clientPackages[0])) {
-                 for (InputMethodInfo imi : InputMethodSettingsRepository.get(userId).getMethodList()) {
-                     if (imi.isSystem()) return imi;
-                 }
+            if (ObscuraService.get().isPackageIsolated(
+                    clientPackages[0], UserHandle.getUserId(callingUid))) {
+                for (InputMethodInfo imi : InputMethodSettingsRepository.get(userId).getMethodList()) {
+                    if (imi.isSystem()) return imi;
+                }
             }
         }
         return originalImi;
@@ -5968,7 +5969,7 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
                 && selectedImeComponent.getPackageName().equals(targetPkgName)) {
             return true;
         }
-        if (ObscuraService.get().isPackageIsolated(targetPkgName)) {
+        if (ObscuraService.get().isPackageIsolated(targetPkgName, userId)) {
             if (!UserHandle.isCore(callingUid)) {
                 String[] packages = mContext.getPackageManager().getPackagesForUid(callingUid);
                 boolean isItself = false;
@@ -5990,10 +5991,12 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
                 if (callingPackage.equals(targetPkgName)) {
                     return true;
                 }
-                if (ObscuraService.get().shouldHidePackageFromCaller(callingPackage, targetPkgName)) {
+                final int callingUserId = UserHandle.getUserId(callingUid);
+                if (ObscuraService.get().shouldHidePackageFromCaller(
+                        callingPackage, targetPkgName, callingUserId)) {
                     return false;
                 }
-                if (ObscuraService.get().isPackageIsolated(callingPackage)) {
+                if (ObscuraService.get().isPackageIsolated(callingPackage, callingUserId)) {
                     for (InputMethodInfo imi : settings.getMethodList()) {
                         if (imi.getPackageName().equals(targetPkgName)) {
                             return imi.isSystem();
