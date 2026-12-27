@@ -60,7 +60,7 @@ public final class DuckRkpManager {
     private final AlarmManager mAlarms;
     private final ConnectivityManager mConnectivity;
     private final Runnable mReschedule = this::scheduleAutomatic;
-    private final AlarmManager.OnAlarmListener mAutomatic = this::scheduleAutomatic;
+    private final AlarmManager.OnAlarmListener mAutomatic = this::onAutomaticAlarm;
     private final Runnable mOnChanged;
     private final AtomicFile mFile = new AtomicFile(
             new File(Environment.getDataSystemDirectory(), "duck_rkp.xml"));
@@ -92,6 +92,7 @@ public final class DuckRkpManager {
     private int mRejectedStatus;
     private boolean mAutomaticPaused;
     private boolean mWaitingForNetwork;
+    private boolean mAlarmScheduled;
     private long mGeneration;
     private long mRevision;
     private long mStartedAt;
@@ -615,8 +616,16 @@ public final class DuckRkpManager {
         mHandler.post(mReschedule);
     }
 
+    private synchronized void onAutomaticAlarm() {
+        mAlarmScheduled = false;
+        scheduleAutomatic();
+    }
+
     private synchronized void scheduleAutomatic() {
-        mAlarms.cancel(mAutomatic);
+        if (mAlarmScheduled) {
+            mAlarms.cancel(mAutomatic);
+            mAlarmScheduled = false;
+        }
         mNextAutomaticAt = 0;
         mWaitingForNetwork = false;
         try {
@@ -645,6 +654,7 @@ public final class DuckRkpManager {
             mNextAutomaticAt = due;
             mAlarms.setWindow(AlarmManager.RTC, due, ALARM_WINDOW_MS,
                     TAG, mAutomatic, mHandler);
+            mAlarmScheduled = true;
         } catch (RuntimeException e) {
             mAutomaticPaused = true;
             mFailure = "settings_unavailable";
