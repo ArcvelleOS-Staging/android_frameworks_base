@@ -471,6 +471,16 @@ constructor(
         val height = view.heightWithoutLockscreenConstraints.toFloat()
         val gapAndDividerHeight =
             calculateGapAndDividerHeight(stack, previousView, current = view, visibleIndex)
+
+        // Active heads-up rows stay expanded on the lock screen even when space is tight.
+        if (
+            onLockscreen && SceneContainerFlag.isEnabled &&
+                view is ExpandableNotificationRow && view.isHeadsUpState
+        ) {
+            val requiredHeight = height + gapAndDividerHeight
+            return SpaceNeeded(requiredHeight, requiredHeight)
+        }
+
         val canPeek = view is ExpandableNotificationRow && view.entryAdapter?.canPeek() == true
 
         var size =
@@ -480,8 +490,7 @@ constructor(
                         (canPeek ||
                             view.isPromotedOngoing ||
                             (view.isBundle && view.isGroupExpanded) ||
-                            (SceneContainerFlag.isEnabled &&
-                                (view.isHeadsUpState || view.isUserSwipingToExpandRow)))
+                            (SceneContainerFlag.isEnabled && view.isUserSwipingToExpandRow))
                 ) {
                     height
                 } else {

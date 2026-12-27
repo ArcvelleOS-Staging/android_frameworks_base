@@ -489,8 +489,28 @@ class NotificationStackSizeCalculatorTest : SysuiTestCase() {
                 onLockscreen = true,
             )
 
-        // THEN: the row gets its unrestricted height (because it is a HUN)
+        // The row stays expanded even when the stack needs to save space.
         assertThat(space.whenEnoughSpace).isEqualTo(rowHeight)
+        assertThat(space.whenSavingSpace).isEqualTo(rowHeight)
+    }
+
+    @Test
+    @EnableSceneContainer
+    fun computeMaxKeyguardNotifications_headsUpRowRequiresRoomForActions() {
+        whenever(sysuiStatusBarStateController.state).thenReturn(StatusBarState.KEYGUARD)
+        val row = createMockRow(rowHeight)
+        whenever(row.isHeadsUpState).thenReturn(true)
+        whenever(row.getMinHeight(any())).thenReturn(1)
+
+        fun visibleRows(space: Float) =
+            computeMaxKeyguardNotifications(listOf(row), space, 0f, shelfHeight = 0f)
+
+        assertThat(visibleRows(rowHeight - 1f)).isEqualTo(0)
+        assertThat(visibleRows(rowHeight)).isEqualTo(1)
+
+        whenever(row.isHeadsUpState).thenReturn(false)
+        whenever(row.heightWithoutLockscreenConstraints).thenReturn(1)
+        assertThat(visibleRows(rowHeight - 1f)).isEqualTo(1)
     }
 
     private fun computeMaxKeyguardNotifications(
