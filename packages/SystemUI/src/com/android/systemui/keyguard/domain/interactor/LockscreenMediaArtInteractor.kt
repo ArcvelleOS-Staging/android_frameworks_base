@@ -7,6 +7,7 @@ package com.android.systemui.keyguard.domain.interactor
 
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
+import android.media.session.MediaSession
 import android.provider.Settings
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.media.controls.shared.model.MediaData
@@ -18,6 +19,7 @@ import com.android.systemui.util.settings.SettingsProxyExt.observerFlow
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -26,7 +28,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.transformLatest
 
+private const val ARTWORK_HANDOFF_MS = 500L
 private const val MEDIA_ART = "lockscreen_media_art"
 private const val MEDIA_ART_FILTER = "lockscreen_media_art_filter"
 private const val MEDIA_ART_BLUR = "lockscreen_media_art_blur"
@@ -78,19 +82,9 @@ constructor(
                 style(userId)
                     .flatMapLatest styleChanged@{ style ->
                         if (style == null) return@styleChanged flowOf(null)
-                        media.currentUserEntries.map { entries ->
-                            selectArtwork(entries.values, userId)?.let { bitmap ->
-                                LockscreenMediaArtwork(
-                                    bitmap,
-                                    style.filter,
-                                    style.blurDp,
-                                    style.dimPercent,
-                                )
-                            }
-                        }
-                    }
-                    // Drop the previous user's bitmap before reading the new user's settings.
-                    .onStart { emit(null) }
+                        artworkForUser(userId, style)
+                }
+                .onStart { emit(null) }
             }
             .distinctUntilChanged()
 
@@ -122,18 +116,36 @@ constructor(
             .distinctUntilChanged()
             .flowOn(background)
 
-    private fun selectArtwork(entries: Collection<MediaData>, userId: Int): Bitmap? {
-        val playing =
-            entries
-                .asSequence()
-                .filter {
-                    it.userId == userId && it.active && !it.resumption &&
-                        it.isPlaying == true && it.isLocalSession()
+    private fun artworkForUser(userId: Int, style: ArtworkStyle): Flow<LockscreenMediaArtwork?> {
+        // Keep the pending handoff inside this user's visibility and settings scope.
+        var displayedToken: MediaSession.Token? = null
+        return media.currentUserEntries
+            .map { entries ->
+                val local = entries.values.filter {
+                    it.userId == userId && it.active && !it.resumption && it.isLocalSession()
                 }
-                .maxByOrNull { it.lastActive }
-        val icon = playing?.artwork ?: return null
-        // Never open a URI, decode resources or fall back to a different session.
-        if (icon.type != Icon.TYPE_BITMAP && icon.type != Icon.TYPE_ADAPTIVE_BITMAP) return null
-        return icon.bitmap?.takeUnless { it.isRecycled }
+                val player = local.filter { it.isPlaying == true }.maxByOrNull { it.lastActive }
+                val icon = player?.artwork
+                val bitmap =
+                    when (icon?.type) {
+                        Icon.TYPE_BITMAP, Icon.TYPE_ADAPTIVE_BITMAP ->
+                            icon.bitmap?.takeUnless { it.isRecycled }
+                        else -> null
+                    }
+                // A skip may publish a buffering state before the next cover arrives.
+                val buffering = if (player == null) local.mapNotNull { it.token } else emptyList()
+                Triple(player?.token, bitmap, buffering)
+            }
+            .distinctUntilChanged()
+            .transformLatest { (token, bitmap, buffering) ->
+                val previous = displayedToken
+                if (bitmap == null && previous != null &&
+                    (token == previous || previous in buffering)
+                ) {
+                    delay(ARTWORK_HANDOFF_MS)
+                }
+                displayedToken = if (bitmap != null) token else null
+                emit(bitmap?.let { LockscreenMediaArtwork(it, style.filter, style.blurDp, style.dimPercent) })
+            }
     }
 }
