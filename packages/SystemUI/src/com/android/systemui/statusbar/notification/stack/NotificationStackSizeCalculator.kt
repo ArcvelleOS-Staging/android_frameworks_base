@@ -82,8 +82,8 @@ constructor(
      */
     private var maxNotificationsExcludesMedia = false
 
-    /** Whether we allow keyguard to show less important notifications above the shelf. */
-    private val limitLockScreenToOneImportant
+    /** Compact mode keeps the media player above the notification shelf. */
+    private val compactNotifications
         get() = NotificationMinimalism.isEnabled && minimalismSettingEnabled
 
     /** Minimum space between two notifications, see [calculateGapAndDividerHeight]. */
@@ -378,9 +378,9 @@ constructor(
         var previous: ExpandableView? = null
         val onLockscreen = onLockscreen()
 
-        val counter = if (limitLockScreenToOneImportant) BucketTypeCounter() else null
+        val iconsOnly = onLockscreen && compactNotifications
 
-        // Only shelf. This should never happen, since we allow 1 view minimum (EmptyViewState).
+        // The shelf alone is a valid compact layout when no media player is visible.
         yield(
             StackHeight(
                 notifsHeight = 0f,
@@ -412,32 +412,24 @@ constructor(
                     spaceBeforeShelf + shelfHeight
                 }
 
-            var bucket: Int? = null
-            if (counter != null) {
-                bucket =
-                    (currentNotification as? ExpandableNotificationRow)?.entryAdapter?.sectionBucket
-                counter.incrementForBucket(bucket)
-            }
-
-            val forceIntoShelf = counter?.shouldForceIntoShelf() ?: false
             val row = currentNotification as? ExpandableNotificationRow
+            val forceIntoShelf = iconsOnly && row != null
 
             log {
                 "\tcomputeHeightPerNotificationLimit i=$i notifs=$notifications " +
                     "notifsHeightSavingSpace=$notifsWithCollapsedHun" +
                     " shelfWithSpaceBefore=$shelfWithSpaceBefore" +
                     " isOnLockScreen=$onLockscreen" +
-                    " limitLockScreenToOneImportant: $limitLockScreenToOneImportant" +
+                    " compactNotifications: $compactNotifications" +
                     " forceIntoShelf: $forceIntoShelf" +
-                    " child: ${row?.key}" +
-                    " bucket: $bucket"
+                    " child: ${row?.key}"
             }
             yield(
                 StackHeight(
                     notifsHeight = notifications,
                     notifsHeightSavingSpace = notifsWithCollapsedHun,
                     shelfHeightWithSpaceBefore = shelfWithSpaceBefore,
-                    shouldForceIntoShelf = counter?.shouldForceIntoShelf() ?: false,
+                    shouldForceIntoShelf = forceIntoShelf,
                 )
             )
         }
@@ -512,7 +504,7 @@ constructor(
         pw.println("NotificationStackSizeCalculator saveSpaceOnLockscreen=$saveSpaceOnLockscreen")
         pw.println(
             "NotificationStackSizeCalculator " +
-                "limitLockScreenToOneImportant=$limitLockScreenToOneImportant"
+                "compactNotifications=$compactNotifications"
         )
     }
 
@@ -586,20 +578,4 @@ constructor(
     /** Returns the last index where [predicate] returns true, or -1 if it was always false. */
     private fun <T> Sequence<T>.lastIndexWhile(predicate: (T) -> Boolean): Int =
         takeWhile(predicate).count() - 1
-
-    /** Counts the number of notifications for each type of bucket */
-    data class BucketTypeCounter(var ongoing: Int = 0, var important: Int = 0, var other: Int = 0) {
-        fun incrementForBucket(@PriorityBucket bucket: Int?) {
-            when (bucket) {
-                BUCKET_MEDIA_CONTROLS,
-                null -> Unit // not counted as notifications at all
-                BUCKET_TOP_ONGOING -> ongoing++
-                BUCKET_HEADS_UP -> important++
-                BUCKET_TOP_UNSEEN -> important++
-                else -> other++
-            }
-        }
-
-        fun shouldForceIntoShelf(): Boolean = ongoing > 1 || important > 1 || other > 0
-    }
 }

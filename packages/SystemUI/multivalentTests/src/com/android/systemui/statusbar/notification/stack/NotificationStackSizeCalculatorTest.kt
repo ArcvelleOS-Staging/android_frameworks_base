@@ -17,11 +17,13 @@
 package com.android.systemui.statusbar.notification.stack
 
 import android.annotation.DimenRes
+import android.platform.test.annotations.EnableFlags
 import android.service.notification.StatusBarNotification
 import android.view.View.VISIBLE
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.systemui.SysuiTestCase
+import com.android.server.notification.Flags
 import com.android.systemui.flags.EnableSceneContainer
 import com.android.systemui.kosmos.testScope
 import com.android.systemui.media.controls.domain.pipeline.MediaDataManager
@@ -41,6 +43,7 @@ import com.android.systemui.util.mockito.any
 import com.android.systemui.util.mockito.eq
 import com.android.systemui.util.mockito.nullable
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +67,7 @@ class NotificationStackSizeCalculatorTest : SysuiTestCase() {
     private val kosmos = testKosmos()
     private val shadeModeInteractor: ShadeModeInteractor = kosmos.fakeShadeModeInteractor
     private val testScope = kosmos.testScope
+    private val compactMode = MutableStateFlow(false)
 
     private lateinit var sizeCalculator: NotificationStackSizeCalculator
 
@@ -76,6 +80,9 @@ class NotificationStackSizeCalculatorTest : SysuiTestCase() {
     fun setUp() {
         MockitoAnnotations.initMocks(this)
 
+        whenever(seenNotificationsInteractor.isLockScreenNotificationMinimalismEnabled())
+            .thenReturn(compactMode)
+
         sizeCalculator =
             NotificationStackSizeCalculator(
                 statusBarStateController = sysuiStatusBarStateController,
@@ -87,6 +94,18 @@ class NotificationStackSizeCalculatorTest : SysuiTestCase() {
                 seenNotificationsInteractor = seenNotificationsInteractor,
                 scope = testScope,
             )
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_NOTIFICATION_MINIMALISM)
+    fun compactMode_keepsCardsInShelfUntilShadeOpens() {
+        compactMode.value = true
+        testScope.testScheduler.runCurrent()
+        whenever(sysuiStatusBarStateController.state).thenReturn(StatusBarState.KEYGUARD)
+        val rows = listOf(createMockRow(isPromotedOngoing = true), createMockRow())
+        assertThat(computeMaxKeyguardNotifications(rows, Float.MAX_VALUE, 0f)).isEqualTo(0)
+        whenever(sysuiStatusBarStateController.state).thenReturn(StatusBarState.SHADE_LOCKED)
+        assertThat(computeMaxKeyguardNotifications(rows, Float.MAX_VALUE, 0f)).isEqualTo(2)
     }
 
     @Test
