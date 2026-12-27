@@ -38,6 +38,7 @@ import com.android.systemui.broadcast.BroadcastDispatcher
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.display.data.repository.displayRepository
 import com.android.systemui.dump.dumpManager
+import com.android.systemui.flags.EnableSceneContainer
 import com.android.systemui.keyguard.KeyguardUnlockAnimationController
 import com.android.systemui.keyguard.WakefulnessLifecycle
 import com.android.systemui.keyguard.ui.view.InWindowLauncherUnlockAnimationManager
@@ -60,6 +61,7 @@ import com.android.systemui.shade.display.domain.interactor.ShadeExpansionTarget
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shared.recents.ILauncherProxy
 import com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NAVIGATION_BAR_DISABLED
+import com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NOTIFICATION_PANEL_EXPANDED
 import com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_WAKEFULNESS_MASK
 import com.android.systemui.shared.system.QuickStepContract.WAKEFULNESS_ASLEEP
 import com.android.systemui.shared.system.QuickStepContract.WAKEFULNESS_AWAKE
@@ -67,6 +69,7 @@ import com.android.systemui.shared.system.QuickStepContract.WAKEFULNESS_GOING_TO
 import com.android.systemui.shared.system.QuickStepContract.WAKEFULNESS_WAKING
 import com.android.systemui.statusbar.CommandQueue
 import com.android.systemui.statusbar.NotificationShadeWindowController
+import com.android.systemui.statusbar.phone.StatusBarWindowCallback
 import com.android.systemui.unfold.progress.UnfoldTransitionProgressForwarder
 import com.android.systemui.user.domain.interactor.HeadlessSystemUserModeFake
 import com.android.systemui.util.mockito.mock
@@ -74,6 +77,7 @@ import com.android.systemui.util.time.FakeSystemClock
 import com.android.wm.shell.back.BackAnimation
 import com.android.wm.shell.shared.desktopmode.FakeDesktopState
 import com.android.wm.shell.sysui.ShellInterface
+import com.google.common.truth.Truth.assertThat
 import com.google.common.util.concurrent.MoreExecutors
 import java.util.Optional
 import java.util.concurrent.Executor
@@ -102,6 +106,7 @@ import org.mockito.Mockito.`when`
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argThat
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.never
 import org.mockito.kotlin.whenever
@@ -193,6 +198,25 @@ class LauncherProxyServiceTest : SysuiTestCase() {
     @After
     fun tearDown() {
         subject.shutdownForTest()
+    }
+
+    @Test
+    @EnableSceneContainer
+    fun cancelledShadePull_clearsExpandedFlagWithoutAnotherWindowUpdate() {
+        val callback = argumentCaptor<StatusBarWindowCallback>()
+        verify(statusBarWinController).registerCallback(callback.capture())
+        val expandedFlag = SYSUI_STATE_NOTIFICATION_PANEL_EXPANDED
+
+        fun setPanelExpanded(expanded: Boolean) {
+            callback.firstValue.onStateChanged(
+                false, false, false, false, false, expanded, false, false
+            )
+        }
+
+        setPanelExpanded(true)
+        assertThat(sysUiState.flags and expandedFlag).isEqualTo(expandedFlag)
+        setPanelExpanded(false)
+        assertThat(sysUiState.flags and expandedFlag).isEqualTo(0L)
     }
 
     @Test
