@@ -20,6 +20,8 @@ public class SettingsSpoofController {
         SPOOFED_SETTINGS.put("verify_apps_over_usb", "0");
         SPOOFED_SETTINGS.put("accessibility_enabled", "0");
         SPOOFED_SETTINGS.put("enabled_accessibility_services", "");
+        SPOOFED_SETTINGS.put("enabled_notification_listeners", "");
+        SPOOFED_SETTINGS.put("enabled_notification_assistant", "");
         SPOOFED_SETTINGS.put("accessibility_display_inversion_enabled", "0");
     }
 

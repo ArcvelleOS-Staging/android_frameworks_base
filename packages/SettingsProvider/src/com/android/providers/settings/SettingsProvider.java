@@ -465,7 +465,19 @@ public class SettingsProvider extends ContentProvider {
         final @CanBeCURRENT @UserIdInt int requestingUserId = getRequestingUserId(args);
         final int callingDeviceId = getDeviceId();
         if (method != null && method.startsWith("GET_")) {
-            String spoofed = getSpoofedValue(name);
+            final int settingsType;
+            final int spoofUserId;
+            if (Settings.CALL_METHOD_GET_GLOBAL.equals(method)) {
+                settingsType = SETTINGS_TYPE_GLOBAL;
+                spoofUserId = UserHandle.getCallingUserId();
+            } else if (Settings.CALL_METHOD_GET_SECURE.equals(method)) {
+                settingsType = SETTINGS_TYPE_SECURE;
+                spoofUserId = requestingUserId;
+            } else {
+                settingsType = -1;
+                spoofUserId = UserHandle.USER_NULL;
+            }
+            String spoofed = getSpoofedValue(settingsType, name, spoofUserId);
             if (spoofed != null) {
                 return Bundle.forPair(Settings.NameValueTable.VALUE, spoofed);
             }
@@ -653,8 +665,19 @@ public class SettingsProvider extends ContentProvider {
     private static final String[] SECURE_SPOOF_KEYS = {
         "accessibility_enabled",
         "enabled_accessibility_services",
+        "enabled_notification_listeners",
+        "enabled_notification_assistant",
         "accessibility_display_inversion_enabled",
     };
+
+    private static final Set<String> SPOOF_PROTECTED_CALLERS = Set.of(
+        "android",
+        "com.android.shell",
+        "com.android.settings",
+        "com.android.systemui",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller"
+    );
 
     private String getSpoofableCallingPackage() {
         if (UserHandle.getAppId(Binder.getCallingUid())
@@ -663,27 +686,39 @@ public class SettingsProvider extends ContentProvider {
         }
         String callingPackage = getCallingPackage();
         if (callingPackage == null) return null;
-        if (callingPackage.startsWith("com.android.")
-                || callingPackage.startsWith("com.google.android.")) {
+        if (SPOOF_PROTECTED_CALLERS.contains(callingPackage)
+                || callingPackage.startsWith("com.android.providers.")) {
             return null;
         }
         return callingPackage;
     }
 
-    private String getSpoofedValue(String name) {
-        if (name == null) return null;
-        switch (name) {
-            case "adb_enabled":
-            case "development_settings_enabled":
-            case "adb_wifi_enabled":
-            case "package_verifier_user_consent":
-            case "verify_apps_over_usb":
-            case "accessibility_enabled":
-            case "enabled_accessibility_services":
-            case "accessibility_display_inversion_enabled":
-                break;
-            default:
-                return null;
+    private String getSpoofedValue(int settingsType, String name, int userId) {
+        if (name == null || settingsType == -1) return null;
+        if (settingsType == SETTINGS_TYPE_GLOBAL) {
+            switch (name) {
+                case "adb_enabled":
+                case "development_settings_enabled":
+                case "adb_wifi_enabled":
+                case "package_verifier_user_consent":
+                case "verify_apps_over_usb":
+                    break;
+                default:
+                    return null;
+            }
+        } else if (settingsType == SETTINGS_TYPE_SECURE) {
+            switch (name) {
+                case "accessibility_enabled":
+                case "enabled_accessibility_services":
+                case "enabled_notification_listeners":
+                case "enabled_notification_assistant":
+                case "accessibility_display_inversion_enabled":
+                    break;
+                default:
+                    return null;
+            }
+        } else {
+            return null;
         }
         String callingPackage = getSpoofableCallingPackage();
         if (callingPackage == null) return null;
@@ -692,7 +727,7 @@ public class SettingsProvider extends ContentProvider {
                     getContext().getSystemService(ObscuraManager.class);
             if (obscuraManager != null) {
                 return obscuraManager.getSpoofedSettingForUser(
-                        callingPackage, name, UserHandle.getCallingUserId());
+                        callingPackage, name, userId);
             }
         } catch (Exception e) {}
         return null;
@@ -768,7 +803,8 @@ public class SettingsProvider extends ContentProvider {
                 }
             }
             if (spoofType != -1) {
-                String spoofed = getSpoofedValue(args.name);
+                String spoofed = getSpoofedValue(
+                        spoofType, args.name, UserHandle.getCallingUserId());
                 if (spoofed != null) {
                     synchronized (mLock) {
                         SettingsState state = mSettingsRegistry.getSettingsLocked(

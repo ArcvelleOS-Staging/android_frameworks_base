@@ -2717,8 +2717,10 @@ public class UsageStatsService extends SystemService implements
                 final int targetUserId = userId;
                 standbyBucketList.removeIf(
                         i -> !sameApp(callingUid, targetUserId, i.mPackageName)
-                                && isInstantApp(i.mPackageName, targetUserId)
-                                && cannotAccessInstantApps);
+                                && ((isInstantApp(i.mPackageName, targetUserId)
+                                        && cannotAccessInstantApps)
+                                        || mPackageManagerInternal.shouldHideFromCaller(
+                                                callingUid, i.mPackageName)));
                 return new ParceledListSlice<>(standbyBucketList);
             } finally {
                 Binder.restoreCallingIdentity(token);
@@ -2763,7 +2765,10 @@ public class UsageStatsService extends SystemService implements
             final boolean isInstantApp = isInstantApp(packageName, userId);
             final boolean cannotAccessInstantApps = shouldObfuscateInstantAppsForCaller(callingUid,
                     userId);
-            if (packageUid < 0 || (isInstantApp && cannotAccessInstantApps)) {
+            if (packageUid < 0 || (isInstantApp && cannotAccessInstantApps)
+                    || (packageUid != callingUid
+                            && mPackageManagerInternal.shouldHideFromCaller(
+                                    callingUid, packageName))) {
                 throw new IllegalArgumentException(
                         "Cannot get min standby bucket for non existent package ("
                                 + packageName + ")");

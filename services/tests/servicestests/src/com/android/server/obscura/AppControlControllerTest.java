@@ -122,6 +122,10 @@ public class AppControlControllerTest {
         assertThat(mController.isDataIsolationEnabled("bank")).isTrue();
         assertThat(mController.isSpoofSettingEnabled("bank", "enabled_accessibility_services"))
                 .isTrue();
+        assertThat(mController.isSpoofSettingEnabled("bank", "enabled_notification_listeners"))
+                .isTrue();
+        assertThat(mController.isSpoofSettingEnabled("bank", "enabled_notification_assistant"))
+                .isTrue();
     }
 
     @Test
@@ -206,5 +210,21 @@ public class AppControlControllerTest {
         assertThrows(IllegalArgumentException.class, () -> mController.setAppConfig("bank",
                 false, false, false, false, null, false, 0, List.of(), List.of("unsupported")));
         assertThat(mProvider.writes).isEqualTo(0);
+    }
+
+    @Test
+    public void whitelist_keepsSystemAppsVisibleUnlessOptedOut() {
+        configure("bank", 2, List.of("visible"));
+        assertThat(mController.isWhitelistKeepSystemApps("bank")).isTrue();
+        assertThat(mController.shouldHidePackageFromCaller("bank", "com.sys.provider", true))
+                .isFalse();
+        assertThat(mController.shouldHidePackageFromCaller("bank", "other.user", false))
+                .isTrue();
+
+        mController.setAppConfig("bank", false, false, false, false, null, false,
+                2, List.of("visible"), List.of(), false);
+        assertThat(mController.isWhitelistKeepSystemApps("bank")).isFalse();
+        assertThat(mController.shouldHidePackageFromCaller("bank", "com.sys.provider", true))
+                .isTrue();
     }
 }

@@ -46,6 +46,7 @@ public class AppControlController {
     private static final String KEY_DATA_ISOLATION = "data_isolation_pkgs";
     private static final String KEY_APP_SCOPE_MODES = "app_scope_modes";
     private static final String KEY_APP_SCOPE_LISTS = "app_scope_lists";
+    private static final String KEY_WHITELIST_HIDE_SYSTEM = "whitelist_hide_system_pkgs";
 
     private final Context mContext;
     private final ContentResolver mContentResolver;
@@ -62,6 +63,7 @@ public class AppControlController {
     private final Set<String> mDataIsolationPackages = new HashSet<>();
     private final Map<String, Integer> mAppScopeModes = new HashMap<>();
     private final Map<String, Set<String>> mAppScopeLists = new HashMap<>();
+    private final Set<String> mWhitelistHideSystemPackages = new HashSet<>();
 
     private ContentObserver mConfigObserver;
     private final Set<String> mVisibilityChanges = new HashSet<>();
@@ -131,6 +133,7 @@ public class AppControlController {
         mDataIsolationPackages.clear();
         mAppScopeModes.clear();
         mAppScopeLists.clear();
+        mWhitelistHideSystemPackages.clear();
 
         loadPackageSet(config, KEY_HIDDEN_PKGS, mHiddenPackages);
         loadPackageSet(config, KEY_LAUNCHER_HIDDEN_PKGS, mLauncherHiddenPackages);
@@ -141,6 +144,7 @@ public class AppControlController {
         loadGidRestrictions(config);
         loadAppScopeModes(config);
         loadAppScopeLists(config);
+        loadPackageSet(config, KEY_WHITELIST_HIDE_SYSTEM, mWhitelistHideSystemPackages);
         Set<String> visibilityPackages = new HashSet<>(previousHidden);
         visibilityPackages.addAll(previousLauncherHidden);
         visibilityPackages.addAll(mHiddenPackages);
@@ -177,6 +181,7 @@ public class AppControlController {
         saveGidRestrictions(config);
         saveAppScopeModes(config);
         saveAppScopeLists(config);
+        config.put(KEY_WHITELIST_HIDE_SYSTEM, new JSONArray(mWhitelistHideSystemPackages));
         return config;
     }
 
@@ -207,6 +212,7 @@ public class AppControlController {
                 case KEY_DETACHED_PKGS:
                 case KEY_ISOLATED_PKGS:
                 case KEY_DATA_ISOLATION:
+                case KEY_WHITELIST_HIDE_SYSTEM:
                     validateStringArray(config.getJSONArray(key));
                     break;
                 case KEY_GID_RESTRICTIONS:
@@ -307,6 +313,14 @@ public class AppControlController {
     public void setAppConfig(String packageName, boolean hidden, boolean launcherHidden,
             boolean detached, boolean isolated, int[] restrictedGids, boolean dataIsolation,
             int scopeMode, List<String> scopePackages, List<String> spoofSettings) {
+        setAppConfig(packageName, hidden, launcherHidden, detached, isolated,
+                restrictedGids, dataIsolation, scopeMode, scopePackages, spoofSettings, true);
+    }
+
+    public void setAppConfig(String packageName, boolean hidden, boolean launcherHidden,
+            boolean detached, boolean isolated, int[] restrictedGids, boolean dataIsolation,
+            int scopeMode, List<String> scopePackages, List<String> spoofSettings,
+            boolean whitelistKeepSystem) {
         if (TextUtils.isEmpty(packageName) || mBlacklistedPackages.contains(packageName)) {
             throw new IllegalArgumentException("Protected or empty package name");
         }
@@ -354,6 +368,8 @@ public class AppControlController {
                         scope.isEmpty() ? null : new JSONArray(scope));
                 updatePackageMap(config, KEY_SPOOF_SETTINGS_MAP, packageName,
                         spoofs.isEmpty() ? null : new JSONArray(spoofs));
+                updatePackageSet(config, KEY_WHITELIST_HIDE_SYSTEM, packageName,
+                        !whitelistKeepSystem);
                 persistConfigLocked(config);
             }
         } catch (JSONException e) {
@@ -612,7 +628,9 @@ public class AppControlController {
         synchronized (this) {
             Set<String> settings = mSpoofSettingsMap.get(packageName);
             return settings != null && (settings.contains(settingKey)
-                    || ("enabled_accessibility_services".equals(settingKey)
+                    || (("enabled_accessibility_services".equals(settingKey)
+                            || "enabled_notification_listeners".equals(settingKey)
+                            || "enabled_notification_assistant".equals(settingKey))
                             && settings.contains("accessibility_enabled")));
         }
     }
@@ -839,7 +857,58 @@ public class AppControlController {
         }
     }
 
+    public boolean isWhitelistKeepSystemApps(String packageName) {
+        if (TextUtils.isEmpty(packageName)) return true;
+        synchronized (this) {
+            return !mWhitelistHideSystemPackages.contains(packageName);
+        }
+    }
+
+    private boolean isSystemPackage(String packageName) {
+        try {
+            PackageManager pm = mContext.getPackageManager();
+            if (pm == null) return false;
+            ApplicationInfo ai = pm.getApplicationInfo(
+                    packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES);
+            return ai != null && (ai.flags & (ApplicationInfo.FLAG_SYSTEM
+                    | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
     public boolean shouldHidePackageFromCaller(String callerPackage, String targetPackage) {
+        if (!mHasActiveHidingRules) return false;
+        if (TextUtils.isEmpty(targetPackage) || TextUtils.isEmpty(callerPackage)) return false;
+        if (callerPackage.equals(targetPackage)) return false;
+        if (mBlacklistedPackages.contains(targetPackage)) return false;
+        if (mBlacklistedPackages.contains(callerPackage)) return false;
+
+        boolean resolveSystemCheck = false;
+        synchronized (this) {
+            if (mHiddenPackages.contains(targetPackage)) {
+                return true;
+            }
+            int scopeMode = mAppScopeModes.getOrDefault(
+                    callerPackage, android.app.ObscuraManager.SCOPE_MODE_DISABLED);
+            if (scopeMode == android.app.ObscuraManager.SCOPE_MODE_BLACKLIST) {
+                Set<String> scopeList = mAppScopeLists.get(callerPackage);
+                return scopeList != null && scopeList.contains(targetPackage);
+            } else if (scopeMode == android.app.ObscuraManager.SCOPE_MODE_WHITELIST) {
+                Set<String> scopeList = mAppScopeLists.get(callerPackage);
+                if (scopeList != null && !scopeList.isEmpty() && !scopeList.contains(targetPackage)) {
+                    if (mWhitelistHideSystemPackages.contains(callerPackage)) {
+                        return true;
+                    }
+                    resolveSystemCheck = true;
+                }
+            }
+        }
+        return resolveSystemCheck && !isSystemPackage(targetPackage);
+    }
+
+    public boolean shouldHidePackageFromCaller(String callerPackage, String targetPackage,
+            boolean targetIsSystem) {
         if (!mHasActiveHidingRules) return false;
         if (TextUtils.isEmpty(targetPackage) || TextUtils.isEmpty(callerPackage)) return false;
         if (callerPackage.equals(targetPackage)) return false;
@@ -861,7 +930,10 @@ public class AppControlController {
                 }
             } else if (scopeMode == android.app.ObscuraManager.SCOPE_MODE_WHITELIST) {
                 Set<String> scopeList = mAppScopeLists.get(callerPackage);
-                if (scopeList != null && !scopeList.contains(targetPackage)) {
+                if (scopeList != null && !scopeList.isEmpty() && !scopeList.contains(targetPackage)) {
+                    if (targetIsSystem && !mWhitelistHideSystemPackages.contains(callerPackage)) {
+                        return false;
+                    }
                     return true;
                 }
             }
@@ -879,6 +951,7 @@ public class AppControlController {
                     | (mGidRestrictions.remove(packageName) != null)
                     | (mSpoofSettingsMap.remove(packageName) != null)
                     | mDataIsolationPackages.remove(packageName)
+                    | mWhitelistHideSystemPackages.remove(packageName)
                     | (mAppScopeModes.remove(packageName) != null)
                     | (mAppScopeLists.remove(packageName) != null);
 

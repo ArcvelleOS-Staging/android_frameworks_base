@@ -347,6 +347,9 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
 
     private final PackageManager mPackageManager;
 
+    @GuardedBy("mLock")
+    private final Set<IBinder> mSpoofedAccessibilityClients = new ArraySet<>();
+
     private final PowerManager mPowerManager;
 
     private final WindowManagerInternal mWindowManagerService;
@@ -1536,6 +1539,29 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
                     .resolveCallingUserIdEnforcingPermissionsLocked(userId);
 
             AccessibilityUserState userState = getUserStateLocked(resolvedUserId);
+            final int callingUid = Binder.getCallingUid();
+            if (callingUid >= Process.FIRST_APPLICATION_UID && callback != null) {
+                String[] clientPackages = mPackageManager.getPackagesForUid(callingUid);
+                if (clientPackages != null) {
+                    for (String clientPkg : clientPackages) {
+                        if (ObscuraService.get().isSpoofSettingEnabled(
+                                clientPkg, "accessibility_enabled", resolvedUserId)) {
+                            final IBinder clientBinder = callback.asBinder();
+                            mSpoofedAccessibilityClients.add(clientBinder);
+                            try {
+                                clientBinder.linkToDeath(() -> {
+                                    synchronized (mLock) {
+                                        mSpoofedAccessibilityClients.remove(clientBinder);
+                                    }
+                                }, 0);
+                            } catch (RemoteException ignored) {
+                                mSpoofedAccessibilityClients.remove(clientBinder);
+                            }
+                            return IntPair.of(0, 0);
+                        }
+                    }
+                }
+            }
             // Support a process moving from the default device to a single virtual
             // device.
             final int deviceId = mProxyManager.getFirstDeviceIdForUidLocked(
@@ -1590,6 +1616,9 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
         // TODO(b/190216606): Add tracing for removeClient when implementation is the same in master
 
         synchronized (mLock) {
+            if (callback != null && mSpoofedAccessibilityClients.remove(callback.asBinder())) {
+                return true;
+            }
             final int resolvedUserId = mSecurityPolicy
                     .resolveCallingUserIdEnforcingPermissionsLocked(userId);
 

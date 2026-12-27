@@ -348,6 +348,11 @@ public abstract class PackageManagerInternal {
     public abstract int getPackageUid(String packageName,
             @PackageManager.PackageInfoFlagsBits long flags, int userId);
 
+    /** Returns {@code true} if Obscura hides {@code targetPackage} from {@code callingUid}. */
+    public boolean shouldHideFromCaller(int callingUid, @NonNull String targetPackage) {
+        return false;
+    }
+
     /**
      * Retrieve all of the information we know about a particular package/application.
      * @param filterCallingUid The results will be filtered in the context of this UID instead

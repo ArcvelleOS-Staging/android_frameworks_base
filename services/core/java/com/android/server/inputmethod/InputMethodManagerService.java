@@ -1762,12 +1762,27 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
         }
         InputMethodInfo originalImi = InputMethodSettingsRepository.get(userId).getMethodMap().get(selectedImeId);
         final int callingUid = Binder.getCallingUid();
-        String[] clientPackages = mContext.getPackageManager().getPackagesForUid(callingUid);
-        if (clientPackages != null && clientPackages.length > 0) {
-            if (ObscuraService.get().isPackageIsolated(
-                    clientPackages[0], UserHandle.getUserId(callingUid))) {
-                for (InputMethodInfo imi : InputMethodSettingsRepository.get(userId).getMethodList()) {
-                    if (imi.isSystem()) return imi;
+        if (!UserHandle.isCore(callingUid)) {
+            final int callingUserId = UserHandle.getUserId(callingUid);
+            String[] clientPackages = mContext.getPackageManager().getPackagesForUid(callingUid);
+            if (clientPackages != null && clientPackages.length > 0) {
+                boolean isolated = ObscuraService.get().isPackageIsolated(
+                        clientPackages[0], callingUserId);
+                boolean hideSelected = originalImi != null
+                        && !originalImi.getPackageName().equals(clientPackages[0])
+                        && ObscuraService.get().shouldHidePackageFromCaller(
+                                clientPackages[0], originalImi.getPackageName(), callingUserId);
+                if (isolated || hideSelected) {
+                    for (InputMethodInfo imi :
+                            InputMethodSettingsRepository.get(userId).getMethodList()) {
+                        if (imi.isSystem() && !ObscuraService.get().shouldHidePackageFromCaller(
+                                clientPackages[0], imi.getPackageName(), callingUserId)) {
+                            return imi;
+                        }
+                    }
+                    if (hideSelected) {
+                        return null;
+                    }
                 }
             }
         }
@@ -5965,10 +5980,6 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
         final String selectedImeId = settings.getSelectedInputMethod();
         final ComponentName selectedImeComponent = selectedImeId != null
                 ? InputMethodUtils.convertIdToComponentName(selectedImeId) : null;
-        if (selectedImeComponent != null
-                && selectedImeComponent.getPackageName().equals(targetPkgName)) {
-            return true;
-        }
         if (ObscuraService.get().isPackageIsolated(targetPkgName, userId)) {
             if (!UserHandle.isCore(callingUid)) {
                 String[] packages = mContext.getPackageManager().getPackagesForUid(callingUid);
@@ -5986,12 +5997,12 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
         }
 
         String[] callingPackages = mContext.getPackageManager().getPackagesForUid(callingUid);
-        if (callingPackages != null && callingPackages.length > 0) {
+        if (!UserHandle.isCore(callingUid) && callingPackages != null && callingPackages.length > 0) {
+            final int callingUserId = UserHandle.getUserId(callingUid);
             for (String callingPackage : callingPackages) {
                 if (callingPackage.equals(targetPkgName)) {
                     return true;
                 }
-                final int callingUserId = UserHandle.getUserId(callingUid);
                 if (ObscuraService.get().shouldHidePackageFromCaller(
                         callingPackage, targetPkgName, callingUserId)) {
                     return false;
@@ -6005,6 +6016,10 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
                     return false;
                 }
             }
+        }
+        if (selectedImeComponent != null
+                && selectedImeComponent.getPackageName().equals(targetPkgName)) {
+            return true;
         }
         final boolean canAccess = !mPackageManagerInternal.filterAppAccess(
                 targetPkgName, callingUid, userId);

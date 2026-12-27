@@ -56,7 +56,9 @@ interface IObscuraManager {
 
     void setAppConfig(String packageName, boolean hidden, boolean launcherHidden,
             boolean detached, boolean isolated, in int[] restrictedGids, boolean dataIsolation,
-            int scopeMode, in List<String> scopePackages, in List<String> spoofSettings);
+            int scopeMode, in List<String> scopePackages, in List<String> spoofSettings,
+            boolean whitelistKeepSystem);
     void importConfig(String config);
     String getConfig();
+    boolean isWhitelistKeepSystemApps(String packageName);
 }

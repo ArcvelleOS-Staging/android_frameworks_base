@@ -331,9 +331,27 @@ public class ObscuraManager {
     public void setAppConfig(@NonNull String packageName, boolean hidden, boolean launcherHidden,
             boolean detached, boolean isolated, @Nullable int[] restrictedGids, boolean dataIsolation,
             int scopeMode, @NonNull List<String> scopePackages, @NonNull List<String> spoofSettings) {
+        setAppConfig(packageName, hidden, launcherHidden, detached, isolated,
+                restrictedGids, dataIsolation, scopeMode, scopePackages, spoofSettings, true);
+    }
+
+    /** Saves all controls for one app in a single configuration write. */
+    public void setAppConfig(@NonNull String packageName, boolean hidden, boolean launcherHidden,
+            boolean detached, boolean isolated, @Nullable int[] restrictedGids, boolean dataIsolation,
+            int scopeMode, @NonNull List<String> scopePackages, @NonNull List<String> spoofSettings,
+            boolean whitelistKeepSystem) {
         try {
             mService.setAppConfig(packageName, hidden, launcherHidden, detached, isolated,
-                    restrictedGids, dataIsolation, scopeMode, scopePackages, spoofSettings);
+                    restrictedGids, dataIsolation, scopeMode, scopePackages, spoofSettings,
+                    whitelistKeepSystem);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    public boolean isWhitelistKeepSystemApps(@NonNull String packageName) {
+        try {
+            return mService.isWhitelistKeepSystemApps(packageName);
         } catch (RemoteException e) {
             throw e.rethrowFromSystemServer();
         }

@@ -44,6 +44,13 @@ public class ObscuraService extends IObscuraManager.Stub implements IObscuraServ
             "android.media",
             "android.uid.system",
             "android.uid.shell",
+            "android.uid.phone",
+            "android.uid.bluetooth",
+            "android.uid.nfc",
+            "android.uid.log",
+            "android.uid.se",
+            "android.uid.networkstack",
+            "android.uid.uwb",
             "android.uid.systemui",
             "com.android.shell",
             "com.android.launcher3",
@@ -53,13 +60,20 @@ public class ObscuraService extends IObscuraManager.Stub implements IObscuraServ
             "com.teslacoilsw.launcher",
             "com.actionlauncher.playstore",
             "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller",
+            "com.android.providers.blockednumber",
+            "com.android.providers.calendar",
+            "com.android.providers.contacts",
             "com.android.providers.downloads",
             "com.android.providers.downloads.ui",
             "com.android.providers.media",
             "com.android.providers.media.module",
             "com.android.providers.settings",
+            "com.android.providers.telephony",
+            "com.android.providers.userdictionary",
             "com.android.settings",
             "com.android.systemui",
+            "com.android.webview",
             "com.google.android.webview",
             "com.google.android.providers.media.module"
     );
@@ -378,11 +392,19 @@ public class ObscuraService extends IObscuraManager.Stub implements IObscuraServ
     @Override
     public void setAppConfig(String packageName, boolean hidden, boolean launcherHidden,
             boolean detached, boolean isolated, int[] restrictedGids, boolean dataIsolation,
-            int scopeMode, List<String> scopePackages, List<String> spoofSettings) {
+            int scopeMode, List<String> scopePackages, List<String> spoofSettings,
+            boolean whitelistKeepSystem) {
         AppControlController controller = controller();
         if (controller == null) throw new IllegalStateException("Obscura is not ready");
         controller.setAppConfig(packageName, hidden, launcherHidden, detached, isolated,
-                restrictedGids, dataIsolation, scopeMode, scopePackages, spoofSettings);
+                restrictedGids, dataIsolation, scopeMode, scopePackages, spoofSettings,
+                whitelistKeepSystem);
+    }
+
+    @Override
+    public boolean isWhitelistKeepSystemApps(String packageName) {
+        if (controller() == null) return true;
+        return controller().isWhitelistKeepSystemApps(packageName);
     }
 
     @Override
@@ -427,6 +449,13 @@ public class ObscuraService extends IObscuraManager.Stub implements IObscuraServ
     public boolean shouldHidePackageFromCaller(String callerPackage, String targetPackage, int userId) {
         AppControlController controller = controllerForUser(userId);
         return controller == null ? false : controller.shouldHidePackageFromCaller(callerPackage, targetPackage);
+    }
+
+    public boolean shouldHidePackageFromCaller(String callerPackage, String targetPackage,
+            boolean targetIsSystem, int userId) {
+        AppControlController controller = controllerForUser(userId);
+        return controller != null
+                && controller.shouldHidePackageFromCaller(callerPackage, targetPackage, targetIsSystem);
     }
 
     public boolean isSpoofSettingEnabled(String packageName, String settingKey, int userId) {

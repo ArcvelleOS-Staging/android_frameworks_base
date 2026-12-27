@@ -498,15 +498,29 @@ public class ComputerEngine implements Computer {
             "android.media",
             "android.uid.system",
             "android.uid.shell",
+            "android.uid.phone",
+            "android.uid.bluetooth",
+            "android.uid.nfc",
+            "android.uid.log",
+            "android.uid.se",
+            "android.uid.networkstack",
+            "android.uid.uwb",
             "android.uid.systemui",
             "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller",
+            "com.android.providers.blockednumber",
+            "com.android.providers.calendar",
+            "com.android.providers.contacts",
             "com.android.providers.downloads",
             "com.android.providers.downloads.ui",
             "com.android.providers.media",
             "com.android.providers.media.module",
             "com.android.providers.settings",
+            "com.android.providers.telephony",
+            "com.android.providers.userdictionary",
             "com.android.settings",
             "com.android.systemui",
+            "com.android.webview",
             "com.google.android.webview",
             "com.google.android.providers.media.module"
     );
@@ -552,6 +566,10 @@ public class ComputerEngine implements Computer {
             uid = getIsolatedOwner(uid);
         }
 
+        final PackageStateInternal targetPs = mSettings.getPackage(targetPackage);
+        final boolean targetIsSystem = targetPs != null && targetPs.isSystem();
+        final int callingUserId = UserHandle.getUserId(callingUid);
+
         final int appId = UserHandle.getAppId(uid);
         final Object obj = mSettings.getSettingBase(appId);
         if (obj instanceof PackageStateInternal) {
@@ -559,7 +577,8 @@ public class ComputerEngine implements Computer {
             if (callingPkg != null) {
                 if (PACKAGES_SHOULD_NOT_HIDE.contains(callingPkg)) return false;
                 if (callingPkg.equals(targetPackage)) return false;
-                return ObscuraService.get().shouldHidePackageFromCaller(callingPkg, targetPackage, UserHandle.getUserId(callingUid));
+                return ObscuraService.get().shouldHidePackageFromCaller(
+                        callingPkg, targetPackage, targetIsSystem, callingUserId);
             }
         } else if (obj instanceof SharedUserSetting) {
             final SharedUserSetting sus = (SharedUserSetting) obj;
@@ -575,7 +594,7 @@ public class ComputerEngine implements Computer {
                         if (PACKAGES_SHOULD_NOT_HIDE.contains(callingPkg)) return false;
                         if (callingPkg.equals(targetPackage)) return false;
                         hide |= ObscuraService.get().shouldHidePackageFromCaller(
-                                callingPkg, targetPackage, UserHandle.getUserId(callingUid));
+                                callingPkg, targetPackage, targetIsSystem, callingUserId);
                     }
                 }
                 return hide;
@@ -590,7 +609,28 @@ public class ComputerEngine implements Computer {
         if (PACKAGES_SHOULD_NOT_HIDE.contains(callingPkg)) return false;
         if (callingPkg.equals(targetPackage)) return false;
 
-        return ObscuraService.get().shouldHidePackageFromCaller(callingPkg, targetPackage, UserHandle.getUserId(callingUid));
+        return ObscuraService.get().shouldHidePackageFromCaller(
+                callingPkg, targetPackage, targetIsSystem, callingUserId);
+    }
+
+    private boolean shouldHideSharedUserFromCaller(int callingUid, SharedUserSetting sus,
+            int userId) {
+        if (sus == null || PACKAGES_SHOULD_NOT_HIDE.contains(sus.name)) {
+            return false;
+        }
+        final ArraySet<PackageStateInternal> packageStates =
+                (ArraySet<PackageStateInternal>) sus.getPackageStates();
+        if (packageStates != null) {
+            final int n = packageStates.size();
+            for (int index = 0; index < n; index++) {
+                final PackageStateInternal ps = packageStates.valueAt(index);
+                if (ps != null && ps.getUserStateOrDefault(userId).isInstalled()
+                        && shouldHideFromCaller(callingUid, ps.getPackageName())) {
+                    return true;
+                }
+            }
+        }
+        return shouldHideFromCaller(callingUid, sus.name);
     }
 
     private static final int SPOOF_INSTALL_DISABLED = 0;
@@ -4722,7 +4762,7 @@ public class ComputerEngine implements Computer {
             if (shouldFilterApplicationIncludingUninstalled(sus, callingUid, callingUserId)) {
                 return null;
             }
-            if (shouldHideFromCaller(callingUid, sus.name)) {
+            if (shouldHideSharedUserFromCaller(callingUid, sus, callingUserId)) {
                 return null;
             }
             return sus.name + ":" + sus.mAppId;
@@ -4764,7 +4804,7 @@ public class ComputerEngine implements Computer {
             if (obj instanceof SharedUserSetting) {
                 final SharedUserSetting sus = (SharedUserSetting) obj;
                 if (shouldFilterApplicationIncludingUninstalled(sus, callingUid, callingUserId)
-                        || shouldHideFromCaller(callingUid, sus.name)) {
+                        || shouldHideSharedUserFromCaller(callingUid, sus, callingUserId)) {
                     names[i] = null;
                 } else {
                     names[i] = "shared:" + sus.name;
