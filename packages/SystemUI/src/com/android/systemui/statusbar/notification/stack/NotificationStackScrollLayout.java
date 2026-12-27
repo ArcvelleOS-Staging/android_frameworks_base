@@ -215,6 +215,8 @@ public class NotificationStackScrollLayout
     private boolean mIsBeingDragged;
     private boolean mSendingTouchesToSceneFramework;
     private boolean mDownOnCard;
+    private boolean mDualShade;
+    private boolean mDownInShadeGap;
     private float mCardDownX;
     private float mCardDownY;
     private boolean mGestureReachedScroller;
@@ -4095,8 +4097,9 @@ public class NotificationStackScrollLayout
                     // This is the ONLY place mSendingTouchesToSceneFramework can become true.
                     mSendingTouchesToSceneFramework = handled;
                     mGestureReachedScroller = false;
-                    mDownOnCard = !onKeyguard() && getChildAtPosition(ev.getX(), ev.getY())
-                            instanceof ExpandableNotificationRow;
+                    mDownOnCard = !onKeyguard() && !mDownInShadeGap
+                            && getChildAtPosition(ev.getX(), ev.getY())
+                                    instanceof ExpandableNotificationRow;
                     mCardDownX = ev.getX();
                     mCardDownY = ev.getY();
 
@@ -4384,6 +4387,10 @@ public class NotificationStackScrollLayout
                 final int xDiff = Math.abs(x - mDownX);
                 final int yDiff = Math.abs(deltaY);
                 final float touchSlop = getTouchSlop(ev);
+                // In separate shades the scene also handles horizontal drags in empty space.
+                if (!mIsBeingDragged && mDownInShadeGap && xDiff > touchSlop && xDiff > yDiff) {
+                    setIsBeingDragged(true);
+                }
                 if (!mIsBeingDragged && yDiff > touchSlop && yDiff > xDiff) {
                     setIsBeingDragged(true);
                     if (deltaY > 0) {
@@ -4702,7 +4709,11 @@ public class NotificationStackScrollLayout
             mExpandedInThisMotion = false;
             mOnlyScrollingInThisMotion = !mScroller.isFinished();
             mDisallowScrollingInThisMotion = false;
-            mDisallowDismissInThisMotion = false;
+            // A swipe starting between rows must not pick up a card as it crosses it.
+            mDownInShadeGap = mDualShade && mIsExpanded && !onKeyguard()
+                    && getChildAtPosition(ev.getX(), ev.getY(), false /* requireMinHeight */,
+                            false /* ignoreDecors */, false /* ignoreWidth */) == null;
+            mDisallowDismissInThisMotion = mDownInShadeGap;
             mTouchIsClick = true;
             mInitialTouchX = ev.getX();
             mInitialTouchY = ev.getY();
@@ -6800,6 +6811,11 @@ public class NotificationStackScrollLayout
         if (split != mShouldUseSplitNotificationShade) {
             setSplitShade(split);
         }
+    }
+
+    @Override
+    public void setDualShade(boolean enabled) {
+        mDualShade = enabled;
     }
 
     @Override

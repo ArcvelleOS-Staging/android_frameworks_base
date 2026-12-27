@@ -59,6 +59,9 @@ interface NotificationScrollView {
     /** Sets whether the Split Shade layout is enabled. */
     fun setSplitShade(enabled: Boolean)
 
+    /** Whether notifications and Quick Settings occupy separate panels. */
+    fun setDualShade(enabled: Boolean)
+
     /** Alpha set on the placeholder composable. */
     fun setPlaceholderAlpha(alpha: Float)
 

@@ -293,6 +293,9 @@ constructor(
     val animationsEnabled
         get() = shadeInteractor.isShadeTouchable.dumpWhileCollecting("animationsEnabled")
 
+    val isDualShade: Flow<Boolean> =
+        shadeModeInteractor.shadeMode.map { it is ShadeMode.Dual }.distinctUntilChanged()
+
     /** Whether or not Split Shade is enabled. */
     val isSplitShade: Flow<Boolean> =
         shadeModeInteractor.shadeMode

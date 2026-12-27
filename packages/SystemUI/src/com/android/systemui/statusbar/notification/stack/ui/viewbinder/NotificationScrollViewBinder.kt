@@ -107,6 +107,7 @@ constructor(
                 }
             }
             launch { viewModel.isSplitShade.collectTraced { view.setSplitShade(it) } }
+            launch { viewModel.isDualShade.collectTraced { view.setDualShade(it) } }
             launch {
                 viewModel
                     .getLockscreenDisplayConfig(view::calculateMaxNotifications)
