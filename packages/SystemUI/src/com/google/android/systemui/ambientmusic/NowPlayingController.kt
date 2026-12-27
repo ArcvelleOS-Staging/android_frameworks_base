@@ -60,14 +60,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * Built-in Now Playing song recognition controller for non-Pixel devices. Requires no root or
  * Shizuku: captures a short audio clip on-demand (or optionally on lock screen wake), identifies
- * the song, shows it via [AmbientIndicationRepository], and saves it to
- * [Settings.Secure.NOW_PLAYING_HISTORY].
+ * the song, shows it via [AmbientIndicationRepository], and queues it for the companion.
  */
 @SysUISingleton
 class NowPlayingController
@@ -124,6 +122,20 @@ constructor(
     private var lastAutoDetectElapsedMs = 0L
     private val recognizing = AtomicBoolean(false)
 
+    // Keep history changes in arrival order, including clear and remove requests.
+    private val historyDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val history by lazy { NowPlayingHistory(context) }
+
+    private fun updateHistory(action: NowPlayingHistory.() -> Unit) {
+        scope.launch(historyDispatcher) {
+            try {
+                history.action()
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to update Now Playing history", e)
+            }
+        }
+    }
+
     private val saveLocalTrackRunnable = Runnable {
         val pending = pendingLocalTrack ?: return@Runnable
         pendingLocalTrack = null
@@ -139,32 +151,18 @@ constructor(
         }
         lastSavedLocalTrackKey = pending.trackKey
         val now = System.currentTimeMillis()
-        scope.launch {
-            val resolvedCover =
-                pending.song.coverArtUrl
-                    ?: withContext(Dispatchers.IO) {
-                        ShazamRecognizer.fetchCoverArtUrl(pending.song.title, pending.song.artist)
-                    }
-            val finalSong =
-                if (resolvedCover != null && resolvedCover != pending.song.coverArtUrl) {
-                    pending.song.copy(coverArtUrl = resolvedCover)
-                } else {
-                    pending.song
-                }
-            saveToHistory(finalSong, pending.displayTitle, now)
-            mainHandler.post {
-                broadcastState(
-                    state = STATE_FOUND,
-                    title = pending.displayTitle,
-                    rawTitle = finalSong.title,
-                    artist = finalSong.artist,
-                    album = finalSong.album,
-                    coverArtUrl = finalSong.coverArtUrl,
-                    url = pending.openUrl,
-                    timestamp = now,
-                )
-            }
-        }
+        // The app can fill in missing artwork. Never delay history behind a network request.
+        saveToHistory(pending.song, pending.displayTitle, now)
+        broadcastState(
+            state = STATE_FOUND,
+            title = pending.displayTitle,
+            rawTitle = pending.song.title,
+            artist = pending.song.artist,
+            album = pending.song.album,
+            coverArtUrl = pending.song.coverArtUrl,
+            url = pending.openUrl,
+            timestamp = now,
+        )
     }
 
     private val restoreIdleRunnable = Runnable {
@@ -316,17 +314,16 @@ constructor(
                             )
                         }
                         if (intent.getBooleanExtra(EXTRA_CLEAR_HISTORY, false)) {
-                            Settings.Secure.putStringForUser(
-                                resolver,
-                                Settings.Secure.NOW_PLAYING_HISTORY,
-                                "[]",
-                                UserHandle.USER_SYSTEM,
-                            )
-                            repository.clear()
+                            cancelPendingLocalTrackSave()
+                            updateHistory { clear() }
+                        } else if (intent.hasExtra(EXTRA_HISTORY_ACK)) {
+                            intent.getLongArrayExtra(EXTRA_HISTORY_ACK)?.let { ids ->
+                                updateHistory { acknowledge(ids) }
+                            }
                         } else if (intent.hasExtra(EXTRA_REMOVE_TIMESTAMPS)) {
                             val removeTs = intent.getLongArrayExtra(EXTRA_REMOVE_TIMESTAMPS)
                             if (removeTs != null && removeTs.isNotEmpty()) {
-                                removeHistoryTimestamps(removeTs)
+                                updateHistory { remove(removeTs) }
                             }
                         }
                     }
@@ -362,14 +359,16 @@ constructor(
                 isSleeping = true
                 consecutiveScreenOffMisses = 0
                 mainHandler.removeCallbacks(autoDetectRunnable)
-                if (enabled && screenOffAutoDetect && !isInCall()) {
+                if (enabled && screenOffAutoDetect && activeLocalTrackKey == null && !isInCall()) {
                     scheduleScreenOffPoll(SCREEN_OFF_INITIAL_DELAY_MS)
                 }
             }
         }
 
     private fun setEnabled(value: Boolean) {
+        val wasEnabled = enabled
         enabled = value && available()
+        if (enabled && !wasEnabled) updateHistory { publish(refresh = true) }
         syncMediaSessionListener()
         if (!enabled) {
             mainHandler.removeCallbacks(restoreIdleRunnable)
@@ -867,7 +866,20 @@ constructor(
     private fun syncMediaSessionListener() {
         val msm = mediaSessionManager ?: return
         val shouldListen = enabled && showLockScreenMedia
-        if (shouldListen && !mediaListenerRegistered) {
+        if (shouldListen && mediaListenerRegistered) {
+            // The settings collectors can start after the first playback callback.
+            if (
+                (autoDetect || screenOffAutoDetect) &&
+                    activeLocalTrackKey != null &&
+                    activeLocalTrackKey != lastSavedLocalTrackKey &&
+                    pendingLocalTrack == null
+            ) {
+                displayedLocalDisplayKey = null
+                refreshActiveMedia()
+            }
+            return
+        }
+        if (shouldListen) {
             try {
                 msm.addOnActiveSessionsChangedListener(sessionsChangedListener, null, mainHandler)
                 mediaListenerRegistered = true
@@ -971,6 +983,11 @@ constructor(
                 cancelPendingLocalTrackSave()
                 activeLocalTrackKey = null
                 displayedLocalDisplayKey = null
+                // A long session can outlast the screen-off retry window.
+                if (isSleeping && screenOffAutoDetect) {
+                    consecutiveScreenOffMisses = 0
+                    scheduleScreenOffPoll(SCREEN_OFF_INITIAL_DELAY_MS)
+                }
                 if (!recognizing.get()) {
                     mainHandler.removeCallbacks(restoreIdleRunnable)
                     mainHandler.postDelayed(restoreIdleRunnable, RESULT_TTL_MS)
@@ -997,6 +1014,9 @@ constructor(
 
         val trackKey = "${title.lowercase()}|${artist.lowercase()}"
         val displayKey = "$trackKey|${album.orEmpty().lowercase()}"
+        if (activeLocalTrackKey == null && isSleeping) {
+            cancelScreenOffPoll()
+        }
         activeLocalTrackKey = trackKey
         mainHandler.removeCallbacks(autoDetectRunnable)
         if (recognizing.get() || displayKey == displayedLocalDisplayKey) {
@@ -1330,75 +1350,17 @@ constructor(
     }
 
     private fun saveToHistory(song: RecognizedSong, displayTitle: String, timestamp: Long) {
-        scope.launch(Dispatchers.IO) {
-            try {
-                val resolver = context.contentResolver
-                val existing =
-                    Settings.Secure.getStringForUser(
-                        resolver,
-                        Settings.Secure.NOW_PLAYING_HISTORY,
-                        UserHandle.USER_SYSTEM,
-                    )
-                val oldArray =
-                    if (!existing.isNullOrBlank()) {
-                        try {
-                            JSONArray(existing)
-                        } catch (_: Exception) {
-                            JSONArray()
-                        }
-                    } else {
-                        JSONArray()
-                    }
-
-                var wasFavorite = false
-                for (i in 0 until oldArray.length()) {
-                    val item = oldArray.optJSONObject(i) ?: continue
-                    if (
-                        (item.optString("title") == displayTitle ||
-                            item.optString("title") == song.title) &&
-                            item.optString("artist") == song.artist
-                    ) {
-                        wasFavorite = item.optBoolean("favorite", false)
-                        break
-                    }
-                }
-
-                val newArray = JSONArray()
-                val newEntry =
-                    JSONObject()
-                        .put("title", displayTitle)
-                        .put("rawTitle", song.title)
-                        .put("artist", song.artist)
-                        .put("album", song.album ?: "")
-                        .put("coverArt", song.coverArtUrl ?: "")
-                        .put("url", song.url ?: "")
-                        .put("favorite", wasFavorite)
-                        .put("timestamp", timestamp)
-                newArray.put(newEntry)
-
-                for (i in 0 until oldArray.length()) {
-                    if (newArray.length() >= MAX_HISTORY_ITEMS) break
-                    val item = oldArray.optJSONObject(i) ?: continue
-                    if (
-                        i == 0 &&
-                            (item.optString("title") == displayTitle ||
-                                item.optString("title") == song.title) &&
-                            item.optString("artist") == song.artist
-                    ) {
-                        continue
-                    }
-                    newArray.put(item)
-                }
-
-                Settings.Secure.putStringForUser(
-                    resolver,
-                    Settings.Secure.NOW_PLAYING_HISTORY,
-                    newArray.toString(),
-                    UserHandle.USER_SYSTEM,
-                )
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to save Now Playing history", e)
-            }
+        updateHistory {
+            append(
+                JSONObject()
+                    .put("title", displayTitle)
+                    .put("rawTitle", song.title)
+                    .put("artist", song.artist)
+                    .put("album", song.album.orEmpty())
+                    .put("coverArt", song.coverArtUrl.orEmpty())
+                    .put("url", song.url.orEmpty())
+                    .put("timestamp", timestamp)
+            )
         }
     }
 
@@ -1408,38 +1370,6 @@ constructor(
         } catch (_: SecurityException) {
             false
         }
-
-    private fun removeHistoryTimestamps(timestamps: LongArray) {
-        val tsSet = timestamps.toHashSet()
-        scope.launch(Dispatchers.IO) {
-            try {
-                val resolver = context.contentResolver
-                val existing =
-                    Settings.Secure.getStringForUser(
-                        resolver,
-                        Settings.Secure.NOW_PLAYING_HISTORY,
-                        UserHandle.USER_SYSTEM,
-                    )
-                if (existing.isNullOrBlank()) return@launch
-                val oldArray = JSONArray(existing)
-                val newArray = JSONArray()
-                for (i in 0 until oldArray.length()) {
-                    val item = oldArray.optJSONObject(i) ?: continue
-                    if (item.optLong("timestamp", -1L) !in tsSet) {
-                        newArray.put(item)
-                    }
-                }
-                Settings.Secure.putStringForUser(
-                    resolver,
-                    Settings.Secure.NOW_PLAYING_HISTORY,
-                    newArray.toString(),
-                    UserHandle.USER_SYSTEM,
-                )
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to prune Now Playing history", e)
-            }
-        }
-    }
 
     companion object {
         private const val TAG = "NowPlayingController"
@@ -1494,7 +1424,7 @@ constructor(
         private const val PROXIMITY_CHECK_TIMEOUT_MS = 400L
         private val SCREEN_OFF_BACKOFF_STEPS_MS =
             longArrayOf(90_000L, 90_000L, 180_000L, 180_000L, 300_000L, 300_000L)
-        private const val MAX_HISTORY_ITEMS = 50
+        private const val EXTRA_HISTORY_ACK = "history_ack_ids"
         private val NON_MUSIC_EXACT_PACKAGES =
             setOf(
                 "com.twitter.android",
