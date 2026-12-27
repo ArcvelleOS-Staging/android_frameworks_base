@@ -990,7 +990,7 @@ constructor(
                 }
                 if (!recognizing.get()) {
                     mainHandler.removeCallbacks(restoreIdleRunnable)
-                    mainHandler.postDelayed(restoreIdleRunnable, RESULT_TTL_MS)
+                    mainHandler.postDelayed(restoreIdleRunnable, LOCAL_HANDOFF_MS)
                 }
             }
             return
@@ -1414,6 +1414,7 @@ constructor(
         private const val REQUEST_CODE_RECOGNIZE = 9101
         private const val REQUEST_CODE_OPEN_SONG = 9102
         private const val REQUEST_CODE_SCREEN_OFF_POLL = 9103
+        private const val LOCAL_HANDOFF_MS = 500L
         private const val RESULT_TTL_MS = 7_000L
         private const val NO_MATCH_TTL_MS = 3_500L
         private const val AUTO_DETECT_DELAY_MS = 800L
