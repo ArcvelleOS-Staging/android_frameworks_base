@@ -37,6 +37,7 @@ import com.android.systemui.statusbar.notification.collection.EntryAdapter
 import com.android.systemui.statusbar.notification.domain.interactor.SeenNotificationsInteractor
 import com.android.systemui.statusbar.notification.row.ExpandableNotificationRow
 import com.android.systemui.statusbar.notification.row.ExpandableView
+import com.android.systemui.statusbar.notification.stack.domain.interactor.SharedNotificationContainerInteractor
 import com.android.systemui.statusbar.policy.ResourcesSplitShadeStateController
 import com.android.systemui.testKosmos
 import com.android.systemui.util.mockito.any
@@ -49,6 +50,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when` as whenever
 import org.mockito.MockitoAnnotations
 
@@ -62,6 +65,7 @@ class NotificationStackSizeCalculatorTest : SysuiTestCase() {
     @Mock private lateinit var mediaDataManager: MediaDataManager
     @Mock private lateinit var stackLayout: NotificationStackScrollLayout
     @Mock private lateinit var seenNotificationsInteractor: SeenNotificationsInteractor
+    @Mock private lateinit var containerInteractor: SharedNotificationContainerInteractor
 
     private val testableResources = mContext.orCreateTestableResources
     private val kosmos = testKosmos()
@@ -92,8 +96,22 @@ class NotificationStackSizeCalculatorTest : SysuiTestCase() {
                 ResourcesSplitShadeStateController(),
                 shadeModeInteractor,
                 seenNotificationsInteractor = seenNotificationsInteractor,
+                sharedNotificationContainerInteractor = containerInteractor,
                 scope = testScope,
             )
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_NOTIFICATION_MINIMALISM)
+    fun compactMode_refreshesStackWhenSettingChanges() {
+        testScope.testScheduler.runCurrent()
+        compactMode.value = true
+        testScope.testScheduler.runCurrent()
+        verify(containerInteractor).notificationsInStackChangedInstant()
+
+        compactMode.value = false
+        testScope.testScheduler.runCurrent()
+        verify(containerInteractor, times(2)).notificationsInStackChangedInstant()
     }
 
     @Test

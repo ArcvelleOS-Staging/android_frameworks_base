@@ -34,6 +34,7 @@ import com.android.systemui.statusbar.notification.domain.interactor.SeenNotific
 import com.android.systemui.statusbar.notification.row.ExpandableNotificationRow
 import com.android.systemui.statusbar.notification.row.ExpandableView
 import com.android.systemui.statusbar.notification.shared.NotificationMinimalism
+import com.android.systemui.statusbar.notification.stack.domain.interactor.SharedNotificationContainerInteractor
 import com.android.systemui.statusbar.policy.SplitShadeStateController
 import com.android.systemui.util.Compile
 import com.android.systemui.util.children
@@ -66,6 +67,7 @@ constructor(
     private val splitShadeStateController: SplitShadeStateController,
     private val shadeModeInteractor: ShadeModeInteractor,
     private val seenNotificationsInteractor: SeenNotificationsInteractor,
+    private val sharedNotificationContainerInteractor: SharedNotificationContainerInteractor,
     @Application private val scope: CoroutineScope,
 ) {
 
@@ -363,6 +365,7 @@ constructor(
         seenNotificationsInteractor.isLockScreenNotificationMinimalismEnabled().collectLatest {
             if (it != minimalismSettingEnabled) {
                 minimalismSettingEnabled = it
+                sharedNotificationContainerInteractor.notificationsInStackChangedInstant()
             }
             Log.i(TAG, "minimalismSettingEnabled: $minimalismSettingEnabled")
         }

@@ -22,6 +22,7 @@ import com.android.systemui.plugins.statusbar.statusBarStateController
 import com.android.systemui.shade.domain.interactor.shadeModeInteractor
 import com.android.systemui.statusbar.lockscreenShadeTransitionController
 import com.android.systemui.statusbar.notification.domain.interactor.seenNotificationsInteractor
+import com.android.systemui.statusbar.notification.stack.domain.interactor.sharedNotificationContainerInteractor
 import com.android.systemui.statusbar.policy.splitShadeStateController
 import org.mockito.kotlin.mock
 
@@ -35,6 +36,7 @@ val Kosmos.notificationStackSizeCalculator by
             splitShadeStateController = splitShadeStateController,
             shadeModeInteractor = shadeModeInteractor,
             seenNotificationsInteractor = seenNotificationsInteractor,
+            sharedNotificationContainerInteractor = sharedNotificationContainerInteractor,
             scope = mock(),
         )
     }
