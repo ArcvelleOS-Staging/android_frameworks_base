@@ -407,9 +407,11 @@ constructor(
             )
         }
         context.registerReceiver(lifecycle, packages, Context.RECEIVER_NOT_EXPORTED)
-        context.registerReceiver(
-            lifecycle, IntentFilter(Intent.ACTION_USER_SWITCHED), Context.RECEIVER_NOT_EXPORTED,
-        )
+        // The companion's launcher activity may be unavailable during Direct Boot.
+        val users = IntentFilter(Intent.ACTION_USER_SWITCHED).apply {
+            addAction(Intent.ACTION_USER_UNLOCKED)
+        }
+        context.registerReceiver(lifecycle, users, Context.RECEIVER_NOT_EXPORTED)
         val filter =
             IntentFilter().apply {
                 addAction(ACTION_RECOGNIZE)
