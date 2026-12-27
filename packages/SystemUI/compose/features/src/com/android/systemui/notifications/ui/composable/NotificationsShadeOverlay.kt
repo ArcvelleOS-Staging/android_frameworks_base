@@ -16,13 +16,17 @@
 
 package com.android.systemui.notifications.ui.composable
 
+import android.util.TypedValue
+import android.view.ContextThemeWrapper
+import android.view.Gravity
+import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -31,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
@@ -40,6 +45,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.UserAction
@@ -49,13 +55,11 @@ import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.internal.jank.InteractionJankMonitor
 import com.android.systemui.blur.ui.composable.blur
 import com.android.systemui.dagger.SysUISingleton
-import com.android.systemui.keyguard.ui.composable.elements.LockscreenElements
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.notifications.intelligence.rules.shared.NmContextualDisplayLaunch
 import com.android.systemui.notifications.intelligence.rules.ui.viewmodel.NotificationRulesParentViewModel
 import com.android.systemui.notifications.ui.viewmodel.NotificationsShadeOverlayActionsViewModel
 import com.android.systemui.notifications.ui.viewmodel.NotificationsShadeOverlayContentViewModel
-import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
 import com.android.systemui.qs.ui.composable.SceneTileOptions
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
@@ -66,6 +70,7 @@ import com.android.systemui.shade.ui.composable.ChipHighlightModel
 import com.android.systemui.shade.ui.composable.OverlayShade
 import com.android.systemui.shade.ui.composable.OverlayShadeHeader
 import com.android.systemui.statusbar.notification.stack.ui.view.NotificationScrollView
+import com.android.systemui.statusbar.policy.Clock
 import dagger.Lazy
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -77,7 +82,6 @@ constructor(
     private val actionsViewModelFactory: NotificationsShadeOverlayActionsViewModel.Factory,
     private val contentViewModelFactory: NotificationsShadeOverlayContentViewModel.Factory,
     private val notificationRulesParentViewModelFactory: NotificationRulesParentViewModel.Factory,
-    private val lockscreenElements: LockscreenElements,
     private val shadeSession: SaveableSession,
     private val stackScrollView: Lazy<NotificationScrollView>,
     private val jankMonitor: InteractionJankMonitor,
@@ -191,20 +195,12 @@ constructor(
                         }
                 ) {
                     if (isFullWidth) {
-                        Box(
-                            Modifier.padding(
-                                start = notificationStackPadding,
-                                end = notificationStackPadding,
-                                bottom = 8.dp,
-                            )
-                        ) {
-                            with(lockscreenElements) {
-                                LockscreenElement(
-                                    LockscreenElementKeys.Clock.Small,
-                                    Modifier.height(88.dp),
-                                )
-                            }
-                        }
+                        NotificationShadeClock(
+                            Modifier.fillMaxWidth()
+                                .padding(horizontal = notificationStackPadding)
+                                .padding(bottom = 8.dp)
+                                .height(88.dp)
+                        )
                     }
 
                     val stackScrollView = stackScrollView.get()
@@ -231,6 +227,27 @@ constructor(
             }
         }
     }
+}
+
+// The lock screen can still be composed underneath the overlay. Sharing its movable
+// clock view can leave this header empty until the next lock screen update.
+@Composable
+private fun NotificationShadeClock(modifier: Modifier) {
+    val color = MaterialTheme.colorScheme.primary.toArgb()
+    AndroidView(
+        factory = { context ->
+            Clock(ContextThemeWrapper(context, R.style.Theme_SystemUI_QuickSettings_Header), null)
+                .apply {
+                    setShouldApplyPadding(false)
+                    isSingleLine = true
+                    textDirection = View.TEXT_DIRECTION_LOCALE
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    setAutoSizeTextTypeUniformWithConfiguration(24, 72, 1, TypedValue.COMPLEX_UNIT_SP)
+                }
+        },
+        update = { it.setTextColor(color) },
+        modifier = modifier,
+    )
 }
 
 object NotificationsShade {
