@@ -50,8 +50,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-// Preserve the per-user preference across upgrades.
-private const val QS_BOUNCE_EFFECT = "qs_bounce_effect"
+// The old fade preference must not opt users into motion on upgrade.
+private const val QS_PANEL_BOUNCE = "qs_panel_bounce"
 
 internal data class SceneQsOptions(
     val brightness: Int = 1,
@@ -63,7 +63,7 @@ internal data class SceneQsOptions(
     val singleTone: Boolean = false,
     val alternateColor: Boolean = false,
     val useSystemIconShape: Boolean = false,
-    val earlyShadeFades: Boolean = false,
+    val panelBounce: Boolean = false,
 )
 
 private fun optionsForUser(context: Context, user: Int) = callbackFlow<Unit> {
@@ -83,7 +83,7 @@ private fun optionsForUser(context: Context, user: Int) = callbackFlow<Unit> {
             Settings.System.SINGLE_QS_TONE_ENABLED,
             Settings.System.QS_TILE_ALTERNATE_COLOR,
             QS_USE_SYSTEM_ICON_SHAPE,
-            QS_BOUNCE_EFFECT,
+            QS_PANEL_BOUNCE,
         ).forEach {
             resolver.registerContentObserver(Settings.System.getUriFor(it), false, observer, user)
         }
@@ -113,7 +113,7 @@ private fun optionsForUser(context: Context, user: Int) = callbackFlow<Unit> {
         singleTone = system(Settings.System.SINGLE_QS_TONE_ENABLED) == 1,
         alternateColor = system(Settings.System.QS_TILE_ALTERNATE_COLOR) == 1,
         useSystemIconShape = system(QS_USE_SYSTEM_ICON_SHAPE) == 1,
-        earlyShadeFades = system(QS_BOUNCE_EFFECT) == 1,
+        panelBounce = system(QS_PANEL_BOUNCE) == 1,
     )
 }.catch { error ->
     if (error !is SecurityException) throw error
@@ -138,8 +138,8 @@ constructor(
             .flowOn(dispatcher)
             .stateIn(scope, SharingStarted.Eagerly, SceneQsOptions())
 
-    val useEarlyShadeFades: Boolean
-        get() = options.value.earlyShadeFades
+    val isPanelBounceEnabled: Boolean
+        get() = options.value.panelBounce
 }
 
 internal val LocalSceneQsOptions = compositionLocalOf { SceneQsOptions() }

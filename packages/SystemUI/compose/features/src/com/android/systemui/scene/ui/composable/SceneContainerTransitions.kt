@@ -78,7 +78,7 @@ import com.android.systemui.shade.ui.composable.Shade
  */
 class SceneContainerTransitions(
     // Read once when constructing each gesture's spec, including reversed transitions.
-    private val useEarlyShadeFades: () -> Boolean = { false },
+    private val isPanelBounceEnabled: () -> Boolean = { false },
 ) : SceneContainerTransitionsBuilder {
     override fun build(
         shadeExpansionMotion: VerticalExpandContainerSpec,
@@ -428,7 +428,7 @@ class SceneContainerTransitions(
                 dreamToNotificationsShadeTransition(
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
-                    earlyFades = useEarlyShadeFades(),
+                    panelBounce = isPanelBounceEnabled(),
                 )
             }
             from(
@@ -440,7 +440,7 @@ class SceneContainerTransitions(
                 dreamToQuickSettingsShadeTransition(
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
-                    earlyFades = useEarlyShadeFades(),
+                    panelBounce = isPanelBounceEnabled(),
                 )
             }
             from(
@@ -453,7 +453,7 @@ class SceneContainerTransitions(
                     dreamToNotificationsShadeTransition(
                         shadeExpansionMotion = shadeExpansionMotion,
                         revealHaptics = revealHaptics,
-                        earlyFades = useEarlyShadeFades(),
+                        panelBounce = isPanelBounceEnabled(),
                     )
                 }
             }
@@ -467,7 +467,7 @@ class SceneContainerTransitions(
                     dreamToQuickSettingsShadeTransition(
                         shadeExpansionMotion = shadeExpansionMotion,
                         revealHaptics = revealHaptics,
-                        earlyFades = useEarlyShadeFades(),
+                        panelBounce = isPanelBounceEnabled(),
                     )
                 }
             }
@@ -520,7 +520,7 @@ class SceneContainerTransitions(
                     enableSharedElements = true,
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
-                    earlyFades = useEarlyShadeFades(),
+                    panelBounce = isPanelBounceEnabled(),
                 )
             }
             from(
@@ -534,7 +534,7 @@ class SceneContainerTransitions(
                         shadeExpansionMotion = shadeExpansionMotion,
                         enableSharedElements = false,
                         revealHaptics = revealHaptics,
-                        earlyFades = useEarlyShadeFades(),
+                        panelBounce = isPanelBounceEnabled(),
                     )
                 }
             }
@@ -548,7 +548,7 @@ class SceneContainerTransitions(
                     shadeExpansionMotion = shadeExpansionMotion,
                     enableSharedElements = false,
                     revealHaptics = revealHaptics,
-                    earlyFades = useEarlyShadeFades(),
+                    panelBounce = isPanelBounceEnabled(),
                 )
             }
             from(
@@ -560,7 +560,7 @@ class SceneContainerTransitions(
                 toQuickSettingsShadeTransition(
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
-                    earlyFades = useEarlyShadeFades(),
+                    panelBounce = isPanelBounceEnabled(),
                 )
             }
             from(
@@ -573,7 +573,7 @@ class SceneContainerTransitions(
                     toQuickSettingsShadeTransition(
                         shadeExpansionMotion = shadeExpansionMotion,
                         revealHaptics = revealHaptics,
-                        earlyFades = useEarlyShadeFades(),
+                        panelBounce = isPanelBounceEnabled(),
                     )
                 }
             }
@@ -590,7 +590,7 @@ class SceneContainerTransitions(
                     enableSharedElements = false,
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
-                    earlyFades = useEarlyShadeFades(),
+                    panelBounce = isPanelBounceEnabled(),
                 )
             }
             from(
@@ -604,7 +604,7 @@ class SceneContainerTransitions(
                     durationScale = 0.9,
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
-                    earlyFades = useEarlyShadeFades(),
+                    panelBounce = isPanelBounceEnabled(),
                 )
             }
             from(
@@ -617,7 +617,7 @@ class SceneContainerTransitions(
                     useSharedElementTransitions = true,
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
-                    earlyFades = useEarlyShadeFades(),
+                    panelBounce = isPanelBounceEnabled(),
                 )
             }
             from(
@@ -632,7 +632,7 @@ class SceneContainerTransitions(
                     useSharedElementTransitions = true,
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
-                    earlyFades = useEarlyShadeFades(),
+                    panelBounce = isPanelBounceEnabled(),
                 )
             }
             from(
@@ -644,7 +644,7 @@ class SceneContainerTransitions(
                 lockscreenToQuickSettingsOverlayTransition(
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
-                    earlyFades = useEarlyShadeFades(),
+                    panelBounce = isPanelBounceEnabled(),
                 )
             }
             from(
@@ -658,7 +658,7 @@ class SceneContainerTransitions(
                     durationScale = 0.9,
                     shadeExpansionMotion = shadeExpansionMotion,
                     revealHaptics = revealHaptics,
-                    earlyFades = useEarlyShadeFades(),
+                    panelBounce = isPanelBounceEnabled(),
                 )
             }
             from(
@@ -672,7 +672,7 @@ class SceneContainerTransitions(
                         useSharedElementTransitions = false,
                         shadeExpansionMotion = shadeExpansionMotion,
                         revealHaptics = revealHaptics,
-                        earlyFades = useEarlyShadeFades(),
+                        panelBounce = isPanelBounceEnabled(),
                     )
                 }
             }
@@ -689,7 +689,7 @@ class SceneContainerTransitions(
                         useSharedElementTransitions = false,
                         shadeExpansionMotion = shadeExpansionMotion,
                         revealHaptics = revealHaptics,
-                        earlyFades = useEarlyShadeFades(),
+                        panelBounce = isPanelBounceEnabled(),
                     )
                 }
             }
@@ -703,7 +703,7 @@ class SceneContainerTransitions(
                     lockscreenToQuickSettingsOverlayTransition(
                         shadeExpansionMotion = shadeExpansionMotion,
                         revealHaptics = revealHaptics,
-                        earlyFades = useEarlyShadeFades(),
+                        panelBounce = isPanelBounceEnabled(),
                     )
                 }
             }
@@ -719,7 +719,7 @@ class SceneContainerTransitions(
                         durationScale = 0.9,
                         shadeExpansionMotion = shadeExpansionMotion,
                         revealHaptics = revealHaptics,
-                        earlyFades = useEarlyShadeFades(),
+                        panelBounce = isPanelBounceEnabled(),
                     )
                 }
             }

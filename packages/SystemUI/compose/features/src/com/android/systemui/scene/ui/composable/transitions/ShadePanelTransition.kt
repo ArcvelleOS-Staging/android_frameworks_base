@@ -21,7 +21,6 @@ import com.android.compose.animation.scene.Edge
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.compose.animation.scene.UserActionDistance
-import com.android.compose.animation.scene.mechanics.VerticalContainerRevealFlag
 import com.android.compose.animation.scene.reveal.ContainerRevealHaptics
 import com.android.compose.animation.scene.reveal.verticalContainerReveal
 import com.android.mechanics.behavior.VerticalExpandContainerSpec
@@ -34,7 +33,7 @@ internal fun TransitionBuilder.shadePanelTransition(
     durationScale: Double,
     motionSpec: VerticalExpandContainerSpec,
     haptics: ContainerRevealHaptics,
-    useMechanics: Boolean = VerticalContainerRevealFlag.isEnabled,
+    useMechanics: Boolean,
 ) {
     val dismissing = !motionSpec.isFloating && transition.toContent == Scenes.Gone
     val duration = if (dismissing) DismissDuration else RevealDuration

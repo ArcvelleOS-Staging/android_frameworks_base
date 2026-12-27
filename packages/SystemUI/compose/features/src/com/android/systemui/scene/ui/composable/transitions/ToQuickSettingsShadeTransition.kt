@@ -25,23 +25,18 @@ fun TransitionBuilder.toQuickSettingsShadeTransition(
     durationScale: Double = 1.0,
     shadeExpansionMotion: VerticalExpandContainerSpec,
     revealHaptics: ContainerRevealHaptics,
-    earlyFades: Boolean = false,
+    panelBounce: Boolean = false,
 ) {
     shadePanelTransition(
         panel = QuickSettingsShade.Elements.Panel,
         durationScale = durationScale,
         motionSpec = shadeExpansionMotion,
         haptics = revealHaptics,
-        useMechanics = true,
+        useMechanics = shadeExpansionMotion.isFloating || panelBounce,
     )
 
-    if (earlyFades) {
-        fractionRange(start = .1f, end = 0.2f) { fade(QuickSettingsShade.Elements.StatusBar) }
-        fractionRange(start = .15f, end = 0.25f) { fade(QuickSettingsShade.Elements.Header) }
-    } else {
-        fractionRange(start = .5f) {
-            fade(QuickSettingsShade.Elements.StatusBar)
-            fade(QuickSettingsShade.Elements.Header)
-        }
+    fractionRange(start = .5f) {
+        fade(QuickSettingsShade.Elements.StatusBar)
+        fade(QuickSettingsShade.Elements.Header)
     }
 }

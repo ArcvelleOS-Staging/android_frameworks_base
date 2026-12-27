@@ -29,7 +29,7 @@ fun TransitionBuilder.toNotificationsShadeTransition(
     enableSharedElements: Boolean,
     shadeExpansionMotion: VerticalExpandContainerSpec,
     revealHaptics: ContainerRevealHaptics,
-    earlyFades: Boolean = false,
+    panelBounce: Boolean = false,
 ) {
     // Ensure the shared elements aren't clipped by the shade outline during the transition from
     // lockscreen.
@@ -54,14 +54,9 @@ fun TransitionBuilder.toNotificationsShadeTransition(
         durationScale = durationScale,
         motionSpec = shadeExpansionMotion,
         haptics = revealHaptics,
+        useMechanics = !shadeExpansionMotion.isFloating && panelBounce,
     )
 
-    if (earlyFades) {
-        fractionRange(start = .1f, end = 0.2f) { fade(NotificationsShade.Elements.StatusBar) }
-        fractionRange(start = .25f, end = 0.33f) { fade(LockscreenElementKeys.Clock.Small) }
-        fractionRange(start = .33f, end = 0.5f) { fade(Notifications.Elements.StackPlaceholder) }
-    } else {
-        fractionRange(start = .16f, end = 0.8f) { fade(NotificationsShade.Elements.StatusBar) }
-        fractionRange(start = .33f, end = 0.8f) { fade(Notifications.Elements.StackPlaceholder) }
-    }
+    fractionRange(start = .16f, end = 0.8f) { fade(NotificationsShade.Elements.StatusBar) }
+    fractionRange(start = .33f, end = 0.8f) { fade(Notifications.Elements.StackPlaceholder) }
 }

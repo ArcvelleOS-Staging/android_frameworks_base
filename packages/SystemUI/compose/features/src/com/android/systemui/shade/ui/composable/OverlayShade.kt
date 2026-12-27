@@ -42,8 +42,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
@@ -90,7 +92,8 @@ fun ContentScope.OverlayShade(
         }
 
     // In single tone the panel and the area outside it share one background.
-    val singleTone = LocalSceneQsOptions.current.singleTone
+    val options = LocalSceneQsOptions.current
+    val singleTone = options.singleTone
     val background = Colors.panelBackground(enableTransparency, withScrim = singleTone)
     // The scrim fades separately. Cover the moving panel until the scrim is opaque.
     val coverPanel =
@@ -112,7 +115,9 @@ fun ContentScope.OverlayShade(
                 backgroundColor = if (singleTone && !coverPanel) Color.Transparent else background,
                 spec = panelSpec,
                 modifier =
-                    Modifier.overscroll(verticalOverscrollEffect)
+                    Modifier.thenIf(!isFullWidth || options.panelBounce) {
+                            Modifier.overscroll(verticalOverscrollEffect)
+                        }
                         .element(panelElement)
                         .thenIf(TileRevealFlag.isEnabled) {
                             Modifier.motionDriver(
@@ -155,10 +160,21 @@ fun ContentScope.OverlayShade(
                                 // Make sure that this layout node has the same size than when we
                                 // are at rest.
                                 val widthAtRest = lookaheadSize.width
-                                val fixedWidthConstraints =
-                                    constraints.copy(minWidth = widthAtRest, maxWidth = widthAtRest)
-                                measurable.measure(fixedWidthConstraints).run {
-                                    layout(width, height) { place(IntOffset.Zero) }
+                                // Keep the clock and toolbar at their resting positions even
+                                // before the panel is tall enough to show them in full.
+                                val contentConstraints =
+                                    if (isFullWidth) {
+                                        Constraints.fixed(widthAtRest, lookaheadSize.height)
+                                    } else {
+                                        constraints.copy(
+                                            minWidth = widthAtRest,
+                                            maxWidth = widthAtRest,
+                                        )
+                                    }
+                                measurable.measure(contentConstraints).run {
+                                    layout(width, constraints.constrainHeight(height)) {
+                                        place(IntOffset.Zero)
+                                    }
                                 }
                             }
                     ) {

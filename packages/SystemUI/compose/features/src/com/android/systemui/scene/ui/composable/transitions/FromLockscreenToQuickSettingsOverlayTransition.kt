@@ -24,13 +24,13 @@ fun TransitionBuilder.lockscreenToQuickSettingsOverlayTransition(
     durationScale: Double = 1.0,
     shadeExpansionMotion: VerticalExpandContainerSpec,
     revealHaptics: ContainerRevealHaptics,
-    earlyFades: Boolean = false,
+    panelBounce: Boolean = false,
 ) {
     lockscreenFadeOutTransition(durationScale = durationScale)
     toQuickSettingsShadeTransition(
         durationScale = durationScale,
         shadeExpansionMotion = shadeExpansionMotion,
         revealHaptics = revealHaptics,
-        earlyFades = earlyFades,
+        panelBounce = panelBounce,
     )
 }

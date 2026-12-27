@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -270,7 +271,12 @@ private fun ContentScope.QuickSettingsScene(
         NestedSceneTransitionLayout(
             state = sceneState,
             debugName = "QuickSettingsScene",
-            modifier = Modifier.fillMaxSize(),
+            modifier =
+                Modifier.fillMaxSize().thenIf(
+                    LocalSceneQsOptions.current.panelBounce && !viewModel.qsContainerViewModel.isEditing
+                ) {
+                    Modifier.overscroll(verticalOverscrollEffect)
+                },
         ) {
             scene(QS) {
                 Element(QS.rootElementKey, Modifier) {

@@ -165,7 +165,7 @@ interface SceneContainerFrameworkModule {
                             putAll(arrayOf(Scenes.Shade to 4, Scenes.QuickSettings to 5))
                         }
                     },
-                transitionsBuilder = SceneContainerTransitions { qsPreferences.useEarlyShadeFades },
+                transitionsBuilder = SceneContainerTransitions { qsPreferences.isPanelBounceEnabled },
             )
         }
     }

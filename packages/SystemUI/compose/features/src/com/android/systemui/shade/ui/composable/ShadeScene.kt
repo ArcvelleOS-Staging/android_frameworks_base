@@ -353,6 +353,7 @@ private fun ContentScope.SingleShade(
             ) {
                 ScrollState(initial = 0)
             }
+        val panelBounce = LocalSceneQsOptions.current.panelBounce
         val scrollingContentOverscrollEffect = rememberOffsetOverscrollEffect()
         val shortContentOverscrollEffect = rememberOffsetOverscrollEffect()
 
@@ -362,8 +363,11 @@ private fun ContentScope.SingleShade(
             val totalOverscroll =
                 scrollingContentOverscrollEffect.overscrollDistance +
                     shortContentOverscrollEffect.overscrollDistance +
-                    (((verticalOverscrollEffect as? OffsetOverscrollEffect)?.overscrollDistance)
-                        ?: 0f)
+                    if (panelBounce) {
+                        (verticalOverscrollEffect as? OffsetOverscrollEffect)?.overscrollDistance ?: 0f
+                    } else {
+                        0f
+                    }
 
             OffsetOverscrollEffect.computeOffset(density = this, totalOverscroll)
         }
@@ -499,6 +503,7 @@ private fun ContentScope.SingleShade(
                     modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
                     onStackHeightChanged = onContentHeightChanged,
                     allowSwipeToExpandChildren = isScrimAtRest,
+                    useVerticalOverscrollEffect = panelBounce,
                 )
             },
             cutoutInsetsProvider = {
@@ -589,7 +594,12 @@ private fun ContentScope.SplitShade(
             )
 
             Row(
-                modifier = Modifier.overscroll(verticalOverscrollEffect).fillMaxWidth().weight(1f)
+                modifier =
+                    Modifier.thenIf(LocalSceneQsOptions.current.panelBounce) {
+                            Modifier.overscroll(verticalOverscrollEffect)
+                        }
+                        .fillMaxWidth()
+                        .weight(1f)
             ) {
                 Box(
                     modifier =
