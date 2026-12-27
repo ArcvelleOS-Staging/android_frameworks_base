@@ -106,22 +106,29 @@ constructor(
     /** Whether the PinBouncer UI should request keyboard focus. */
     val isFocusRequested = _isFocusRequested.asStateFlow()
 
+    // SIM PIN and PUK follow the telephony confirmation flow, independent of the device PIN.
+    private val autoConfirmEnabled: StateFlow<Boolean> =
+        if (isSimAreaVisible) MutableStateFlow(false) else interactor.isAutoConfirmEnabled
+
     /** Appearance of the backspace button. */
     val backspaceButtonAppearance: ActionButtonAppearance by
         combine(
                 mutablePinInput,
-                interactor.isAutoConfirmEnabled,
+                autoConfirmEnabled,
                 ::computeBackspaceButtonAppearance,
             )
             .hydratedStateOf(
                 initialValue =
                     computeBackspaceButtonAppearance(
                         mutablePinInput.value,
-                        interactor.isAutoConfirmEnabled.value,
+                        autoConfirmEnabled.value,
                     )
             )
 
-    private val _confirmButtonAppearance = MutableStateFlow(ActionButtonAppearance.Hidden)
+    private val _confirmButtonAppearance =
+        MutableStateFlow(
+            if (isSimAreaVisible) ActionButtonAppearance.Shown else ActionButtonAppearance.Hidden
+        )
     /** Appearance of the confirm button. */
     val confirmButtonAppearance: StateFlow<ActionButtonAppearance> =
         _confirmButtonAppearance.asStateFlow()
@@ -162,7 +169,7 @@ constructor(
             }
             launch { mutablePinInput.collect { _readyToTryAuthenticate.value = !it.isEmpty() } }
             launch {
-                interactor.isAutoConfirmEnabled
+                autoConfirmEnabled
                     .map { if (it) ActionButtonAppearance.Hidden else ActionButtonAppearance.Shown }
                     .collect { _confirmButtonAppearance.value = it }
             }
@@ -206,7 +213,7 @@ constructor(
         val maxInputLength = hintedPinLength.value ?: Int.MAX_VALUE
         if (pinInput.getPin().size < maxInputLength) {
             mutablePinInput.value = pinInput.append(input)
-            tryAuthenticate(useAutoConfirm = true)
+            if (!isSimAreaVisible) tryAuthenticate(useAutoConfirm = true)
         }
     }
 

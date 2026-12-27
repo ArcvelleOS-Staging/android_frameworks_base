@@ -108,6 +108,31 @@ class PinBouncerViewModelTest : SysuiTestCase() {
         }
 
     @Test
+    fun simPin_deviceAutoConfirmEnabled_keepsManualConfirmation() =
+        kosmos.runTest {
+            fakeAuthenticationRepository.setAuthenticationMethod(AuthenticationMethodModel.Sim)
+            fakeAuthenticationRepository.setAutoConfirmFeatureEnabled(true)
+            val sim =
+                pinBouncerViewModelFactory.create(
+                    isInputEnabled = MutableStateFlow(true),
+                    onIntentionalUserInput = {},
+                    authenticationMethod = AuthenticationMethodModel.Sim,
+                    bouncerHapticPlayer = bouncerHapticPlayer,
+                )
+            sim.activateIn(testScope)
+            runCurrent()
+
+            assertThat(sim.confirmButtonAppearance.value).isEqualTo(ActionButtonAppearance.Shown)
+            repeat(8) { sim.onPinButtonClicked(it) }
+            runCurrent()
+
+            assertThat(sim.pinInput.value.getPin()).hasSize(8)
+            assertThat(sim.confirmButtonAppearance.value).isEqualTo(ActionButtonAppearance.Shown)
+            assertThat(sim.backspaceButtonAppearance).isEqualTo(ActionButtonAppearance.Shown)
+            assertThat(sim.hintedPinLength.value).isNull()
+        }
+
+    @Test
     fun onErrorDialogDismissed_clearsDialogMessage() =
         kosmos.runTest {
             val dialogMessage by collectLastValue(underTest.errorDialogMessage)
