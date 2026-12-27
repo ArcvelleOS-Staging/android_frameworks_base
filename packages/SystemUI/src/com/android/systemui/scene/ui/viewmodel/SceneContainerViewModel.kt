@@ -529,9 +529,18 @@ constructor(
                 Scenes.Communal -> Classifier.GLANCEABLE_HUB_SWIPE
                 Scenes.Gone -> Classifier.UNLOCK
                 Scenes.Shade -> Classifier.SHADE_DRAG
-                Overlays.NotificationsShade -> Classifier.NOTIFICATION_DRAG_DOWN
+                Overlays.NotificationsShade,
+                Overlays.QuickSettingsShade ->
+                    when {
+                        // Only horizontal swipes replace a shade. Edge pulls show a new overlay.
+                        sceneInteractor.transitionState.isTransitioningBetween(
+                            Overlays.NotificationsShade,
+                            Overlays.QuickSettingsShade,
+                        ) -> Classifier.QS_SWIPE_SIDE
+                        content == Overlays.NotificationsShade -> Classifier.NOTIFICATION_DRAG_DOWN
+                        else -> Classifier.QUICK_SETTINGS
+                    }
                 Scenes.QuickSettings,
-                Overlays.QuickSettingsShade,
                 Overlays.QuickActions -> Classifier.QUICK_SETTINGS
                 else -> null
             }
