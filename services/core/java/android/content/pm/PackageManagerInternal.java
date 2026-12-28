@@ -353,6 +353,11 @@ public abstract class PackageManagerInternal {
         return false;
     }
 
+    /** Returns {@code true} if Obscura hides every package of {@code targetUid} from {@code callingUid}. */
+    public boolean isUidHiddenFromCaller(int callingUid, int targetUid) {
+        return false;
+    }
+
     /**
      * Retrieve all of the information we know about a particular package/application.
      * @param filterCallingUid The results will be filtered in the context of this UID instead

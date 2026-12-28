@@ -151,6 +151,11 @@ abstract class PackageManagerInternalBase extends PackageManagerInternal {
         return snapshot().shouldHideFromCaller(callingUid, targetPackage);
     }
 
+    @Override
+    public final boolean isUidHiddenFromCaller(int callingUid, int targetUid) {
+        return snapshot().isUidHiddenFromCaller(callingUid, targetUid);
+    }
+
     @Nullable
     @Override
     @Deprecated

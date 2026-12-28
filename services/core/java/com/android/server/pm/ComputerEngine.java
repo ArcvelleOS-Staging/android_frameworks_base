@@ -613,6 +613,25 @@ public class ComputerEngine implements Computer {
                 callingPkg, targetPackage, targetIsSystem, callingUserId);
     }
 
+    @Override
+    public boolean isUidHiddenFromCaller(int callingUid, int targetUid) {
+        if (UserHandle.getAppId(callingUid) < Process.FIRST_APPLICATION_UID
+                || UserHandle.getAppId(targetUid) < Process.FIRST_APPLICATION_UID
+                || UserHandle.getAppId(callingUid) == UserHandle.getAppId(targetUid)) {
+            return false;
+        }
+        final String[] packages = getPackagesForUidInternal(targetUid, Process.SYSTEM_UID);
+        if (packages == null || packages.length == 0) {
+            return false;
+        }
+        for (int i = 0; i < packages.length; i++) {
+            if (!shouldHideFromCaller(callingUid, packages[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private boolean shouldHideSharedUserFromCaller(int callingUid, SharedUserSetting sus,
             int userId) {
         if (sus == null || PACKAGES_SHOULD_NOT_HIDE.contains(sus.name)) {

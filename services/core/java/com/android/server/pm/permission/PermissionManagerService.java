@@ -245,6 +245,14 @@ public class PermissionManagerService extends IPermissionManager.Stub {
     @Override
     @PackageManager.PermissionResult
     public int checkUidPermission(int uid, String permissionName, int deviceId) {
+        if (mPackageManagerInt != null
+                && mPackageManagerInt.isUidHiddenFromCaller(Binder.getCallingUid(), uid)) {
+            return PackageManager.PERMISSION_DENIED;
+        }
+        return checkUidPermissionInternal(uid, permissionName, deviceId);
+    }
+
+    private int checkUidPermissionInternal(int uid, String permissionName, int deviceId) {
         // Not using Objects.requireNonNull() here for compatibility reasons.
         if (permissionName == null) {
             return PackageManager.PERMISSION_DENIED;
@@ -638,7 +646,8 @@ public class PermissionManagerService extends IPermissionManager.Stub {
 
         @Override
         public int checkUidPermission(int uid, @NonNull String permissionName, int deviceId) {
-            return PermissionManagerService.this.checkUidPermission(uid, permissionName, deviceId);
+            return PermissionManagerService.this.checkUidPermissionInternal(
+                    uid, permissionName, deviceId);
         }
 
         @Override

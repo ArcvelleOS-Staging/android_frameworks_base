@@ -236,7 +236,11 @@ public abstract class IPackageManagerBase extends IPackageManager.Stub {
     @Override
     @Deprecated
     public final int checkUidPermission(String permName, int uid) {
-        return snapshot().checkUidPermission(permName, uid);
+        final Computer snapshot = snapshot();
+        if (snapshot.isUidHiddenFromCaller(Binder.getCallingUid(), uid)) {
+            return PackageManager.PERMISSION_DENIED;
+        }
+        return snapshot.checkUidPermission(permName, uid);
     }
 
     @Override
