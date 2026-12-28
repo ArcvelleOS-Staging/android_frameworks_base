@@ -22,6 +22,7 @@ import android.graphics.PointF
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.animation.Interpolator
 import androidx.core.animation.LinearInterpolator
 import androidx.core.animation.PathInterpolator
@@ -39,11 +40,13 @@ import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.power.shared.model.ScreenPowerState
 import com.android.systemui.res.R
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
+import com.android.systemui.statusbar.NotificationShadeWindowController
 import com.android.systemui.surfaceeffects.core.dwellrippleeffect.AnimationConfig
 import com.android.systemui.surfaceeffects.core.dwellrippleeffect.DwellEffectConfig
 import com.android.systemui.surfaceeffects.core.ripple.RippleAnimationConfig
 import com.android.systemui.surfaceeffects.core.ripple.RippleShader
 import com.android.systemui.surfaceeffects.core.ripple.RippleShader.FadeParams
+import dagger.Lazy
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.coroutineScope
@@ -63,6 +66,7 @@ constructor(
     private val keyguardInteractor: KeyguardInteractor,
     private val powerInteractor: PowerInteractor,
     private val shadeInteractor: ShadeInteractor,
+    private val windowController: Lazy<NotificationShadeWindowController>,
 ) : HydratedActivatable() {
     private val color =
         keyguardInteractor.isDozing.map { isDozing ->
@@ -172,38 +176,58 @@ constructor(
                 }
             }
             authRippleInteractor.showUnlockRipple.collectLatest { source ->
-                val wakeFromSideSensor =
-                    source == BiometricUnlockSource.FINGERPRINT_SENSOR &&
-                        authRippleInteractor.isSideFps.value &&
-                        (BiometricUnlockMode.isWakeAndDismiss(
-                            keyguardInteractor.biometricUnlockState.value.mode
-                        ) || powerInteractor.screenPowerState.value != ScreenPowerState.SCREEN_ON)
-                if (wakeFromSideSensor) {
-                    // Wait for a visible panel, but never replay a stale unlock on a later wake.
+                if (source != BiometricUnlockSource.FINGERPRINT_SENSOR) {
+                    isSideFpsWake = false
+                    isFingerprintUnlock = false
+                    showUnlockRipple = !shadeInteractor.isAnyExpanded.value
+                    return@collectLatest
+                }
+                if (shadeInteractor.isAnyExpanded.value) return@collectLatest
+
+                val waking =
+                    BiometricUnlockMode.isWakeAndDismiss(
+                        keyguardInteractor.biometricUnlockState.value.mode
+                    ) || powerInteractor.screenPowerState.value != ScreenPowerState.SCREEN_ON ||
+                        keyguardInteractor.isDozing.value
+
+                // Wake-and-unlock can dismiss keyguard before the first visible frame.
+                // Keep only the drawing window alive, just as AuthRippleController does.
+                val window = windowController.get()
+                window.setForcePluginOpen(true, this@AuthRippleScrimViewModel)
+                try {
                     val ready = withTimeoutOrNull(SCREEN_ON_TIMEOUT_MS) {
                         combine(
                             powerInteractor.screenPowerState,
                             keyguardInteractor.isDozing,
                             shadeInteractor.isAnyExpanded,
-                        ) { screen, dozing, expanded ->
+                            unlockRippleOrigin,
+                        ) { screen, dozing, expanded, origin ->
                             when {
                                 expanded || screen == ScreenPowerState.SCREEN_TURNING_OFF -> false
-                                screen == ScreenPowerState.SCREEN_ON && !dozing -> true
-                                else -> null
+                                screen != ScreenPowerState.SCREEN_ON || dozing -> null
+                                origin.x == 0f && origin.y == 0f -> null
+                                else -> true
                             }
                         }.first { it != null }
                     }
-                    if (ready != true) {
-                        finishShowingUnlockRipple()
-                        return@collectLatest
-                    }
-                }
-                if (shadeInteractor.isAnyExpanded.value) {
-                    finishShowingUnlockRipple()
-                } else {
-                    isFingerprintUnlock = source == BiometricUnlockSource.FINGERPRINT_SENSOR
-                    isSideFpsWake = wakeFromSideSensor
+                    if (ready != true || shadeInteractor.isAnyExpanded.value) return@collectLatest
+
+                    isFingerprintUnlock = true
+                    isSideFpsWake = waking && authRippleInteractor.isSideFps.value
                     showUnlockRipple = true
+                    // Bound cleanup even if the drawing surface disappears without a callback.
+                    withTimeoutOrNull(RIPPLE_CLEANUP_TIMEOUT_MS) {
+                        combine(
+                            snapshotFlow { showUnlockRipple },
+                            powerInteractor.screenPowerState,
+                            keyguardInteractor.isDozing,
+                        ) { showing, screen, dozing ->
+                            !showing || screen != ScreenPowerState.SCREEN_ON || dozing
+                        }.first { it }
+                    }
+                } finally {
+                    finishShowingUnlockRipple()
+                    window.setForcePluginOpen(false, this@AuthRippleScrimViewModel)
                 }
             }
         }
@@ -228,7 +252,8 @@ constructor(
         const val DWELL_FADE_OUT_DURATION_MS = 83L
 
         const val RIPPLE_ANIMATION_DURATION_MS: Long = 800
-        private const val FINGERPRINT_RIPPLE_DURATION_MS = 380L
+        private const val FINGERPRINT_RIPPLE_DURATION_MS = 520L
+        private const val RIPPLE_CLEANUP_TIMEOUT_MS = 1500L
         private const val SIDE_FPS_WAKE_ALPHA = 210
         private const val SCREEN_ON_TIMEOUT_MS = 850L
 
@@ -265,7 +290,7 @@ constructor(
         private val fingerprintRingFade =
             FadeParams(fadeInStart = 0f, fadeInEnd = .16f, fadeOutStart = .26f, fadeOutEnd = 1f)
         private val fingerprintFillFade =
-            FadeParams(fadeInStart = 0f, fadeInEnd = .18f, fadeOutStart = .22f, fadeOutEnd = .72f)
+            FadeParams(fadeInStart = 0f, fadeInEnd = .16f, fadeOutStart = .22f, fadeOutEnd = .76f)
         val baseRingFadeParams =
             FadeParams(fadeInStart = 0f, fadeInEnd = .2f, fadeOutStart = .2f, fadeOutEnd = 1f)
         val centerFillFadeParams =
