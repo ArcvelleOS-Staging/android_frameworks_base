@@ -569,7 +569,11 @@ public final class PlayIntegritySpoofService {
         putPropIfPresent(props, "ro.product.device", mBuildFields.get("DEVICE"));
         putPropIfPresent(props, "ro.product.name", mBuildFields.get("PRODUCT"));
         putPropIfPresent(props, "ro.product.brand", mBuildFields.get("BRAND"));
+        putPropIfPresent(props, "ro.product.manufacturer", mBuildFields.get("MANUFACTURER"));
         putPropIfPresent(props, "ro.product.model", mBuildFields.get("MODEL"));
+        putPropIfPresent(props, "ro.build.version.release", mBuildFields.get("RELEASE"));
+        putPropIfPresent(props, "ro.build.tags", mBuildFields.get("TAGS"));
+        putPropIfPresent(props, "ro.build.type", mBuildFields.get("TYPE"));
         putPropIfPresent(props, "ro.build.version.security_patch", mBuildFields.get("SECURITY_PATCH"));
 
         if (props.isEmpty()) return;
@@ -812,18 +816,34 @@ public final class PlayIntegritySpoofService {
     }
 
     private void spoofSdkInt() {
+        int targetSdk;
         try {
             Field field = Build.VERSION.class.getDeclaredField("SDK_INT");
             field.setAccessible(true);
             int oldValue = field.getInt(null);
             field.setAccessible(false);
-            int targetSdk = Math.min(oldValue, 32);
+            targetSdk = Math.min(oldValue, 32);
             if (oldValue != targetSdk) {
                 setStaticField(field, targetSdk);
                 Log.d(TAG + "/Java:PS", "[SDK_INT]: " + oldValue + " -> " + targetSdk);
             }
         } catch (Exception e) {
             Log.e(TAG, "Failed to spoof SDK_INT: " + e);
+            return;
+        }
+        try {
+            Field fullField = Build.VERSION.class.getDeclaredField("SDK_INT_FULL");
+            fullField.setAccessible(true);
+            int oldFull = fullField.getInt(null);
+            fullField.setAccessible(false);
+            int targetFull = Math.min(oldFull, targetSdk * 100000);
+            if (oldFull != targetFull) {
+                setStaticField(fullField, targetFull);
+                Log.d(TAG + "/Java:PS", "[SDK_INT_FULL]: " + oldFull + " -> " + targetFull);
+            }
+        } catch (NoSuchFieldException ignored) {
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to spoof SDK_INT_FULL: " + e);
         }
     }
 
