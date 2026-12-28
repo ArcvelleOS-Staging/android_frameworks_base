@@ -316,7 +316,9 @@ public final class CertificateGenerator {
             tee.put(702, new ASN1Integer(0));
             tee.put(704, rootOfTrust);
             tee.put(705, new ASN1Integer(AttestationUtils.getOsVersion()));
-            tee.put(706, new ASN1Integer(patchLevels[0]));
+            if (patchLevels[0] > 0) {
+                tee.put(706, new ASN1Integer(patchLevels[0]));
+            }
             if (params.brand != null) {
                 tee.put(710, new DEROctetString(params.brand));
             }
@@ -332,8 +334,12 @@ public final class CertificateGenerator {
             if (params.model != null) {
                 tee.put(717, new DEROctetString(params.model));
             }
-            tee.put(718, new ASN1Integer(patchLevels[1]));
-            tee.put(719, new ASN1Integer(patchLevels[2]));
+            if (patchLevels[1] > 0) {
+                tee.put(718, new ASN1Integer(patchLevels[1]));
+            }
+            if (patchLevels[2] > 0) {
+                tee.put(719, new ASN1Integer(patchLevels[2]));
+            }
 
             final int attestVersion = AttestationUtils.getAttestVersion();
             java.util.TreeMap<Integer, ASN1Encodable> sw = new java.util.TreeMap<>();

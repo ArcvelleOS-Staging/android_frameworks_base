@@ -476,9 +476,30 @@ public class TrickyStoreService {
             return String.format(java.util.Locale.US, "%04d-%02d", year, month);
         }
         int day = dayPlaceholder ? currentDay : Integer.parseInt(matcher.group(3));
+        if (day < 1) return trimmed;
+        java.time.LocalDate todayDate = java.time.LocalDate.of(
+                currentYear, currentMonth, currentDay);
+        if ((yearPlaceholder || monthPlaceholder) && !dayPlaceholder) {
+            for (int step = 0; step < 12; step++) {
+                int stepMaxDay = java.time.YearMonth.of(year, month).lengthOfMonth();
+                int candidateDay = Math.min(day, stepMaxDay);
+                if (!java.time.LocalDate.of(year, month, candidateDay).isAfter(todayDate)) {
+                    day = candidateDay;
+                    break;
+                }
+                if (monthPlaceholder) {
+                    java.time.YearMonth prev = java.time.YearMonth.of(year, month).minusMonths(1);
+                    year = prev.getYear();
+                    month = prev.getMonthValue();
+                } else if (yearPlaceholder && year > 1) {
+                    year--;
+                } else {
+                    break;
+                }
+            }
+        }
         // Preserve a valid day across month transitions. Only templated dates clamp.
         int maxDay = java.time.YearMonth.of(year, month).lengthOfMonth();
-        if (day < 1) return trimmed;
         day = Math.min(day, maxDay);
         return String.format(java.util.Locale.US, "%04d-%02d-%02d", year, month, day);
     }

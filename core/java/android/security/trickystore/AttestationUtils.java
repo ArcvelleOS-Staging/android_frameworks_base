@@ -594,15 +594,33 @@ public final class AttestationUtils {
 
     /**
      * Resolve the three patch levels from a single configuration snapshot.
+     * Entries explicitly configured as {@code "no"} resolve to {@code 0}.
      * The result is [system (YYYYMM), vendor (YYYYMMDD), boot (YYYYMMDD)].
      */
     public static int[] getPatchLevels(String[] packages) {
         TrickyStoreService.CustomPatchLevel customLevel =
                 TrickyStoreService.getInstance().getCustomPatchLevelForPackage(packages);
-        int system = getPatchLevelFromConfig(customLevel, false);
-        int vendor = getVendorPatchLevelFromConfig(customLevel, true);
-        int boot = getBootPatchLevelFromConfig(customLevel, true);
+        int system = isPatchOmitted(customLevel != null ? customLevel.system : null)
+                ? 0 : getPatchLevelFromConfig(customLevel, false);
+        int vendor = isPatchOmitted(customLevel != null ? customLevel.vendor : null)
+                ? 0 : getVendorPatchLevelFromConfig(customLevel, true);
+        int boot = isPatchOmitted(customLevel != null ? customLevel.boot : null)
+                ? 0 : getBootPatchLevelFromConfig(customLevel, true);
         return new int[] {system, vendor, boot};
+    }
+
+    private static boolean isPatchOmitted(String value) {
+        return value != null && "no".equalsIgnoreCase(value.trim());
+    }
+
+    private static int convertFirstValidPatchLevel(boolean isLong, String... propNames) {
+        for (String prop : propNames) {
+            String value = SystemProperties.get(prop, "");
+            if (parsePatchDate(value) != null) {
+                return convertPatchLevel(value, isLong);
+            }
+        }
+        return convertPatchLevel(Build.VERSION.SECURITY_PATCH, isLong);
     }
 
     private static int getPatchLevelFromConfig(
@@ -620,7 +638,9 @@ public final class AttestationUtils {
             Integer parsed = parsePatchLevel(level.vendor, isLong);
             if (parsed != null) return parsed;
         }
-        return convertPatchLevel(Build.VERSION.SECURITY_PATCH, isLong);
+        return convertFirstValidPatchLevel(isLong,
+                "ro.vendor.build.security_patch",
+                "ro.vendor.build.version.security_patch");
     }
 
     private static int getBootPatchLevelFromConfig(
@@ -629,7 +649,11 @@ public final class AttestationUtils {
             Integer parsed = parsePatchLevel(level.boot, isLong);
             if (parsed != null) return parsed;
         }
-        return convertPatchLevel(Build.VERSION.SECURITY_PATCH, isLong);
+        return convertFirstValidPatchLevel(isLong,
+                "ro.boot.security_patch",
+                "ro.bootimage.build.version.security_patch",
+                "ro.vendor.build.security_patch",
+                "ro.vendor.build.version.security_patch");
     }
 
     public static int getPatchLevel(boolean isLong) {

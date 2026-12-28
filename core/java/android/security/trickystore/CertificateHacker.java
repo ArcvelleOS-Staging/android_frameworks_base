@@ -375,12 +375,18 @@ public final class CertificateHacker {
             ASN1TaggedObject t = (ASN1TaggedObject) vector.get(i);
             ordered.put(t.getTagNo(), t);
         }
-        ordered.put(718, new DERTaggedObject(true, 718,
-            new ASN1Integer(patchLevels[1])));
-        ordered.put(719, new DERTaggedObject(true, 719,
-            new ASN1Integer(patchLevels[2])));
-        ordered.put(706, new DERTaggedObject(true, 706,
-            new ASN1Integer(patchLevels[0])));
+        if (patchLevels[1] > 0) {
+            ordered.put(718, new DERTaggedObject(true, 718,
+                new ASN1Integer(patchLevels[1])));
+        }
+        if (patchLevels[2] > 0) {
+            ordered.put(719, new DERTaggedObject(true, 719,
+                new ASN1Integer(patchLevels[2])));
+        }
+        if (patchLevels[0] > 0) {
+            ordered.put(706, new DERTaggedObject(true, 706,
+                new ASN1Integer(patchLevels[0])));
+        }
         ordered.put(705, new DERTaggedObject(true, 705,
             new ASN1Integer(AttestationUtils.getOsVersion())));
         ordered.put(704, new DERTaggedObject(704, hackedRootOfTrust));
