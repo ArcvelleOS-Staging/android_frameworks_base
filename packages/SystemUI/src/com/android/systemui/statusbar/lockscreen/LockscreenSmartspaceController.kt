@@ -58,6 +58,7 @@ import com.android.systemui.plugins.BcSmartspaceDataPlugin.SmartspaceTargetListe
 import com.android.systemui.plugins.BcSmartspaceDataPlugin.SmartspaceView
 import com.android.systemui.plugins.BcSmartspaceDataPlugin.TimeChangedDelegate
 import com.android.systemui.plugins.FalsingManager
+import com.android.internal.util.lunaris.SmartspaceWeather
 import com.android.systemui.plugins.keyguard.data.model.WeatherData
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.res.R
@@ -216,11 +217,17 @@ constructor(
 
     private fun dispatchTargets() {
         execution.assertIsMainThread()
+        val visibleTargets =
+            if (!isWeatherEnabled || localSource.useOmniJaws) {
+                sessionTargets.filterNot { it.featureType == SmartspaceTarget.FEATURE_WEATHER }
+            } else {
+                sessionTargets
+            }
         val hasSessionWeather =
-            sessionTargets.any { it.featureType == SmartspaceTarget.FEATURE_WEATHER }
+            visibleTargets.any { it.featureType == SmartspaceTarget.FEATURE_WEATHER }
         val localTargets = localSource.buildTargets(includeWeather = isWeatherEnabled && !hasSessionWeather)
         val mergedTargets =
-            if (localTargets.isEmpty()) sessionTargets else localTargets + sessionTargets
+            if (localTargets.isEmpty()) visibleTargets else localTargets + visibleTargets
 
         // The weather data plugin takes unfiltered targets and performs the filtering
         // internally.
@@ -270,7 +277,7 @@ constructor(
         object : UserTracker.Callback {
             override fun onUserChanged(newUser: Int, userContext: Context) {
                 execution.assertIsMainThread()
-                localSource.onUserChanged()
+                localSource.reloadWeatherProvider()
                 reloadSmartspace()
             }
         }
@@ -279,6 +286,9 @@ constructor(
         object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 execution.assertIsMainThread()
+                if (uri == secureSettings.getUriFor(SmartspaceWeather.LOCK_SETTING)) {
+                    localSource.reloadWeatherProvider()
+                }
                 if (session == null && !isEnabled) {
                     return
                 }
@@ -549,6 +559,12 @@ constructor(
         secureSettings.registerContentObserverForUserAsync(
             secureSettings.getUriFor(LOCK_SCREEN_WEATHER_ENABLED),
             true,
+            settingsObserver,
+            UserHandle.USER_ALL,
+        )
+        secureSettings.registerContentObserverForUserAsync(
+            secureSettings.getUriFor(SmartspaceWeather.LOCK_SETTING),
+            false,
             settingsObserver,
             UserHandle.USER_ALL,
         )

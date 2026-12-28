@@ -54,6 +54,7 @@ import android.widget.ImageView
 import android.widget.RemoteViews
 import android.widget.TextView
 import com.android.internal.util.lunaris.OmniJawsClient
+import com.android.internal.util.lunaris.SmartspaceWeather
 import com.android.systemui.plugins.keyguard.data.model.WeatherData
 import com.android.systemui.res.R
 import com.android.systemui.settings.UserTracker
@@ -82,6 +83,8 @@ internal class LocalLockscreenSmartspaceSource(
     private var weatherIcon: Bitmap? = null
     private var weatherBmpGen = 0
     private var weatherExtras: Bundle? = null
+    var useOmniJaws = false
+        private set
     private var omniJawsActive = false
     private var omniJawsContentObserverRegistered = false
     private var omniJawsContentObserverCtx: Context? = null
@@ -124,7 +127,10 @@ internal class LocalLockscreenSmartspaceSource(
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (!started) return
                 when (intent?.action) {
-                    Intent.ACTION_USER_UNLOCKED -> refreshWeatherSource()
+                    Intent.ACTION_PACKAGE_ADDED,
+                    Intent.ACTION_PACKAGE_CHANGED,
+                    Intent.ACTION_PACKAGE_REMOVED,
+                    Intent.ACTION_USER_UNLOCKED -> reloadWeatherProvider()
                     AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED,
                     Intent.ACTION_TIME_CHANGED,
                     Intent.ACTION_TIMEZONE_CHANGED,
@@ -155,6 +161,7 @@ internal class LocalLockscreenSmartspaceSource(
                 }
             context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
             receiverRegistered = true
+            context.registerReceiver(receiver, SmartspaceWeather.packageFilter(), Context.RECEIVER_EXPORTED)
         } catch (t: Throwable) {
             Log.w(TAG, "Unable to register local smartspace receiver", t)
         }
@@ -182,15 +189,17 @@ internal class LocalLockscreenSmartspaceSource(
         unregisterOmniJawsContentObserver()
         omniJawsActive = false
         weatherExtras = null
+        useOmniJaws = false
         unbindWeatherWidget()
     }
 
-    fun onUserChanged() {
+    fun reloadWeatherProvider() {
         if (!started) return
         omniJawsQuerySeq.incrementAndGet()
         unregisterOmniJawsContentObserver()
         unbindWeatherWidget()
         omniJawsActive = false
+        useOmniJaws = false
         weatherExtras = null
         refreshWeatherSource()
         onChanged()
@@ -237,10 +246,15 @@ internal class LocalLockscreenSmartspaceSource(
         if (!started) return
         val userCtx = userTracker.userContext
         if (userCtx.getSystemService(UserManager::class.java)?.isUserUnlocked != true) return
-        registerOmniJawsContentObserverIfUnlocked(userCtx)
-        if (omniJawsContentObserverRegistered) {
+        val choice = Settings.Secure.getStringForUser(
+            userCtx.contentResolver, SmartspaceWeather.LOCK_SETTING, userTracker.userId
+        )
+        val provider = SmartspaceWeather(userCtx).resolve(choice)
+        useOmniJaws = provider == SmartspaceWeather.OMNI
+        if (useOmniJaws) {
+            registerOmniJawsContentObserverIfUnlocked(userCtx)
             refreshOmniJawsAsync()
-        } else {
+        } else if (provider == SmartspaceWeather.GOOGLE) {
             bindWeatherWidgetIfReady()
         }
     }
@@ -277,7 +291,6 @@ internal class LocalLockscreenSmartspaceSource(
                         weatherExtras = null
                         onChanged()
                     }
-                    if (!omniJawsActive) bindWeatherWidgetIfReady()
                     return@post
                 }
                 if (widgetBound) unbindWeatherWidget()
