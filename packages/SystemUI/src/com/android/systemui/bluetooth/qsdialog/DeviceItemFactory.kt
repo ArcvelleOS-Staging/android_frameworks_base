@@ -17,6 +17,7 @@
 package com.android.systemui.bluetooth.qsdialog
 
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothProfile
 import android.content.Context
 import com.android.settingslib.bluetooth.BluetoothUtils
 import com.android.settingslib.bluetooth.CachedBluetoothDevice
@@ -89,6 +90,13 @@ abstract class DeviceItemFactory {
     }
 }
 
+// Call audio and media can be active on different classic headsets. Use the same
+// profile for highlighting and tap actions as for the available-device filter.
+private fun CachedBluetoothDevice.isCurrentOutput(isOngoingCall: Boolean): Boolean =
+    isActiveDevice(if (isOngoingCall) BluetoothProfile.HEADSET else BluetoothProfile.A2DP) ||
+        isActiveDevice(BluetoothProfile.HEARING_AID) ||
+        isActiveDevice(BluetoothProfile.LE_AUDIO)
+
 internal open class ActiveMediaDeviceItemFactory : DeviceItemFactory() {
     override fun isFilterMatched(
         context: Context,
@@ -96,7 +104,7 @@ internal open class ActiveMediaDeviceItemFactory : DeviceItemFactory() {
         isOngoingCall: Boolean,
         audioSharingAvailable: Boolean,
     ): Boolean {
-        return BluetoothUtils.isActiveMediaDevice(cachedDevice) &&
+        return cachedDevice.isCurrentOutput(isOngoingCall) &&
             BluetoothUtils.isAvailableMediaBluetoothDevice(cachedDevice, isOngoingCall)
     }
 
@@ -196,7 +204,7 @@ open class AvailableMediaDeviceItemFactory : DeviceItemFactory() {
         isOngoingCall: Boolean,
         audioSharingAvailable: Boolean,
     ): Boolean {
-        return !BluetoothUtils.isActiveMediaDevice(cachedDevice) &&
+        return !cachedDevice.isCurrentOutput(isOngoingCall) &&
             BluetoothUtils.isAvailableMediaBluetoothDevice(cachedDevice, isOngoingCall)
     }
 

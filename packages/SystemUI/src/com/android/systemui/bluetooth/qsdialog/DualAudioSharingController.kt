@@ -37,6 +37,7 @@ constructor(
     private val secureSettings: SecureSettings,
 ) {
     private var picker: SystemUIDialog? = null
+    private var generation = 0
 
     fun isEnabled(): Boolean =
         manager != null &&
@@ -46,8 +47,11 @@ constructor(
     internal fun show(state: DualAudioState) {
         if (state.transferring) return
         val user = userTracker.userId
+        val request = ++generation
         val open = Runnable {
-            if (user != userTracker.userId || !isEnabled() || picker?.isShowing == true) {
+            if (request != generation || user != userTracker.userId || !isEnabled() ||
+                picker?.isShowing == true
+            ) {
                 return@Runnable
             }
             val dialog = dialogFactory.create()
@@ -68,6 +72,7 @@ constructor(
     }
 
     fun dismiss() {
+        generation++
         picker?.dismiss()
         picker = null
     }

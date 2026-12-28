@@ -17,6 +17,7 @@
 package com.android.systemui.bluetooth.qsdialog
 
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothProfile
 import android.graphics.drawable.Drawable
 import android.testing.TestableLooper
 import android.util.Pair
@@ -66,6 +67,38 @@ class DeviceItemFactoryTest : SysuiTestCase() {
     @After
     fun tearDown() {
         mockitoSession.finishMocking()
+    }
+
+    @Test
+    fun splitClassicRoutes_onlyHighlightTheCurrentOutput() {
+        val active = ActiveMediaDeviceItemFactory()
+        `when`(BluetoothUtils.isAvailableMediaBluetoothDevice(any(), any())).thenReturn(true)
+
+        for (inCall in listOf(false, true)) {
+            for (forCalls in listOf(false, true)) {
+                `when`(cachedDevice.isActiveDevice(BluetoothProfile.HEADSET)).thenReturn(forCalls)
+                `when`(cachedDevice.isActiveDevice(BluetoothProfile.A2DP)).thenReturn(!forCalls)
+                assertThat(active.isFilterMatched(context, cachedDevice, inCall))
+                    .isEqualTo(inCall == forCalls)
+                assertThat(availableMediaDeviceItemFactory.isFilterMatched(context, cachedDevice, inCall))
+                    .isEqualTo(inCall != forCalls)
+            }
+        }
+    }
+
+    @Test
+    fun hearingAidAndLeAudioStayActiveForCallsAndMedia() {
+        `when`(BluetoothUtils.isAvailableMediaBluetoothDevice(any(), any())).thenReturn(true)
+        for (profile in listOf(BluetoothProfile.HEARING_AID, BluetoothProfile.LE_AUDIO)) {
+            `when`(cachedDevice.isActiveDevice(profile)).thenReturn(true)
+            for (inCall in listOf(false, true)) {
+                assertThat(ActiveMediaDeviceItemFactory().isFilterMatched(context, cachedDevice, inCall))
+                    .isTrue()
+                assertThat(availableMediaDeviceItemFactory.isFilterMatched(context, cachedDevice, inCall))
+                    .isFalse()
+            }
+            `when`(cachedDevice.isActiveDevice(profile)).thenReturn(false)
+        }
     }
 
     @Test
@@ -140,7 +173,10 @@ class DeviceItemFactoryTest : SysuiTestCase() {
 
     @Test
     fun testAvailableAudioSharingMediaDeviceItemFactory_isFilterMatched_isActiveDevice_false() {
-        `when`(BluetoothUtils.isActiveMediaDevice(any())).thenReturn(true)
+        `when`(cachedDevice.isActiveDevice(BluetoothProfile.A2DP)).thenReturn(true)
+        `when`(BluetoothUtils.isAvailableMediaBluetoothDevice(any(), any())).thenReturn(true)
+        `when`(BluetoothUtils.isAvailableAudioSharingMediaBluetoothDevice(any(), any()))
+            .thenReturn(true)
 
         assertThat(
                 AvailableAudioSharingMediaDeviceItemFactory(localBluetoothManager)
@@ -156,7 +192,6 @@ class DeviceItemFactoryTest : SysuiTestCase() {
 
     @Test
     fun testAvailableAudioSharingMediaDeviceItemFactory_isFilterMatched_isNotAvailable_false() {
-        `when`(BluetoothUtils.isActiveMediaDevice(any())).thenReturn(false)
         `when`(BluetoothUtils.isAvailableMediaBluetoothDevice(any(), any())).thenReturn(true)
         `when`(BluetoothUtils.isAvailableAudioSharingMediaBluetoothDevice(any(), any()))
             .thenReturn(false)
@@ -189,7 +224,6 @@ class DeviceItemFactoryTest : SysuiTestCase() {
 
     @Test
     fun testAvailableAudioSharingMediaDeviceItemFactory_isFilterMatched_returnsTrue() {
-        `when`(BluetoothUtils.isActiveMediaDevice(any())).thenReturn(false)
         `when`(BluetoothUtils.isAvailableMediaBluetoothDevice(any(), any())).thenReturn(true)
         `when`(BluetoothUtils.isAvailableAudioSharingMediaBluetoothDevice(any(), any()))
             .thenReturn(true)

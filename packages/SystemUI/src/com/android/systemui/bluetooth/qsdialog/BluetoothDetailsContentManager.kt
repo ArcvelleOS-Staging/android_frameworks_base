@@ -179,7 +179,16 @@ constructor(
                     intent.action != ACTION_AUDIO_SHARING_STATE
                 ) return
                 val payload = intent.getStringExtra(EXTRA_AUDIO_SHARING_STATE) ?: return
-                dualAudioState = DualAudioState.parse(payload) ?: return
+                val next = DualAudioState.parse(payload) ?: return
+                val previous = dualAudioState
+                // Ignore volume and codec callbacks, but never act on an obsolete pair.
+                if (previous != null &&
+                    (previous.canStop != next.canStop || previous.transferring != next.transferring ||
+                        previous.devices.toSet() != next.devices.toSet())
+                ) {
+                    dualAudioController.dismiss()
+                }
+                dualAudioState = next
                 renderSharingControls()
             }
         }
