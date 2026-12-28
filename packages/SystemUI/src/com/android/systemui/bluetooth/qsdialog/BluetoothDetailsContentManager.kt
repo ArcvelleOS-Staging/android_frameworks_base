@@ -75,7 +75,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 data class DeviceItemClick(val deviceItem: DeviceItem, val clickedView: View, val target: Target) {
     enum class Target {
@@ -98,6 +97,7 @@ constructor(
     private val logger: BluetoothTileDialogLogger,
     private val dialogTransitionAnimator: DialogTransitionAnimator,
     private val activityStarter: ActivityStarter,
+    private val dualAudioController: DualAudioSharingController,
 ) : BluetoothTileDialogCallback {
 
     private val mutableBluetoothStateToggle: MutableStateFlow<Boolean?> = MutableStateFlow(null)
@@ -168,55 +168,74 @@ constructor(
     private lateinit var progressBarBackground: View
     private lateinit var scrollViewContent: View
     private var audioSharingStatusReceiverRegistered = false
+    private var dualAudioState: DualAudioState? = null
+    private var leButton = BluetoothDetailsContentViewModel.AudioSharingButton(GONE, null, false)
+    private var bluetoothEnabled = false
     private val audioSharingStatusReceiver =
         object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (intent.action != ACTION_AUDIO_SHARING_STATE) return
-                val stateJson = intent.getStringExtra(EXTRA_AUDIO_SHARING_STATE) ?: return
-                val state = runCatching { JSONObject(stateJson) }.getOrNull() ?: return
-                val activeCount = state.optJSONArray("devices")?.length() ?: 0
-                val requestedCount = state.optJSONArray("requested")?.length() ?: 0
-                val deviceCount = activeCount.takeIf { it > 0 } ?: requestedCount
-                val summary =
-                    when (state.optString("status")) {
-                        "connecting" ->
-                            if (deviceCount > 0) {
-                                context.getString(
-                                    R.string.quick_settings_bluetooth_dual_a2dp_sharing_connecting,
-                                    deviceCount,
-                                )
-                            } else {
-                                context.getString(
-                                    R.string.quick_settings_bluetooth_dual_a2dp_sharing_connecting_unknown
-                                )
-                            }
-                        "failed" ->
-                            context.getString(
-                                R.string.quick_settings_bluetooth_dual_a2dp_sharing_failed
-                            )
-                        else ->
-                            if (state.optBoolean("sharing")) {
-                                val activeSummary =
-                                    if (deviceCount > 0) {
-                                        context.getString(
-                                            R.string.quick_settings_bluetooth_dual_a2dp_sharing_active,
-                                            deviceCount,
-                                        )
-                                    } else {
-                                        context.getString(
-                                            R.string.quick_settings_bluetooth_dual_a2dp_sharing_active_unknown
-                                        )
-                                    }
-                                val codec = state.optString("codec").takeIf { it.isNotBlank() }
-                                if (codec != null) "$activeSummary · $codec" else activeSummary
-                            } else {
-                                null
-                            }
-                    }
-                audioSharingStatusView.text = summary.orEmpty()
-                audioSharingStatusView.visibility = if (summary == null) GONE else VISIBLE
+                if (!audioSharingStatusReceiverRegistered || !bluetoothEnabled ||
+                    intent.action != ACTION_AUDIO_SHARING_STATE
+                ) return
+                val payload = intent.getStringExtra(EXTRA_AUDIO_SHARING_STATE) ?: return
+                dualAudioState = DualAudioState.parse(payload) ?: return
+                renderSharingControls()
             }
         }
+
+    private fun renderSharingControls() {
+        val state = dualAudioState
+        val context = contentView.context
+        val leVisible = leButton.visibility == VISIBLE
+        val useClassicButton = state != null && !leVisible
+        val sharing = state?.sharing == true
+        val summary = when {
+            state == null -> null
+            state.connecting -> context.getString(
+                R.string.quick_settings_bluetooth_dual_a2dp_sharing_connecting,
+                state.devices.size,
+            )
+            state.failed -> context.getString(R.string.quick_settings_bluetooth_dual_a2dp_sharing_failed)
+            state.waiting -> context.getString(R.string.quick_settings_bluetooth_dual_a2dp_waiting)
+            state.sharing -> {
+                val label = context.getString(
+                    R.string.quick_settings_bluetooth_dual_a2dp_sharing_active,
+                    state.devices.size,
+                )
+                state.codec?.let { "$label · $it" } ?: label
+            }
+            leVisible -> context.getString(R.string.quick_settings_bluetooth_dual_a2dp_choose)
+            else -> null
+        }
+        // When Android offers LE broadcast, keep its button and use a separate A2DP action.
+        audioSharingStatusView.apply {
+            text = summary.orEmpty()
+            visibility = if (summary == null) GONE else VISIBLE
+            isClickable = leVisible && state != null
+            isFocusable = isClickable
+            paint.isUnderlineText = isClickable
+            minimumHeight = if (isClickable) (48 * resources.displayMetrics.density).toInt() else 0
+        }
+        audioSharingButton.apply {
+            visibility = if (useClassicButton) VISIBLE else leButton.visibility
+            isActivated = if (useClassicButton) sharing else leButton.isActive
+            if (useClassicButton) {
+                setText(
+                    if (sharing) R.string.quick_settings_bluetooth_audio_sharing_button_sharing
+                    else R.string.quick_settings_bluetooth_audio_sharing_button
+                )
+            } else {
+                leButton.label?.let { text = it }
+            }
+        }
+    }
+
+    private fun showDualAudioPicker() {
+        val state = dualAudioState ?: return
+        if (!coroutineScope.isActive || !bluetoothEnabled) return
+        uiEventLogger.log(BluetoothTileDialogUiEvent.BLUETOOTH_AUDIO_SHARING_BUTTON_CLICKED)
+        dualAudioController.show(state)
+    }
 
     // UI Components that only exist in dialog, but not tile details view.
     private var doneButton: Button? = null
@@ -307,6 +326,7 @@ constructor(
         subtitleTextView?.text = contentView.context.getString(initialUiProperties.subTitleResId)
         seeAllButton.setOnClickListener { onSeeAllClicked(it) }
         pairNewDeviceButton.setOnClickListener { onPairNewDeviceClicked(it) }
+        audioSharingStatusView.setOnClickListener { showDualAudioPicker() }
         audioSharingButton.apply {
             setOnClickListener { onAudioSharingButtonClicked(it) }
             accessibilityDelegate =
@@ -339,11 +359,10 @@ constructor(
         }
 
         updateDetailsUI(dialog, detailsUIState)
-        registerAudioSharingStatusReceiver()
     }
 
     private fun registerAudioSharingStatusReceiver() {
-        if (audioSharingStatusReceiverRegistered) return
+        if (audioSharingStatusReceiverRegistered || !dualAudioController.isEnabled()) return
         val context = contentView.context
         context.registerReceiver(
             audioSharingStatusReceiver,
@@ -403,11 +422,17 @@ constructor(
         lastUiUpdateMs = systemClock.elapsedRealtime()
     }
 
-    fun releaseView() {
+    private fun clearDualAudio() {
         if (audioSharingStatusReceiverRegistered) {
             contentView.context.unregisterReceiver(audioSharingStatusReceiver)
             audioSharingStatusReceiverRegistered = false
         }
+        dualAudioState = null
+        dualAudioController.dismiss()
+    }
+
+    fun releaseView() {
+        clearDualAudio()
         listeners.forEach { listeners.remove(it) }
         mutableContentHeight.value = scrollViewContent.measuredHeight
     }
@@ -423,6 +448,10 @@ constructor(
     }
 
     override fun onAudioSharingButtonClicked(view: View) {
+        if (dualAudioState != null && leButton.visibility != VISIBLE) {
+            showDualAudioPicker()
+            return
+        }
         uiEventLogger.log(BluetoothTileDialogUiEvent.BLUETOOTH_AUDIO_SHARING_BUTTON_CLICKED)
         val intent =
             Intent(ACTION_AUDIO_SHARING).apply {
@@ -495,6 +524,13 @@ constructor(
         isEnabled: Boolean,
         uiProperties: BluetoothDetailsContentViewModel.UiProperties,
     ) {
+        bluetoothEnabled = isEnabled
+        if (isEnabled) {
+            registerAudioSharingStatusReceiver()
+        } else {
+            clearDualAudio()
+        }
+        renderSharingControls()
         bluetoothToggle.apply {
             isChecked = isEnabled
             setEnabled(true)
@@ -510,11 +546,8 @@ constructor(
     }
 
     fun onAudioSharingButtonUpdated(visibility: Int, label: String?, isActive: Boolean) {
-        audioSharingButton.apply {
-            this.visibility = visibility
-            label?.let { text = it }
-            this.isActivated = isActive
-        }
+        leButton = BluetoothDetailsContentViewModel.AudioSharingButton(visibility, label, isActive)
+        renderSharingControls()
     }
 
     fun startSettingsActivity(intent: Intent, view: View) {

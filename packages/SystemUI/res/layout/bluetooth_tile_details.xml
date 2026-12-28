@@ -169,6 +169,10 @@
 
             <TextView
                 android:id="@+id/bluetooth_dual_a2dp_sharing_status"
+                android:gravity="center_vertical"
+                android:accessibilityLiveRegion="polite"
+                android:background="?android:attr/selectableItemBackground"
+                android:paddingBottom="8dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"

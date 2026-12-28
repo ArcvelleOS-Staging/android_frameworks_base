@@ -1068,6 +1068,8 @@
     <!-- QuickSettings: Bluetooth dialog turn on Bluetooth [CHAR LIMIT=NONE]-->
     <string name="turn_on_bluetooth">Use Bluetooth</string>
     <!-- QuickSettings: Bluetooth dialog device connected default summary [CHAR LIMIT=NONE]-->
+    <string name="quick_settings_bluetooth_dual_a2dp_waiting">Waiting for the second device to reconnect</string>
+    <string name="quick_settings_bluetooth_dual_a2dp_choose">Share with two Bluetooth devices</string>
     <string name="quick_settings_bluetooth_dual_a2dp_sharing_active">Audio sharing · %1$d devices</string>
     <string name="quick_settings_bluetooth_dual_a2dp_sharing_active_unknown">Audio sharing is active</string>
     <string name="quick_settings_bluetooth_dual_a2dp_sharing_connecting">Connecting audio sharing to %1$d devices</string>
