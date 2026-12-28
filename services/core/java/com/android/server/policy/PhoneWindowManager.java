@@ -703,7 +703,6 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     boolean mHavePendingMediaKeyRepeatWithWakeLock;
 
     private int mCurrentUserId;
-    private boolean haveEnableGesture = false;
 
     // Maps global key codes to the components that will handle them.
     private GlobalKeyManager mGlobalKeyManager;
@@ -781,6 +780,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     private static final int MSG_DISPATCH_VOLKEY_WITH_WAKE_LOCK = 28;
 
     private SwipeToScreenshotListener mSwipeToScreenshot;
+    // Accessed only on the policy handler.
+    private boolean mThreeFingerGestureRegistered;
     private ScreenshotHelper mScreenshotHelper;
 
     private boolean mGlobalActionsOnLockEnable = true;
@@ -3057,16 +3058,24 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         mSingleKeyGestureDetector.addRule(new StylusTailButtonRule());
     }
 
-    private void enableSwipeThreeFingerGesture(boolean enable){
-        if (enable) {
-            if (haveEnableGesture) return;
-            haveEnableGesture = true;
+    private void updateThreeFingerGesture() {
+        // User switches can arrive off the policy thread. Read the current setting
+        // on the handler so a queued update cannot restore a previous user's state.
+        if (!mHandler.getLooper().isCurrentThread()) {
+            mHandler.post(this::updateThreeFingerGesture);
+            return;
+        }
+        final boolean enabled = Settings.System.getIntForUser(mContext.getContentResolver(),
+                Settings.System.THREE_FINGER_GESTURE, 0, UserHandle.USER_CURRENT) == 1;
+        if (enabled == mThreeFingerGestureRegistered) {
+            return;
+        }
+        if (enabled) {
             mWindowManagerFuncs.registerPointerEventListener(mSwipeToScreenshot, DEFAULT_DISPLAY);
         } else {
-            if (!haveEnableGesture) return;
-            haveEnableGesture = false;
             mWindowManagerFuncs.unregisterPointerEventListener(mSwipeToScreenshot, DEFAULT_DISPLAY);
         }
+        mThreeFingerGestureRegistered = enabled;
     }
 
     /**
@@ -3138,11 +3147,6 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                     .getBoolean(com.android.internal.R.bool.config_volumeHushGestureEnabled)) {
                 mRingerToggleChord = VOLUME_HUSH_OFF;
             }
-
-            //Three Finger Gesture
-            boolean threeFingerGesture = Settings.System.getIntForUser(resolver,
-                    Settings.System.THREE_FINGER_GESTURE, 0, UserHandle.USER_CURRENT) == 1;
-            enableSwipeThreeFingerGesture(threeFingerGesture);
 
             // Configure wake gesture.
             boolean wakeGestureEnabledSetting = Settings.Secure.getIntForUser(resolver,
@@ -3243,6 +3247,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 updateKidsModeSettings = true;
             }
         }
+        // Pointer registration takes the WM global lock. Transition callbacks
+        // already hold that lock when taking mLock.
+        updateThreeFingerGesture();
         if (updateKidsModeSettings) {
             updateKidsModeSettings(kidsModeEnabled);
         }
