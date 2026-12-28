@@ -26,19 +26,22 @@ import android.bluetooth.BluetoothProfile.CONNECTION_POLICY_FORBIDDEN
 import android.bluetooth.BluetoothUuid
 import android.content.Context
 import android.content.DialogInterface.BUTTON_NEGATIVE
-import android.content.DialogInterface.BUTTON_NEUTRAL
 import android.content.DialogInterface.BUTTON_POSITIVE
 import android.content.DialogInterface.OnClickListener
 import android.content.Intent
 import android.os.SystemProperties
 import android.os.UserHandle
 import android.os.UserManager
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.ArrayAdapter
-import android.widget.FrameLayout
-import android.widget.ListView
+import android.widget.CheckedTextView
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.android.settingslib.R
@@ -98,7 +101,12 @@ object DualAudioSharing {
     const val STATE = "com.android.bluetooth.action.AUDIO_SHARING_STATE"
     private const val REQUEST = "com.android.bluetooth.action.REQUEST_AUDIO_SHARING"
 
-    private data class Sink(val address: String, val label: String, val active: Boolean)
+    private data class Sink(
+        val address: String,
+        val label: String,
+        val active: Boolean,
+        val connected: Boolean,
+    )
 
     @JvmStatic
     fun isAllowed(context: Context, user: Int): Boolean {
@@ -131,8 +139,8 @@ object DualAudioSharing {
                     le.getConnectionPolicy(device) != CONNECTION_POLICY_FORBIDDEN)
             ) return@mapNotNull null
             val name = cached.name.takeUnless { it == device.address }.orEmpty()
-            Sink(device.address, name, device == active)
-        }.distinctBy { it.address }.sortedByDescending { it.active }
+            Sink(device.address, name, device == active, cached.isConnectedA2dpDevice)
+        }.distinctBy { it.address }
     }
 
     @JvmStatic
@@ -148,50 +156,45 @@ object DualAudioSharing {
             Toast.makeText(context, R.string.dual_audio_unavailable, Toast.LENGTH_SHORT).show()
             return
         }
-        val list = ListView(context).apply { choiceMode = ListView.CHOICE_MODE_MULTIPLE }
+        val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val empty = TextView(context).apply {
             val padding = (24 * resources.displayMetrics.density).toInt()
             setPadding(padding, padding / 2, padding, padding / 2)
             gravity = Gravity.CENTER
             setText(R.string.dual_audio_loading)
         }
+        rows.addView(empty, MATCH_PARENT, WRAP_CONTENT)
         dialog.setTitle(R.string.dual_audio_select)
-        dialog.setView(FrameLayout(context).apply {
-            addView(list, MATCH_PARENT, WRAP_CONTENT)
-            addView(empty, MATCH_PARENT, WRAP_CONTENT)
-            list.emptyView = empty
-        })
+        // Measure actual rows, including wrapped names. A ListView in the dialog's custom
+        // panel can measure just its first child when the parent has no height constraint.
+        dialog.setView(ScrollView(context).apply { addView(rows, MATCH_PARENT, WRAP_CONTENT) })
         dialog.setButton(BUTTON_NEGATIVE, context.getString(android.R.string.cancel),
             null as OnClickListener?)
-        if (canStop) {
-            dialog.setButton(BUTTON_NEUTRAL, context.getString(R.string.dual_audio_stop)) { _, _ ->
-                request(context, manager, user, emptyList())
-            }
-        }
 
-        var devices = emptyList<Sink>()
         val selected = linkedSetOf<String>()
-        fun canStart(): Boolean =
-            selected.size == 2 && (preferred.size != 2 || !selected.containsAll(preferred))
+        val current = preferred.toSet()
+        fun stopAction() = canStop && (selected == current || selected.isEmpty())
+        fun canStart() = selected.size == 2 && selected != current
 
-        dialog.setButton(BUTTON_POSITIVE, context.getString(R.string.dual_audio_start)) { _, _ ->
-            if (canStart()) request(context, manager, user, selected.toList())
-        }
+        // Use one primary action. Never send a one-device request for a partial selection.
+        dialog.setButton(BUTTON_POSITIVE, context.getString(R.string.dual_audio_start),
+            null as OnClickListener?)
         dialog.show()
-        val start = dialog.getButton(BUTTON_POSITIVE)
-        start.isEnabled = false
-        list.setOnItemClickListener { _, _, index, _ ->
-            val address = devices[index].address
-            if (!list.isItemChecked(index)) {
-                selected.remove(address)
-            } else if (selected.size < 2) {
-                selected.add(address)
-            } else {
-                list.setItemChecked(index, false)
-                Toast.makeText(context, R.string.dual_audio_limit, Toast.LENGTH_SHORT).show()
-            }
-            start.isEnabled = canStart()
+        val action = dialog.getButton(BUTTON_POSITIVE)
+        fun updateAction() {
+            val stop = stopAction()
+            action.setText(if (stop) R.string.dual_audio_stop else R.string.dual_audio_start)
+            action.isEnabled = stop || canStart()
         }
+        action.setOnClickListener {
+            when {
+                stopAction() -> request(context, manager, user, emptyList())
+                canStart() -> request(context, manager, user, selected.toList())
+                else -> return@setOnClickListener
+            }
+            dialog.dismiss()
+        }
+        updateAction()
 
         // Query profile policies off the UI thread. Ignore results from a closed picker.
         ThreadUtils.postOnBackgroundThread(Runnable {
@@ -210,18 +213,60 @@ object DualAudioSharing {
                     empty.setText(R.string.dual_audio_pair)
                     return@execute
                 }
-                devices = result
-                val labels = devices.mapIndexed { index, sink ->
-                    sink.label.ifBlank { context.getString(R.string.dual_audio_device, index + 1) }
-                }
-                list.adapter = ArrayAdapter(context,
-                    android.R.layout.simple_list_item_multiple_choice, labels)
+                val devices = result.sortedWith(
+                    compareByDescending<Sink> { it.active }
+                        .thenByDescending { it.address in current }
+                        .thenByDescending { it.connected }
+                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }
+                        .thenBy { it.address }
+                )
                 selected.addAll(initialSelection(devices.map { it.address }, preferred,
                     devices.firstOrNull { it.active }?.address))
+                rows.removeView(empty)
+                val rowBackground = android.util.TypedValue()
+                context.theme.resolveAttribute(
+                    android.R.attr.selectableItemBackground, rowBackground, true
+                )
                 devices.forEachIndexed { index, sink ->
-                    list.setItemChecked(index, sink.address in selected)
+                    val row = LayoutInflater.from(context).inflate(
+                        android.R.layout.simple_list_item_multiple_choice, rows, false
+                    ) as CheckedTextView
+                    val label = sink.label.ifBlank {
+                        context.getString(R.string.dual_audio_device, index + 1)
+                    }
+                    val summary = when {
+                        sink.active -> context.getString(R.string.bluetooth_active_no_battery_level)
+                        sink.connected -> context.getString(R.string.bluetooth_connected, "")
+                        else -> context.getString(R.string.bluetooth_saved_device)
+                    }
+                    val inset = (8 * context.resources.displayMetrics.density).toInt()
+                    row.apply {
+                        isFocusable = true
+                        if (rowBackground.resourceId != 0) setBackgroundResource(rowBackground.resourceId)
+                        setSingleLine(false)
+                        minimumHeight = inset * 8
+                        setPaddingRelative(inset * 3, inset, inset * 3, inset)
+                        text = SpannableStringBuilder(label).apply {
+                            append('\n')
+                            append(summary, RelativeSizeSpan(0.85f), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
+                        isChecked = sink.address in selected
+                        setOnClickListener {
+                            if (!selected.remove(sink.address)) {
+                                if (selected.size == 2) {
+                                    Toast.makeText(context, R.string.dual_audio_limit,
+                                        Toast.LENGTH_SHORT).show()
+                                    return@setOnClickListener
+                                }
+                                selected.add(sink.address)
+                            }
+                            isChecked = sink.address in selected
+                            updateAction()
+                        }
+                    }
+                    rows.addView(row, MATCH_PARENT, WRAP_CONTENT)
                 }
-                start.isEnabled = canStart()
+                updateAction()
             }
         })
     }
@@ -231,10 +276,10 @@ object DualAudioSharing {
         preferred: List<String>,
         active: String?,
     ): List<String> {
-        val current = preferred.distinct().filter { it in devices }
+        val current = preferred.distinct().filter { it in devices }.sortedByDescending { it == active }
         return when {
             current.isNotEmpty() -> current.take(2)
-            devices.size == 2 -> devices
+            devices.size == 2 -> devices.sortedByDescending { it == active }
             active in devices -> listOfNotNull(active)
             else -> emptyList()
         }
@@ -255,17 +300,21 @@ object DualAudioSharing {
                         sinks(manager).map { it.address }.containsAll(addresses))
                 if (valid && available(context, manager, user)) {
                     val intent = Intent(REQUEST).setPackage("com.android.bluetooth")
-                if (addresses.isEmpty()) {
-                    intent.putExtra("stopSharing", true)
-                    // Legacy stacks use a single address to return to ordinary playback.
-                    manager.profileManager.a2dpProfile?.activeDevice?.let { active ->
-                        intent.putStringArrayListExtra("devices", arrayListOf(active.address))
+                    if (addresses.isEmpty()) {
+                        intent.putExtra("stopSharing", true)
+                        // Legacy stacks use a single address to return to ordinary playback.
+                        manager.profileManager.a2dpProfile?.activeDevice?.let { active ->
+                            intent.putStringArrayListExtra("devices", arrayListOf(active.address))
+                        }
+                    } else {
+                        // The first target is the fallback when the service reopens the streams.
+                        val active = manager.profileManager.a2dpProfile?.activeDevice?.address
+                        val ordered = addresses.sortedByDescending { it == active }
+                        intent.putStringArrayListExtra("devices", ArrayList(ordered))
                     }
-                } else {
-                    intent.putStringArrayListExtra("devices", ArrayList(addresses))
-                }
-                context.sendBroadcastAsUser(intent, UserHandle.SYSTEM, Manifest.permission.BLUETOOTH_PRIVILEGED)
-                true
+                    context.sendBroadcastAsUser(intent, UserHandle.SYSTEM,
+                        Manifest.permission.BLUETOOTH_PRIVILEGED)
+                    true
                 } else false
             } catch (_: SecurityException) {
                 false
