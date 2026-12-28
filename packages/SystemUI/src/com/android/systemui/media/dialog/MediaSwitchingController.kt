@@ -270,8 +270,9 @@ constructor(
                 )
                 mClassicSharingReceiverRegistered = true
             }
-            mContext.sendBroadcast(
+            mContext.sendBroadcastAsUser(
                 Intent(ACTION_CLASSIC_SHARING_QUERY).setPackage("com.android.bluetooth"),
+                UserHandle.SYSTEM,
                 android.Manifest.permission.BLUETOOTH_PRIVILEGED,
             )
         }
@@ -1001,7 +1002,7 @@ constructor(
         val request = Intent(ACTION_CLASSIC_SHARING_SET_VOLUME).setPackage("com.android.bluetooth")
         request.putExtra("device", address)
         request.putExtra("volume", volume)
-        mContext.sendBroadcast(request, android.Manifest.permission.BLUETOOTH_PRIVILEGED)
+        mContext.sendBroadcastAsUser(request, UserHandle.SYSTEM, android.Manifest.permission.BLUETOOTH_PRIVILEGED)
     }
 
     private fun requestClassicAudioSharing(addresses: List<String>) {
@@ -1009,7 +1010,7 @@ constructor(
         mClassicSharingState.put("requested", org.json.JSONArray(addresses))
         val request = Intent(ACTION_CLASSIC_SHARING_REQUEST).setPackage("com.android.bluetooth")
         request.putStringArrayListExtra("devices", ArrayList(addresses))
-        mContext.sendBroadcast(request, android.Manifest.permission.BLUETOOTH_PRIVILEGED)
+        mContext.sendBroadcastAsUser(request, UserHandle.SYSTEM, android.Manifest.permission.BLUETOOTH_PRIVILEGED)
         mCallback.onRouteChanged()
     }
 

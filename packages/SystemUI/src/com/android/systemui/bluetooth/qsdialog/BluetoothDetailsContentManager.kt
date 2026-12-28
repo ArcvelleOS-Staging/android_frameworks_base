@@ -44,6 +44,7 @@ import androidx.recyclerview.widget.AsyncListDiffer
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.android.settingslib.bluetooth.DualAudioState
 import com.android.internal.R as InternalR
 import com.android.internal.logging.UiEventLogger
 import com.android.settingslib.bluetooth.LocalBluetoothLeBroadcast
@@ -211,12 +212,13 @@ constructor(
         audioSharingStatusView.apply {
             text = summary.orEmpty()
             visibility = if (summary == null) GONE else VISIBLE
-            isClickable = leVisible && state != null
+            isClickable = leVisible && state != null && !state.transferring
             isFocusable = isClickable
             paint.isUnderlineText = isClickable
             minimumHeight = if (isClickable) (48 * resources.displayMetrics.density).toInt() else 0
         }
         audioSharingButton.apply {
+            isEnabled = !useClassicButton || state?.transferring != true
             visibility = if (useClassicButton) VISIBLE else leButton.visibility
             isActivated = if (useClassicButton) sharing else leButton.isActive
             if (useClassicButton) {
@@ -372,8 +374,9 @@ constructor(
             Context.RECEIVER_EXPORTED,
         )
         audioSharingStatusReceiverRegistered = true
-        context.sendBroadcast(
+        context.sendBroadcastAsUser(
             Intent(ACTION_AUDIO_SHARING_QUERY).setPackage(BLUETOOTH_PACKAGE),
+            android.os.UserHandle.SYSTEM,
             android.Manifest.permission.BLUETOOTH_PRIVILEGED,
         )
     }

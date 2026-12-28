@@ -20,6 +20,7 @@ import android.Manifest
 import android.app.ActivityManager
 import android.app.AlertDialog
 import android.app.KeyguardManager
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothProfile.CONNECTION_POLICY_FORBIDDEN
 import android.bluetooth.BluetoothUuid
@@ -42,9 +43,59 @@ import android.widget.TextView
 import android.widget.Toast
 import com.android.settingslib.R
 import com.android.settingslib.utils.ThreadUtils
+import org.json.JSONObject
+
+/** A2DP service state. A single-device transfer isn't a sharing session. */
+data class DualAudioState(
+    val devices: List<String>,
+    val sharing: Boolean,
+    val connecting: Boolean,
+    val waiting: Boolean,
+    val failed: Boolean,
+    val codec: String?,
+    val canStop: Boolean,
+    val transferring: Boolean,
+) {
+    companion object {
+        @JvmStatic
+        fun parse(value: String): DualAudioState? {
+            val state = runCatching { JSONObject(value) }.getOrNull() ?: return null
+            val status = state.optString("status")
+            if (status !in setOf("ready", "idle", "connecting", "failed")) return null
+            fun addresses(key: String): List<String> {
+                val array = state.optJSONArray(key) ?: return emptyList()
+                return (0 until array.length()).map { array.optString(it) }
+                    .filter { BluetoothAdapter.checkBluetoothAddress(it) }.distinct()
+            }
+            val current = addresses("devices")
+            val requested = addresses("requested")
+            val inSession = state.optBoolean("sharing")
+            val busy = status == "connecting"
+            val sharing = inSession && !busy && current.size == 2
+            val waiting = inSession && current.size == 1 && status == "ready"
+            val connecting = busy && requested.size == 2
+            return DualAudioState(
+                devices = when {
+                    connecting -> requested
+                    inSession && !busy -> current
+                    else -> emptyList()
+                },
+                sharing = sharing,
+                connecting = connecting,
+                waiting = waiting,
+                failed = status == "failed",
+                canStop = connecting || (inSession && !busy),
+                transferring = busy && !connecting,
+                codec = state.optString("codec").takeIf { sharing && it in setOf("AAC", "SBC") },
+            )
+        }
+    }
+}
 
 /** The classic A2DP picker shared by Sound settings and the Bluetooth tile. */
 object DualAudioSharing {
+    const val QUERY = "com.android.bluetooth.action.QUERY_AUDIO_SHARING"
+    const val STATE = "com.android.bluetooth.action.AUDIO_SHARING_STATE"
     private const val REQUEST = "com.android.bluetooth.action.REQUEST_AUDIO_SHARING"
 
     private data class Sink(val address: String, val label: String, val active: Boolean)
@@ -112,7 +163,6 @@ object DualAudioSharing {
         })
         dialog.setButton(BUTTON_NEGATIVE, context.getString(android.R.string.cancel),
             null as OnClickListener?)
-        // Settings can always stop an existing session, even if one receiver disappeared.
         if (canStop) {
             dialog.setButton(BUTTON_NEUTRAL, context.getString(R.string.dual_audio_stop)) { _, _ ->
                 request(context, manager, user, emptyList())
@@ -205,9 +255,17 @@ object DualAudioSharing {
                         sinks(manager).map { it.address }.containsAll(addresses))
                 if (valid && available(context, manager, user)) {
                     val intent = Intent(REQUEST).setPackage("com.android.bluetooth")
-                        .putStringArrayListExtra("devices", ArrayList(addresses))
-                    context.sendBroadcast(intent, Manifest.permission.BLUETOOTH_PRIVILEGED)
-                    true
+                if (addresses.isEmpty()) {
+                    intent.putExtra("stopSharing", true)
+                    // Legacy stacks use a single address to return to ordinary playback.
+                    manager.profileManager.a2dpProfile?.activeDevice?.let { active ->
+                        intent.putStringArrayListExtra("devices", arrayListOf(active.address))
+                    }
+                } else {
+                    intent.putStringArrayListExtra("devices", ArrayList(addresses))
+                }
+                context.sendBroadcastAsUser(intent, UserHandle.SYSTEM, Manifest.permission.BLUETOOTH_PRIVILEGED)
+                true
                 } else false
             } catch (_: SecurityException) {
                 false

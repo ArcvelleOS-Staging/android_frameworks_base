@@ -28,6 +28,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
+import com.android.settingslib.bluetooth.DualAudioState
 import com.android.internal.logging.UiEventLogger
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.bluetooth.ui.viewModel.BluetoothDetailsContentViewModel
@@ -476,6 +477,28 @@ class BluetoothDetailsContentManagerTest : SysuiTestCase() {
         assertThat(state.sharing).isFalse()
         assertThat(state.connecting).isFalse()
         assertThat(state.waiting).isFalse()
+    }
+
+    @Test
+    fun dualAudio_failedSecondReceiverCanStillStopSharing() {
+        val state = checkNotNull(DualAudioState.parse(
+            """{"status":"failed","sharing":true,"devices":["00:11:22:33:44:01"]}"""
+        ))
+        assertThat(state.canStop).isTrue()
+        assertThat(state.devices).containsExactly("00:11:22:33:44:01")
+        assertThat(state.sharing).isFalse()
+    }
+
+    @Test
+    fun dualAudio_stopAndIdleDoNotAdvertiseAnOldPair() {
+        val state = checkNotNull(DualAudioState.parse(
+            """{"status":"connecting","sharing":true,"requested":[],
+                "devices":["00:11:22:33:44:01","00:11:22:33:44:02"]}"""
+        ))
+        assertThat(state.transferring).isTrue()
+        assertThat(state.canStop).isFalse()
+        assertThat(state.devices).isEmpty()
+        assertThat(checkNotNull(DualAudioState.parse("""{"status":"ready"}""")).canStop).isFalse()
     }
 
     @Test

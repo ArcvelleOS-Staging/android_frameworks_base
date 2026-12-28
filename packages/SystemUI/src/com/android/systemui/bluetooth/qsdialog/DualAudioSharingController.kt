@@ -17,56 +17,14 @@
 package com.android.systemui.bluetooth.qsdialog
 
 import android.app.KeyguardManager
-import android.bluetooth.BluetoothAdapter
 import com.android.settingslib.bluetooth.DualAudioSharing
+import com.android.settingslib.bluetooth.DualAudioState
 import com.android.settingslib.bluetooth.LocalBluetoothManager
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.settings.UserTracker
 import com.android.systemui.statusbar.phone.SystemUIDialog
 import com.android.systemui.util.settings.SecureSettings
 import javax.inject.Inject
-import org.json.JSONObject
-
-/** A2DP service state. A single-device transfer isn't a sharing session. */
-internal data class DualAudioState(
-    val devices: List<String>,
-    val sharing: Boolean,
-    val connecting: Boolean,
-    val waiting: Boolean,
-    val failed: Boolean,
-    val codec: String?,
-) {
-    companion object {
-        fun parse(value: String): DualAudioState? {
-            val state = runCatching { JSONObject(value) }.getOrNull() ?: return null
-            val status = state.optString("status")
-            if (status !in setOf("ready", "idle", "connecting", "failed")) return null
-            fun addresses(key: String): List<String> {
-                val array = state.optJSONArray(key) ?: return emptyList()
-                return (0 until array.length()).map { array.optString(it) }
-                    .filter { BluetoothAdapter.checkBluetoothAddress(it) }.distinct()
-            }
-            val current = addresses("devices")
-            val requested = addresses("requested")
-            val inSession = state.optBoolean("sharing")
-            val sharing = inSession && current.size == 2
-            val waiting = inSession && current.size == 1 && status == "ready"
-            val connecting = status == "connecting" && requested.size == 2
-            return DualAudioState(
-                devices = when {
-                    connecting -> requested
-                    sharing || waiting -> current
-                    else -> emptyList()
-                },
-                sharing = sharing,
-                connecting = connecting,
-                waiting = waiting,
-                failed = status == "failed",
-                codec = state.optString("codec").takeIf { sharing && it in setOf("AAC", "SBC") },
-            )
-        }
-    }
-}
 
 /** One per Bluetooth panel. The platform's LE broadcast flow remains separate. */
 class DualAudioSharingController
@@ -86,6 +44,7 @@ constructor(
             DualAudioSharing.isAllowed(userTracker.userContext, userTracker.userId)
 
     internal fun show(state: DualAudioState) {
+        if (state.transferring) return
         val user = userTracker.userId
         val open = Runnable {
             if (user != userTracker.userId || !isEnabled() || picker?.isShowing == true) {
@@ -97,7 +56,7 @@ constructor(
                 dialog,
                 manager,
                 state.devices,
-                canStop = state.sharing || state.connecting || state.waiting,
+                canStop = state.canStop,
             )
         }
         val keyguard = userTracker.userContext.getSystemService(KeyguardManager::class.java)
