@@ -20076,6 +20076,36 @@ public class ActivityManagerService extends IActivityManager.Stub
             if (mWindowManager != null) {
                 executor.execute(mWindowManager::onOverlayChanged);
             }
+            // SystemUI mirrors the current user's palette to the system user.
+            if (userId == UserHandle.USER_SYSTEM || userId == UserHandle.USER_ALL) {
+                executor.execute(() -> BackgroundThread.getHandler().post(
+                        this::saveBootAnimationColors));
+            }
+        }
+    }
+
+    /**
+     * Saves the dynamic colors that bootanimation reads on the next boot. Uses the _dark colors, as
+     * the animation is always drawn on black.
+     */
+    private void saveBootAnimationColors() {
+        final int[] colorIds = {
+                com.android.internal.R.color.system_accent1_300_dark,
+                com.android.internal.R.color.system_accent2_300_dark,
+                com.android.internal.R.color.system_accent3_300_dark,
+                com.android.internal.R.color.system_accent1_50_dark,
+        };
+        try {
+            for (int i = 0; i < colorIds.length; i++) {
+                final String property = "persist.bootanim.color" + (i + 1);
+                final String color = Integer.toString(mUiContext.getColor(colorIds[i]));
+                if (!color.equals(SystemProperties.get(property))) {
+                    SystemProperties.set(property, color);
+                }
+            }
+        } catch (RuntimeException e) {
+            // Only affects how the next boot looks, so never take system_server down for it.
+            Slog.w(TAG, "Failed to save boot animation colors", e);
         }
     }
 
