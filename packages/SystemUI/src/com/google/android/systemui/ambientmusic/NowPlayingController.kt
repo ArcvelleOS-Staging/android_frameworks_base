@@ -954,8 +954,17 @@ constructor(
             putString("title", data.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim()?.take(512))
             putString("artist", artist?.trim()?.take(512))
             putString("album", data.getString(MediaMetadata.METADATA_KEY_ALBUM)?.trim()?.take(512))
+            putString("coverArt", localCoverUrl(data))
         }
     }
+
+    private fun localCoverUrl(data: MediaMetadata): String? =
+        sequenceOf(
+            MediaMetadata.METADATA_KEY_ALBUM_ART_URI,
+            MediaMetadata.METADATA_KEY_ART_URI,
+            MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,
+        ).mapNotNull { ShazamRecognizer.normalizeCoverUrl(data.getString(it)) }
+            .firstOrNull { it.length <= 2048 }
 
     private fun localMusicMetadata(controllers: Collection<MediaController>): MediaMetadata? {
         for (controller in controllers) {
@@ -1056,12 +1065,7 @@ constructor(
 
         // With automatic identification off, keep playback local and ephemeral.
         if ((autoDetect || screenOffAutoDetect) && trackKey != lastSavedLocalTrackKey) {
-            val metaCover =
-                ShazamRecognizer.normalizeCoverUrl(
-                    playingMetadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
-                        ?: playingMetadata.getString(MediaMetadata.METADATA_KEY_ART_URI)
-                        ?: playingMetadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
-                )
+            val metaCover = localCoverUrl(playingMetadata)
             val song =
                 RecognizedSong(
                     title = title,
