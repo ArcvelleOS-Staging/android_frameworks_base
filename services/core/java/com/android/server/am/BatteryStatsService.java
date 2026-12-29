@@ -1397,10 +1397,9 @@ public final class BatteryStatsService extends IBatteryStats.Stub
             final long screenOffDeepSleepUs =
                     Math.max(0, screenOffRealtimeUs - screenOffUptimeUs);
             final long screenOffDischargeUah = mStats.getUahDischargeScreenOff(which);
-            final long screenOnDischargeUah = Math.max(0L,
-                    mStats.getUahDischarge(which)
-                    - screenOffDischargeUah
-                    - mStats.getUahDischargeScreenDoze(which));
+            // The screen-off time base already includes Doze.
+            final long screenOnDischargeUah =
+                    Math.max(0L, mStats.getUahDischarge(which) - screenOffDischargeUah);
 
             return new BatterySummaryStats(
                     screenOnTimeUs / 1000,
@@ -1480,15 +1479,16 @@ public final class BatteryStatsService extends IBatteryStats.Stub
                     suspendInfo.backoffContinueCount,
                     suspendInfo.sleepTimeMillis);
         } catch (RemoteException e) {
-            throw e.rethrowFromSystemServer();
+            mSuspendControlService = null;
+            return SuspendStats.unavailable();
         }
     }
-
 
     @Override
     @EnforcePermission(BATTERY_STATS)
     public UidWakelockStats[] getUidWakelockStats() {
         super.getUidWakelockStats_enforcePermission();
+        final int callingUser = UserHandle.getCallingUserId();
 
         synchronized (mStats) {
             final long elapsedRealtimeUs = mClock.elapsedRealtime() * 1000;
@@ -1499,6 +1499,7 @@ public final class BatteryStatsService extends IBatteryStats.Stub
             for (int i = 0, size = uidStats.size(); i < size; i++) {
                 final BatteryStats.Uid uid = uidStats.valueAt(i);
                 final int uidInt = uid.getUid();
+                if (UserHandle.getUserId(uidInt) != callingUser) continue;
                 final android.util.ArrayMap<String, ? extends BatteryStats.Uid.Wakelock>
                         wakelocks = uid.getWakelockStats();
                 for (int j = 0, wlSize = wakelocks.size(); j < wlSize; j++) {
@@ -1526,6 +1527,7 @@ public final class BatteryStatsService extends IBatteryStats.Stub
     @EnforcePermission(BATTERY_STATS)
     public UidAlarmStats[] getUidAlarmStats() {
         super.getUidAlarmStats_enforcePermission();
+        final int callingUser = UserHandle.getCallingUserId();
 
         synchronized (mStats) {
             final int which = BatteryStats.STATS_SINCE_CHARGED;
@@ -1535,6 +1537,7 @@ public final class BatteryStatsService extends IBatteryStats.Stub
             for (int i = 0, size = uidStats.size(); i < size; i++) {
                 final BatteryStats.Uid uid = uidStats.valueAt(i);
                 final int uidInt = uid.getUid();
+                if (UserHandle.getUserId(uidInt) != callingUser) continue;
                 final android.util.ArrayMap<String, ? extends BatteryStats.Uid.Pkg>
                         pkgs = uid.getPackageStats();
                 for (int j = 0, pkgSize = pkgs.size(); j < pkgSize; j++) {
@@ -1588,6 +1591,9 @@ public final class BatteryStatsService extends IBatteryStats.Stub
     @EnforcePermission(android.Manifest.permission.DEVICE_POWER)
     public void resetStatistics() {
         super.resetStatistics_enforcePermission();
+        if (Binder.getCallingUid() != Process.SYSTEM_UID) {
+            throw new SecurityException("Only the system user can reset battery statistics");
+        }
         awaitCompletion();
         synchronized (mStats) {
             mStats.resetAllStatsAndHistoryLocked(
