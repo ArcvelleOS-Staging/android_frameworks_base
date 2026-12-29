@@ -83,8 +83,8 @@
     <string name="usage_data_default_suffix">Data</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
 
-    <string name="qs_show_all_tiles">Show all %1$d tiles</string>
-    <string name="qs_show_fewer_tiles">Show fewer tiles</string>
-    <string name="qs_tile_preview_collapsed">Four tiles shown</string>
+    <string name="qs_show_all_tiles">Show all</string>
+    <string name="qs_show_fewer_tiles">Show less</string>
+    <string name="qs_tile_preview_collapsed">Compact view</string>
     <string name="qs_tile_preview_expanded">All tiles available</string>
 </resources>

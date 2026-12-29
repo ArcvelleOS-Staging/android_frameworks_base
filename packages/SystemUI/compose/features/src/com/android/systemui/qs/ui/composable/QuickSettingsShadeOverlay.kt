@@ -386,7 +386,7 @@ private fun Modifier.pullForAllTiles(
 }
 
 @Composable
-private fun TileExpansionControl(folded: Boolean, count: Int, onClick: () -> Unit) {
+private fun TileExpansionControl(folded: Boolean, onClick: () -> Unit) {
     val angle by animateFloatAsState(
         targetValue = if (folded) 0f else 180f,
         animationSpec = tween(180),
@@ -406,8 +406,10 @@ private fun TileExpansionControl(folded: Boolean, count: Int, onClick: () -> Uni
             modifier = Modifier.heightIn(min = 48.dp).semantics { stateDescription = state },
         ) {
             Text(
-                text = if (folded) stringResource(R.string.qs_show_all_tiles, count)
-                       else stringResource(R.string.qs_show_fewer_tiles),
+                text =
+                    stringResource(
+                        if (folded) R.string.qs_show_all_tiles else R.string.qs_show_fewer_tiles
+                    ),
                 modifier = Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.labelLarge,
             )
@@ -596,7 +598,7 @@ private fun ContentScope.QuickSettingsLayout(
                         listening = { true },
                         enableRevealEffect = false,
                         afterTiles = {
-                            TileExpansionControl(folded, tiles.size) {
+                            TileExpansionControl(folded) {
                                 if (expanded) scope.launch { scroll.scrollTo(0) }
                                 expanded = !expanded
                             }
