@@ -198,6 +198,7 @@ constructor(
             } else {
                 handleOcclusion()
             }
+            restoreUncoveredLockscreen()
             handleDeviceEntryHapticsWhileDeviceNotGone()
             hydrateWindowController()
             hydrateBackStack()
@@ -435,7 +436,8 @@ constructor(
             powerInteractor.powerButtonLaunchEvents.collect {
                 // If we were entered when the gesture started, we can unlock and return to Gone. We
                 // also should do this if we launched while not entered, but can wake directly to
-                // Gone (we should never end up Occluded in this case).
+                // Gone. For a locked launch, let the occlusion callbacks switch scenes once an
+                // activity actually covers keyguard. The gesture alone can be cancelled.
                 if (
                     it == PowerButtonLaunchEvent.LAUNCH_FROM_ENTERED ||
                         wakeDirectlyToGoneInteractor.canWakeDirectlyToGone.value
@@ -449,11 +451,6 @@ constructor(
                         loggingReason = "double-tap power gesture",
                         instantlySnapScenes = true,
                         forDoubleTapPowerGesture = true,
-                    )
-                } else if (it == PowerButtonLaunchEvent.LAUNCH_FROM_NOT_ENTERED) {
-                    switchToScene(
-                        Scenes.Occluded,
-                        "double tap power while not entered when going to sleep",
                     )
                 }
             }
@@ -795,6 +792,48 @@ constructor(
                 // Only consider negative scrolling, AKA overscroll.
                 .filter { it == -1 }
                 .collect { faceUnlockInteractor.onSwipeUpOnBouncer() }
+        }
+    }
+
+    private fun restoreUncoveredLockscreen() {
+        applicationScope.launch {
+            // A shade gesture can commit its old destination after the covering activity
+            // has gone. A repeated setOccluded(false) need not produce a new state change.
+            combine(
+                    sceneInteractor.transitionStateFlow,
+                    sceneInteractor.currentScene,
+                    keyguardInteractor.isKeyguardShowing,
+                    powerInteractor.isAwake,
+                    keyguardInteractor.isDreaming,
+                ) { state, scene, showing, awake, dreaming ->
+                    showing &&
+                        awake &&
+                        !dreaming &&
+                        scene == Scenes.Occluded &&
+                        state is ObservableTransitionState.Idle &&
+                        state.currentScene == Scenes.Occluded &&
+                        state.currentOverlays.isEmpty()
+                }
+                .distinctUntilChanged()
+                .collect { idleOnOccluded ->
+                    // Sample the actual activity here. Normal unocclusion still owns the
+                    // return to communal, a bouncer, or an already entered device.
+                    if (
+                        idleOnOccluded &&
+                            sceneInteractor.currentScene.value == Scenes.Occluded &&
+                            sceneInteractor.currentOverlays.value.isEmpty() &&
+                            !occlusionInteractor.showWhenLockedActivityInfo.value.isOnTop &&
+                            keyguardEnabledInteractor.isKeyguardEnabled.value
+                    ) {
+                        switchToScene(
+                            targetSceneKey = Scenes.Lockscreen,
+                            loggingReason = "no activity covering the lockscreen",
+                            keyguardState = KeyguardState.LOCKSCREEN,
+                            hideOverlays = HideOverlayCommand.HideNone,
+                            instantlySnapScenes = true,
+                        )
+                    }
+                }
         }
     }
 

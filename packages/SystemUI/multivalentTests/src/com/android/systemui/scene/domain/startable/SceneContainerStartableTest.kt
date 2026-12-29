@@ -806,7 +806,7 @@ class SceneContainerStartableTest(flags: FlagsParameterization) : SysuiTestCase(
         }
 
     @Test
-    fun switchToOccludedWhenDoubleTapPowerGestureIsTriggeredFromLockscreen() =
+    fun lockedPowerGesture_waitsForCoveringActivity() =
         kosmos.runTest {
             val currentSceneKey by collectLastValue(sceneInteractor.currentScene)
             prepareState(
@@ -838,7 +838,14 @@ class SceneContainerStartableTest(flags: FlagsParameterization) : SysuiTestCase(
             kosmos.powerInteractor.onCameraLaunchGestureDetected()
             runCurrent()
 
+            // A gesture alone can fail to launch the camera.
+            assertThat(currentSceneKey).isEqualTo(Scenes.Lockscreen)
+            keyguardOcclusionInteractor.setOccludedFromWm(true)
+            runCurrent()
             assertThat(currentSceneKey).isEqualTo(Scenes.Occluded)
+            keyguardOcclusionInteractor.setOccludedFromWm(false)
+            runCurrent()
+            assertThat(currentSceneKey).isEqualTo(Scenes.Lockscreen)
         }
 
     @Test
@@ -2378,6 +2385,51 @@ class SceneContainerStartableTest(flags: FlagsParameterization) : SysuiTestCase(
 
             assertThat(currentScene).isEqualTo(Scenes.Lockscreen)
             assertThat(currentOverlays).contains(Overlays.Bouncer)
+        }
+
+    @Test
+    fun staleShadeReturn_restoresLockscreenWhenActivityAlreadyFinished() =
+        kosmos.runTest {
+            enableSingleShade()
+            prepareState(authenticationMethod = AuthenticationMethodModel.Pin)
+            fakeKeyguardRepository.setKeyguardShowing(true)
+            underTest.start()
+            runCurrent()
+
+            keyguardOcclusionInteractor.setOccludedFromWm(true)
+            runCurrent()
+            setSceneTransition(ObservableTransitionState.Idle(Scenes.Occluded))
+            runCurrent()
+            assertThat(sceneInteractor.currentScene.value).isEqualTo(Scenes.Occluded)
+
+            setSceneTransition(ObservableTransitionState.Idle(Scenes.Shade))
+            keyguardOcclusionInteractor.setOccludedFromWm(false)
+            runCurrent()
+            assertThat(sceneInteractor.currentScene.value).isEqualTo(Scenes.Shade)
+
+            // Dismissal already captured Occluded before WindowManager cleared the activity.
+            setSceneTransition(ObservableTransitionState.Idle(Scenes.Occluded))
+            runCurrent()
+            assertThat(sceneInteractor.currentScene.value).isEqualTo(Scenes.Lockscreen)
+            assertThat(deviceUnlockedInteractor.deviceUnlockStatus.value.isUnlocked).isFalse()
+        }
+
+    @Test
+    fun staleOcclusion_keyguardShowingArrivesAfterShadeSettles() =
+        kosmos.runTest {
+            prepareState(authenticationMethod = AuthenticationMethodModel.Pin)
+            underTest.start()
+            runCurrent()
+
+            fakeKeyguardRepository.setKeyguardShowing(false)
+            setSceneTransition(ObservableTransitionState.Idle(Scenes.Occluded))
+            runCurrent()
+            assertThat(sceneInteractor.currentScene.value).isEqualTo(Scenes.Occluded)
+
+            fakeKeyguardRepository.setKeyguardShowing(true)
+            runCurrent()
+            assertThat(sceneInteractor.currentScene.value).isEqualTo(Scenes.Lockscreen)
+            assertThat(deviceUnlockedInteractor.deviceUnlockStatus.value.isUnlocked).isFalse()
         }
 
     @Test
