@@ -23,12 +23,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
@@ -42,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -70,6 +73,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -131,6 +135,7 @@ import dagger.Lazy
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
 @SysUISingleton
 class QuickSettingsShadeOverlay
@@ -380,6 +385,43 @@ private fun Modifier.pullForAllTiles(
     }
 }
 
+@Composable
+private fun TileExpansionControl(folded: Boolean, count: Int, onClick: () -> Unit) {
+    val angle by animateFloatAsState(
+        targetValue = if (folded) 0f else 180f,
+        animationSpec = tween(180),
+        label = "QuickSettingsTileDisclosure",
+    )
+    val state = stringResource(
+        if (folded) R.string.qs_tile_preview_collapsed else R.string.qs_tile_preview_expanded
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+        FilledTonalButton(
+            onClick = onClick,
+            modifier = Modifier.heightIn(min = 48.dp).semantics { stateDescription = state },
+        ) {
+            Text(
+                text = if (folded) stringResource(R.string.qs_show_all_tiles, count)
+                       else stringResource(R.string.qs_show_fewer_tiles),
+                modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                painter = painterResource(R.drawable.ic_expand_more_rounded),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = angle },
+            )
+        }
+        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
 /** Column containing Brightness and QS tiles. */
 @Composable
 private fun ContentScope.QuickSettingsLayout(
@@ -535,39 +577,43 @@ private fun ContentScope.QuickSettingsLayout(
 
             GridAnchor()
             val bottomSlider = if (showSlider && options.atBottom) brightness else null
-            if (folded) {
+            if (canFold) {
+                val scope = rememberCoroutineScope()
+                val visibleTiles = if (folded) tiles.take(INITIAL_TILE_COUNT) else tiles
                 with(grid.gridLayout) {
                     TileGrid(
-                        tiles = tiles.take(INITIAL_TILE_COUNT),
+                        tiles = visibleTiles,
                         modifier =
-                            Modifier.fillMaxWidth().pullForAllTiles(
-                                userId = options.userId,
-                                canExpand = { scroll.value == 0 && layoutState.isIdle(contentKey) },
-                                expand = { expanded = true },
-                            ),
+                            Modifier.fillMaxWidth().thenIf(folded) {
+                                Modifier.pullForAllTiles(
+                                    userId = options.userId,
+                                    canExpand = {
+                                        scroll.value == 0 && layoutState.isIdle(contentKey)
+                                    },
+                                    expand = { expanded = true },
+                                )
+                            },
                         listening = { true },
                         enableRevealEffect = false,
-                        afterTiles = bottomSlider,
+                        afterTiles = {
+                            TileExpansionControl(folded, tiles.size) {
+                                if (expanded) scope.launch { scroll.scrollTo(0) }
+                                expanded = !expanded
+                            }
+                            if (bottomSlider != null) {
+                                VerticalSeparator(QuickSettingsShade.Dimensions.ShortPadding)
+                                bottomSlider()
+                            }
+                        },
                     )
                 }
             } else {
                 TileGrid(
                     viewModel = grid,
                     modifier = Modifier.fillMaxWidth(),
-                    enableRevealEffect = !canFold && TileRevealFlag.isEnabled,
+                    enableRevealEffect = TileRevealFlag.isEnabled,
                     afterTiles = bottomSlider,
                 )
-            }
-            if (canFold) {
-                FilledTonalButton(
-                    onClick = { expanded = !expanded },
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
-                ) {
-                    Text(
-                        if (folded) stringResource(R.string.qs_show_all_tiles, tiles.size)
-                        else stringResource(R.string.qs_show_fewer_tiles)
-                    )
-                }
             }
 
             val buildNumberViewModel =
