@@ -55,6 +55,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -82,6 +83,10 @@ final class UpdatableFontDir {
 
         long getRevision(File file) throws IOException;
 
+        default Set<Integer> getSupportedAxes(File file) throws IOException {
+            return Collections.emptySet();
+        }
+
         void tryToCreateTypeface(File file) throws Throwable;
     }
 
@@ -100,7 +105,11 @@ final class UpdatableFontDir {
         private final String mPsName;
         private final long mRevision;
 
-        FontFileInfo(File file, String psName, long revision) {
+        // Null for platform updates. An empty set denotes a fixed face from the picker.
+        @Nullable final Set<Integer> mImportedAxes;
+
+        FontFileInfo(File file, String psName, long revision, @Nullable Set<Integer> axes) {
+            mImportedAxes = axes;
             mFile = file;
             mPsName = psName;
             mRevision = revision;
@@ -851,7 +860,16 @@ final class UpdatableFontDir {
                     FontManager.RESULT_ERROR_INVALID_FONT_FILE,
                     "Font validation failed. Could not read font revision: " + file);
         }
-        return new FontFileInfo(file, psName, revision);
+        Set<Integer> axes = null;
+        if (axFontFeatureSupport && pkcs7Signature != null && pkcs7Signature.length == 0) {
+            try {
+                axes = mParser.getSupportedAxes(file);
+            } catch (IOException | RuntimeException e) {
+                throw new SystemFontException(FontManager.RESULT_ERROR_INVALID_FONT_FILE,
+                        "Unable to read imported font axes", e);
+            }
+        }
+        return new FontFileInfo(file, psName, revision, axes);
     }
     /** Returns the non-negative font revision of the given font file, or -1. */
     private long getFontRevision(File file) {
@@ -863,9 +881,24 @@ final class UpdatableFontDir {
         }
     }
 
+    @Nullable
+    private FontFileInfo getPickerFile(FontUpdateRequest.Family family) {
+        if (family.getFonts().size() != 1) return null;
+        FontUpdateRequest.Font font = family.getFonts().get(0);
+        if (font.getIndex() != 0 || !font.getFontVariationSettings().isEmpty()) return null;
+        FontFileInfo info = mFontFileInfoMap.get(font.getPostScriptName());
+        return info != null && info.mImportedAxes != null ? info : null;
+    }
+
     private FontConfig.NamedFamilyList resolveFontFilesForNamedFamily(
             FontUpdateRequest.Family fontFamily) {
         List<FontUpdateRequest.Font> fontList = fontFamily.getFonts();
+        FontFileInfo imported = getPickerFile(fontFamily);
+        if (imported != null) {
+            return ImportedFontFamily.create(fontFamily.getName(), imported.mFile,
+                    imported.getPostScriptName(), fontList.get(0).getFontStyle(),
+                    imported.mImportedAxes);
+        }
         List<FontConfig.Font> resolvedFonts = new ArrayList<>(fontList.size());
         for (int i = 0; i < fontList.size(); i++) {
             FontUpdateRequest.Font font = fontList.get(i);
@@ -885,10 +918,18 @@ final class UpdatableFontDir {
     }
 
     Map<String, File> getPostScriptMap() {
+        return getPostScriptMap(true);
+    }
+
+    private Map<String, File> getPostScriptMap(boolean includeImports) {
         Map<String, File> map = new ArrayMap<>();
         for (int i = 0; i < mFontFileInfoMap.size(); ++i) {
             FontFileInfo info = mFontFileInfoMap.valueAt(i);
-            map.put(info.getPostScriptName(), info.getFile());
+            // A picker file with a matching PostScript name must not replace an unrelated
+            // platform face (for example a clock or a script-specific fallback).
+            if (includeImports || info.mImportedAxes == null) {
+                map.put(info.getPostScriptName(), info.getFile());
+            }
         }
         return map;
     }
@@ -968,7 +1009,7 @@ final class UpdatableFontDir {
     }
 
     /* package */ FontConfig getSystemFontConfig() {
-        FontConfig config = mConfigSupplier.apply(getPostScriptMap());
+        FontConfig config = mConfigSupplier.apply(getPostScriptMap(false /* includeImports */));
         PersistentSystemFontConfig.Config persistentConfig = readPersistentConfig();
 
         // First, handle the named families.
@@ -984,6 +1025,13 @@ final class UpdatableFontDir {
         for (int i = 0; i < families.size(); ++i) {
             FontConfig.NamedFamilyList family = resolveFontFilesForNamedFamily(families.get(i));
             if (family != null) {
+                if ("sans-serif".equals(family.getName())) {
+                    FontFileInfo info = getPickerFile(families.get(i));
+                    if (info != null) {
+                        ImportedFontFamily.applyRoles(mergedFamilies,
+                                config.getNamedFamilyLists().size(), family, info.mImportedAxes);
+                    }
+                }
                 mergedFamilies.add(family);
             }
         }

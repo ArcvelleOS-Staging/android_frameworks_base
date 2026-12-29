@@ -85,6 +85,7 @@ public class FontController {
         WEIGHT_MAP.put("variable-display-large-emphasized", 500);
         WEIGHT_MAP.put("variable-display-medium-emphasized", 500);
         WEIGHT_MAP.put("variable-display-small-emphasized", 500);
+        WEIGHT_MAP.put("variable-display-small-emphasized-light", 300);
         WEIGHT_MAP.put("variable-headline-large-emphasized", 500);
         WEIGHT_MAP.put("variable-headline-medium-emphasized", 500);
         WEIGHT_MAP.put("variable-headline-small-emphasized", 500);
@@ -272,7 +273,8 @@ public class FontController {
         public static Typeface create(String fontToOverride, Typeface base, int fontWeightAdjustment) {
             int weight = resolveWeightByName(fontToOverride);
 
-            if (fontWeightAdjustment != 0) {
+            if (fontWeightAdjustment != 0
+                    && fontWeightAdjustment != Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED) {
                 weight = Math.min(1000, Math.max(100, weight + fontWeightAdjustment));
             }
 
@@ -312,7 +314,11 @@ public class FontController {
         }
 
         private static Typeface resolveNamedVariant(String fontName, int weight, boolean isItalic) {
-            if (fontName == null) return null;
+            // Use the exact weight and slant for Flex. A named alias would round the
+            // requested weight and selecting the bare family would discard light or italic.
+            if (fontName == null || isDefaultFont(fontName) || isItalic || weight < 400) {
+                return null;
+            }
 
             // Map weight to suffix candidates in priority order
             String[] suffixes;
@@ -342,12 +348,18 @@ public class FontController {
             if (exactMatch != null) {
                 return exactMatch;
             }
+            // Resolve the longest suffix so "semi-bold" does not match "bold" first.
+            String normalized = familyName.replace("-", "").replace("italic", "");
+            int length = 0;
+            int weight = 400;
             for (Map.Entry<String, Integer> entry : WEIGHT_MAP.entrySet()) {
-                if (familyName.contains(entry.getKey())) {
-                    return entry.getValue();
+                String suffix = entry.getKey();
+                if (suffix.length() > length && normalized.endsWith(suffix)) {
+                    length = suffix.length();
+                    weight = entry.getValue();
                 }
             }
-            return 400;
+            return weight;
         }
     }
 }

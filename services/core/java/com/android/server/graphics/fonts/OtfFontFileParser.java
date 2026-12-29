@@ -34,6 +34,7 @@ import java.nio.ByteBuffer;
 import java.nio.DirectByteBuffer;
 import java.nio.NioUtils;
 import java.nio.channels.FileChannel;
+import java.util.Set;
 
 /* package */  class OtfFontFileParser implements UpdatableFontDir.FontFileParser {
     @Override
@@ -69,6 +70,16 @@ import java.nio.channels.FileChannel;
             unmap(buffer);
         }
 
+    }
+
+    @Override
+    public Set<Integer> getSupportedAxes(File file) throws IOException {
+        ByteBuffer buffer = mmap(file);
+        try {
+            return FontFileUtil.getSupportedAxes(buffer, 0);
+        } finally {
+            unmap(buffer);
+        }
     }
 
     @Override
