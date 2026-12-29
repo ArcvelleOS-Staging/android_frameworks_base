@@ -293,12 +293,14 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) : 
 
     private fun calculateArrowPath(dx: Float, dy: Float): Path {
         arrowPath.reset()
-        arrowPath.moveTo(dx, -dy)
-        arrowPath.lineTo(0f, 0f)
-        arrowPath.lineTo(dx, dy)
-        arrowPath.moveTo(dx, -dy)
+        val gap = if (triggerLongSwipe) min(dx * 0.48f, arrowPaint.strokeWidth) else 0f
+        arrowPath.moveTo(dx - gap, -dy)
+        arrowPath.lineTo(-gap, 0f)
+        arrowPath.lineTo(dx - gap, dy)
         if (triggerLongSwipe) {
-            arrowPath.addPath(arrowPath, arrowPaint.strokeWidth * 2.0f * -1, 0.0f)
+            arrowPath.moveTo(dx + gap, -dy)
+            arrowPath.lineTo(gap, 0f)
+            arrowPath.lineTo(dx + gap, dy)
         }
         return arrowPath
     }
@@ -514,9 +516,6 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) : 
         val arrowPath = calculateArrowPath(dx = dx, dy = dy)
         val arrowPaint =
             arrowPaint.apply { alpha = (255 * min(arrowAlpha.pos, backgroundAlpha.pos)).toInt() }
-        if (isLeftPanel) {
-            canvas.scale(-1f, 1f, dx / 2f, dy / 2f)
-        }
         canvas.drawPath(arrowPath, arrowPaint)
         canvas.restore()
 
