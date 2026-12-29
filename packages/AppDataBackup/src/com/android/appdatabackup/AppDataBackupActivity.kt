@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.android.appdatabackup
 
 import android.os.Bundle
@@ -10,7 +12,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.material3.MaterialTheme
 import android.app.admin.DevicePolicyManager
 import android.os.UserHandle
 import android.os.UserManager
@@ -35,7 +36,10 @@ class AppDataBackupActivity : ComponentActivity() {
         setContent {
             val colors = if (isSystemInDarkTheme()) dynamicDarkColorScheme(this)
                 else dynamicLightColorScheme(this)
-            MaterialTheme(colorScheme = colors) {
+            androidx.compose.material3.MaterialExpressiveTheme(
+                colorScheme = colors,
+                motionScheme = androidx.compose.material3.MotionScheme.expressive(),
+            ) {
                 BackupScreen(viewModel, openBackups = restore, onBack = { finish() })
             }
         }

@@ -113,12 +113,16 @@ fun BackupSummary(count: Int, bytes: Long, library: Boolean) {
     val motion = MaterialTheme.motionScheme
     val rotation by animateFloatAsState(if (count > 0) -12f else 0f,
         motion.defaultSpatialSpec(), label = "emblem rotation")
-    Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+    val compact = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(30.dp),
+        color = if (library) colors.secondaryContainer else colors.primaryContainer,
+        contentColor = if (library) colors.onSecondaryContainer else colors.onPrimaryContainer) {
         Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 BackupEmblem(if (library) Icons.Rounded.Inventory2 else Icons.Rounded.Backup,
-                    Modifier.size(64.dp).graphicsLayer { rotationZ = rotation },
+                    Modifier.size(if (compact) 40.dp else 58.dp).graphicsLayer { rotationZ = rotation },
                     MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
                 Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(if (library) R.string.library_summary_label else R.string.selection_label),
@@ -155,7 +159,7 @@ fun BackupNavigation(tab: Int, onSelect: (Int) -> Unit, modifier: Modifier = Mod
         shadowElevation = 0.dp,
         tonalElevation = 2.dp,
     ) {
-        Row(Modifier.padding(6.dp).selectableGroup(),
+        Row(Modifier.fillMaxWidth().padding(6.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically) {
             listOf(R.string.tab_apps, R.string.tab_backups).forEachIndexed { index, title ->
@@ -170,7 +174,7 @@ fun BackupNavigation(tab: Int, onSelect: (Int) -> Unit, modifier: Modifier = Mod
                 val color by animateColorAsState(
                     if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                     motion.fastEffectsSpec(), label = "navigation color")
-                Row(Modifier.sizeIn(minWidth = 52.dp, minHeight = 52.dp)
+                Row(Modifier.weight(1f).heightIn(min = 52.dp)
                     .graphicsLayer { scaleX = scale; scaleY = scale }
                     .clip(RoundedCornerShape(radius)).background(color)
                     .selectable(selected = selected, role = Role.Tab,
@@ -180,21 +184,20 @@ fun BackupNavigation(tab: Int, onSelect: (Int) -> Unit, modifier: Modifier = Mod
                                 onSelect(index)
                             }
                         }).semantics { contentDescription = label }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 8.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically) {
                     CompositionLocalProvider(LocalContentColor provides
                         if (selected) MaterialTheme.colorScheme.onPrimaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant) {
-                        Icon(if (index == 0) Icons.Rounded.Apps else Icons.Rounded.Inventory2,
-                            null, Modifier.size(22.dp))
-                        AnimatedVisibility(selected,
-                            enter = fadeIn() + expandHorizontally(motion.defaultSpatialSpec()),
-                            exit = fadeOut() + shrinkHorizontally()) {
-                            Text(label, Modifier.padding(start = 6.dp).clearAndSetSemantics {},
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelLargeEmphasized)
+                        if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.25f) {
+                            Icon(if (index == 0) Icons.Rounded.Apps else Icons.Rounded.Inventory2,
+                                null, Modifier.size(22.dp))
+                            Spacer(Modifier.width(6.dp))
                         }
+                        Text(label, Modifier.clearAndSetSemantics {},
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }

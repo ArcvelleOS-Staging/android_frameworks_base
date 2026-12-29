@@ -31,6 +31,7 @@
     <string name="action_select_latest">Select latest</string>
     <string name="action_clear">Clear selection</string>
     <string name="choose_apps">Choose apps</string>
+    <string name="swift_summary">Call logs, messages and Wi-Fi networks</string>
     <string name="swift_import">Import from Swift Backup</string>
     <string name="swift_choose_file">Choose file</string>
     <string name="swift_system_import_complete">Backup imported. Select Restore to apply it.</string>
@@ -38,8 +39,8 @@
     <string name="open_swift">Open Swift Backup</string>
     <string name="swift_unavailable">Couldn’t open the app or file. Check that it’s still available.</string>
 
-    <string name="backup_headline">Keep what matters</string>
-    <string name="backup_subheadline">Save your apps, messages, call history, and Wi-Fi networks.</string>
+    <string name="backup_headline">Local backup</string>
+    <string name="backup_subheadline">Choose apps below or back up a category separately.</string>
     <string name="system_data">System data</string>
     <string name="system_calls">Call logs</string>
     <string name="system_messages">Messages</string>
@@ -54,10 +55,10 @@
     <string name="system_restore_message">Merge the saved records with the current user’s data and skip duplicates. Messages waiting to send are restored as failed messages or drafts. If you cancel, records already restored will remain.</string>
     <string name="system_wifi_restore_message">Restore saved Wi-Fi networks and passwords for the current user. Android backups may update matching saved networks; Swift imports keep existing networks. Android applies its Wi-Fi restore asynchronously. Check saved networks afterward.</string>
     <string name="library_headline">Your backups</string>
-    <string name="library_subheadline">Everything you saved, ready to restore.</string>
-    <string name="selection_label">READY TO BACK UP</string>
+    <string name="library_subheadline">Check a saved copy before restoring it. Local backups stay on this device.</string>
+    <string name="selection_label">APP SELECTION</string>
     <string name="summary_empty_count">Choose your apps</string>
-    <string name="summary_empty_size">Choose the apps you want to keep.</string>
+    <string name="summary_empty_size">Only apps that allow backups appear here.</string>
     <string name="summary_size">About %1$s selected</string>
     <string name="library_summary_label">SAVED ON THIS DEVICE</string>
     <string name="library_summary_size">%1$s in your backup library</string>

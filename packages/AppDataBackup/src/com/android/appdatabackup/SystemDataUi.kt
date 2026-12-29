@@ -47,22 +47,50 @@ internal fun systemDataIcon(type: Int) = when (type) {
 
 @Composable
 internal fun SystemDataCards(enabled: Boolean, onBackup: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.system_data), style = MaterialTheme.typography.titleMediumEmphasized)
-        systemDataTypes.forEach { type ->
-            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BackupEmblem(systemDataIcon(type), Modifier.size(48.dp))
-                    Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                        Text(stringResource(systemDataLabel(type)), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(systemDataHelp(type)), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    TextButton(onClick = { onBackup(type) }, enabled = enabled) {
-                        Text(stringResource(R.string.action_back_up))
+    Column(Modifier.fillMaxWidth().padding(bottom = 18.dp), Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(R.string.system_data),
+            style = MaterialTheme.typography.titleMediumEmphasized)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth < 300.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+            if (compact) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    systemDataTypes.forEach { type ->
+                        SystemAction(type, enabled, true, Modifier.fillMaxWidth(), onBackup)
                     }
                 }
+            } else {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    systemDataTypes.forEach { type ->
+                        SystemAction(type, enabled, false, Modifier.weight(1f).fillMaxHeight(), onBackup)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemAction(type: Int, enabled: Boolean, compact: Boolean,
+        modifier: Modifier, onBackup: (Int) -> Unit) {
+    val label = stringResource(systemDataLabel(type))
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = { onBackup(type) }, enabled = enabled, modifier = modifier,
+        shape = RoundedCornerShape(if (compact) 18.dp else 24.dp),
+        color = colors.surfaceContainerHigh, contentColor = colors.onSurface) {
+        if (compact) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(systemDataIcon(type), null, tint = colors.primary)
+                Text(label, style = MaterialTheme.typography.titleMedium)
+            }
+        } else {
+            Column(Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BackupEmblem(systemDataIcon(type), Modifier.size(42.dp),
+                    colors.tertiaryContainer, colors.onTertiaryContainer)
+                Text(label, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.labelLargeEmphasized)
             }
         }
     }

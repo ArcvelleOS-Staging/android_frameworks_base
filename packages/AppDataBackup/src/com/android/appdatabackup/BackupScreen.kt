@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -214,11 +216,23 @@ fun BackupScreen(viewModel: BackupViewModel, openBackups: Boolean, onBack: () ->
                         }
                         if (library) {
                             item(key = "swift_import") {
-                                OutlinedButton(onClick = { showSwiftImport = true }, enabled = !state.busy,
-                                    modifier = Modifier.padding(bottom = 12.dp)) {
-                                    Icon(Icons.Rounded.FolderOpen, null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(R.string.swift_import))
+                                Surface(onClick = { showSwiftImport = true }, enabled = !state.busy,
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        BackupEmblem(Icons.Rounded.FolderOpen, Modifier.size(48.dp),
+                                            MaterialTheme.colorScheme.tertiaryContainer,
+                                            MaterialTheme.colorScheme.onTertiaryContainer)
+                                        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+                                            Text(stringResource(R.string.swift_import),
+                                                style = MaterialTheme.typography.titleMediumEmphasized)
+                                            Text(stringResource(R.string.swift_summary),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -330,11 +344,22 @@ fun BackupScreen(viewModel: BackupViewModel, openBackups: Boolean, onBack: () ->
                             }
                         }) { Text(stringResource(R.string.open_swift)) }
                     }
-                    systemDataTypes.forEach { type ->
-                        TextButton(onClick = { swiftType = type }) {
-                            RadioButton(selected = swiftType == type, onClick = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(systemDataLabel(type)))
+                    Column(Modifier.fillMaxWidth().selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        systemDataTypes.forEach { type ->
+                            val selected = swiftType == type
+                            Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                Row(Modifier.fillMaxWidth().selectable(selected = selected,
+                                    role = androidx.compose.ui.semantics.Role.RadioButton,
+                                    onClick = { swiftType = type }).padding(14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = selected, onClick = null)
+                                    Text(stringResource(systemDataLabel(type)))
+                                }
+                            }
                         }
                     }
                 }
