@@ -16,8 +16,14 @@
 
 package com.android.systemui.doze;
 
+import android.content.ContentResolver;
+import android.database.ContentObserver;
 import android.hardware.display.AmbientDisplayConfiguration;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.text.TextUtils;
 
 import com.android.systemui.doze.dagger.DozeScope;
@@ -53,6 +59,25 @@ public class DozeSuppressor implements DozeMachine.Part {
     private final DozeLog mDozeLog;
     private final Lazy<BiometricUnlockController> mBiometricUnlockControllerLazy;
     private final UserTracker mUserTracker;
+    private ContentResolver mObservedResolver;
+    private final ContentObserver mAlwaysOnObserver =
+            new ContentObserver(new Handler(Looper.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    if (mObservedResolver == null || mMachine.isExecutingTransition()) return;
+                    // Do not interrupt a pulse, proximity pause or an in-progress unlock.
+                    DozeMachine.State state = mMachine.getState();
+                    if (state != DozeMachine.State.DOZE && state != DozeMachine.State.DOZE_AOD) {
+                        return;
+                    }
+                    boolean show = !mDozeHost.isAlwaysOnSuppressed()
+                            && !mDozeHost.isPowerSaveActive()
+                            && mConfig.alwaysOnEnabled(mUserTracker.getUserId());
+                    DozeMachine.State next = show ? DozeMachine.State.DOZE_AOD
+                            : DozeMachine.State.DOZE;
+                    if (state != next) mMachine.requestState(next);
+                }
+            };
 
     @Inject
     public DozeSuppressor(
@@ -78,6 +103,12 @@ public class DozeSuppressor implements DozeMachine.Part {
         switch (newState) {
             case INITIALIZED:
                 mDozeHost.addCallback(mHostCallback);
+                mObservedResolver = mUserTracker.getUserContentResolver();
+                if (mObservedResolver != null) {
+                    mObservedResolver.registerContentObserver(
+                            Settings.Secure.getUriFor(Settings.Secure.DOZE_ALWAYS_ON),
+                            false, mAlwaysOnObserver, UserHandle.USER_ALL);
+                }
                 checkShouldImmediatelyEndDoze();
                 break;
             case FINISH:
@@ -89,6 +120,10 @@ public class DozeSuppressor implements DozeMachine.Part {
 
     @Override
     public void destroy() {
+        if (mObservedResolver != null) {
+            mObservedResolver.unregisterContentObserver(mAlwaysOnObserver);
+            mObservedResolver = null;
+        }
         mDozeHost.removeCallback(mHostCallback);
     }
 
