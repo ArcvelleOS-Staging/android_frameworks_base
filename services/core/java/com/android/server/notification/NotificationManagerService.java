@@ -4849,7 +4849,10 @@ public class NotificationManagerService extends SystemService {
         @Override
         public void setNotificationSoundTimeout(String pkg, int uid, long timeout) {
             checkCallerIsSystem();
-            final long sanitized = Math.max(0L, timeout);
+            if (timeout < 0 || timeout > 30 * 60_000L) {
+                throw new IllegalArgumentException("Invalid notification sound timeout");
+            }
+            final long sanitized = timeout;
             mPreferencesHelper.setNotificationSoundTimeout(pkg, uid, sanitized);
             if (sanitized == 0L && mAttentionHelper != null) {
                 mAttentionHelper.clearSoundTimeout(pkg, uid);
