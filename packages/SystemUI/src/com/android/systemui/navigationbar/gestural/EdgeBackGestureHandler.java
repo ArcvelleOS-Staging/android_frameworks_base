@@ -1170,13 +1170,15 @@ public class EdgeBackGestureHandler {
                         && isWithinTouchRegion(ev) && !isButtonPressFromTrackpadOrMouse(ev);
             }
             if (mAllowGesture) {
-                mLongSwipeUser = mUserTracker.getUserId();
                 mLongSwipeAction = mIsOnLeftEdge ? mLeftLongSwipeAction : mRightLongSwipeAction;
                 if (mLongSwipeAction != 0 && (!allowLongSwipe(mLongSwipeAction)
                         || ev.getDisplayId() != Display.DEFAULT_DISPLAY
                         || !ev.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)
                         || ev.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER)) {
                     mLongSwipeAction = 0;
+                }
+                if (mLongSwipeAction != 0) {
+                    mLongSwipeUser = mUserTracker.getUserId();
                 }
                 displayBackGestureHandler.setIsLeftPanel(mIsOnLeftEdge);
                 displayBackGestureHandler.onMotionEvent(ev);
@@ -1398,18 +1400,20 @@ public class EdgeBackGestureHandler {
     }
 
     private void runLongSwipeAction() {
-        if (mLongSwipeUser != mUserTracker.getUserId() || mGestureBlockingActivityRunning.get()
-                || mLongSwipeAction != (mIsOnLeftEdge ? mLeftLongSwipeAction : mRightLongSwipeAction)
-                || mContext.getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+        if (!allowLongSwipe(mLongSwipeAction) || mLongSwipeUser != mUserTracker.getUserId()
+                || mGestureBlockingActivityRunning.get() || mDisabledForQuickstep
+                || mLongSwipeAction != (mIsOnLeftEdge ? mLeftLongSwipeAction : mRightLongSwipeAction)) {
             return;
         }
-        if (!allowLongSwipe(mLongSwipeAction)) return;
+        final KeyguardManager keyguard = mContext.getSystemService(KeyguardManager.class);
+        if (keyguard == null || keyguard.isKeyguardLocked()) return;
         if (mLongSwipeAction == LONG_SWIPE_HOME
                 || mLongSwipeAction == LONG_SWIPE_OVERVIEW) {
             int key = mLongSwipeAction == LONG_SWIPE_HOME
                     ? KeyEvent.KEYCODE_HOME : KeyEvent.KEYCODE_APP_SWITCH;
-            sendEvent(KeyEvent.ACTION_DOWN, key);
-            sendEvent(KeyEvent.ACTION_UP, key);
+            if (sendEvent(KeyEvent.ACTION_DOWN, key)) {
+                sendEvent(KeyEvent.ACTION_UP, key);
+            }
         } else {
             StatusBarManager bar = mContext.getSystemService(StatusBarManager.class);
             if (bar == null) return;
