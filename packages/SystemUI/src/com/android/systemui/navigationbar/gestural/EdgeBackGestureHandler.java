@@ -33,6 +33,7 @@ import static java.util.stream.Collectors.joining;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.ActivityManager;
+import android.app.KeyguardManager;
 import android.app.StatusBarManager;
 import android.companion.virtualdevice.flags.Flags;
 import android.content.ComponentName;
@@ -266,6 +267,11 @@ public class EdgeBackGestureHandler {
     private boolean mLogGesture = false;
     private boolean mInRejectedExclusion = false;
     private boolean mIsOnLeftEdge;
+    // Stored values match edge_long_swipe_values in Settings.
+    private static final int LONG_SWIPE_HOME = 1;
+    private static final int LONG_SWIPE_OVERVIEW = 2;
+    private static final int LONG_SWIPE_NOTIFICATIONS = 3;
+    private static final int LONG_SWIPE_QS = 4;
     private int mLeftLongSwipeAction;
     private int mRightLongSwipeAction;
     private int mLongSwipeAction;
@@ -1265,6 +1271,9 @@ public class EdgeBackGestureHandler {
 
             if (mAllowGesture) {
                 // forward touch
+                if (action == MotionEvent.ACTION_POINTER_DOWN || ev.getPointerCount() > 1) {
+                    mLongSwipeAction = 0;
+                }
                 mLongSwipeCommitted = false;
                 displayBackGestureHandler.onMotionEvent(ev);
                 if (mLongSwipeCommitted && action == MotionEvent.ACTION_UP) {
@@ -1368,22 +1377,47 @@ public class EdgeBackGestureHandler {
                 | QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING
                 | QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_SHOWING_OCCLUDED
                 | QuickStepContract.SYSUI_STATE_DEVICE_DOZING
+                | QuickStepContract.SYSUI_STATE_DEVICE_DREAMING
+                | QuickStepContract.SYSUI_STATE_STATUS_BAR_KEYGUARD_GOING_AWAY
+                | QuickStepContract.SYSUI_STATE_BACK_DISABLED
                 | QuickStepContract.SYSUI_STATE_IME_VISIBLE;
-        return action >= 1 && action <= 4 && mInGestureNavMode && !mIsTrackpadThreeFingerSwipe
-                && (mSysUiFlags & blocked) == 0;
+        if (!mInGestureNavMode || mIsTrackpadThreeFingerSwipe || (mSysUiFlags & blocked) != 0) {
+            return false;
+        }
+        switch (action) {
+            case LONG_SWIPE_HOME:
+                return (mSysUiFlags & QuickStepContract.SYSUI_STATE_HOME_DISABLED) == 0;
+            case LONG_SWIPE_OVERVIEW:
+                return (mSysUiFlags & QuickStepContract.SYSUI_STATE_OVERVIEW_DISABLED) == 0;
+            case LONG_SWIPE_NOTIFICATIONS:
+            case LONG_SWIPE_QS:
+                return true;
+            default:
+                return false;
+        }
     }
 
     private void runLongSwipeAction() {
+        if (mLongSwipeUser != mUserTracker.getUserId() || mGestureBlockingActivityRunning.get()
+                || mLongSwipeAction != (mIsOnLeftEdge ? mLeftLongSwipeAction : mRightLongSwipeAction)
+                || mContext.getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+            return;
+        }
         if (!allowLongSwipe(mLongSwipeAction)) return;
-        if (mLongSwipeAction <= 2) {
-            int key = mLongSwipeAction == 1 ? KeyEvent.KEYCODE_HOME : KeyEvent.KEYCODE_APP_SWITCH;
+        if (mLongSwipeAction == LONG_SWIPE_HOME
+                || mLongSwipeAction == LONG_SWIPE_OVERVIEW) {
+            int key = mLongSwipeAction == LONG_SWIPE_HOME
+                    ? KeyEvent.KEYCODE_HOME : KeyEvent.KEYCODE_APP_SWITCH;
             sendEvent(KeyEvent.ACTION_DOWN, key);
             sendEvent(KeyEvent.ACTION_UP, key);
         } else {
             StatusBarManager bar = mContext.getSystemService(StatusBarManager.class);
             if (bar == null) return;
-            if (mLongSwipeAction == 3) bar.expandNotificationsPanel();
-            else bar.expandSettingsPanel();
+            if (mLongSwipeAction == LONG_SWIPE_NOTIFICATIONS) {
+                bar.expandNotificationsPanel();
+            } else {
+                bar.expandSettingsPanel();
+            }
         }
     }
 

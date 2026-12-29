@@ -114,7 +114,7 @@ constructor(
     private lateinit var backCallback: NavigationEdgeBackPlugin.BackCallback
     private var previousXTranslationOnActiveOffset = 0f
     private var previousXTranslation = 0f
-    private var longSwipeThreshold = 0f
+    private val longSwipe = EdgeLongSwipe()
     private var triggerLongSwipe = false
     private var totalTouchDeltaActive = 0f
     private var totalTouchDeltaInactive = 0f
@@ -284,12 +284,12 @@ constructor(
                 startIsLeft = mView.isLeftPanel
                 triggerLongSwipe = false
                 mView.triggerLongSwipe = false
-                longSwipeThreshold =
-                    if (backCallback.isLongSwipeEnabled()) {
-                        min(displaySize.x * 0.5f, layoutParams.width * 2.5f)
-                    } else {
-                        0f
-                    }
+                longSwipe.start(
+                    backCallback.isLongSwipeEnabled(),
+                    displaySize.x,
+                    mView.resources.displayMetrics.density,
+                    params.staticTriggerThreshold,
+                )
                 hasPassedDragSlop = false
                 mView.resetStretch()
             }
@@ -299,7 +299,12 @@ constructor(
                 }
             }
             MotionEvent.ACTION_UP -> {
-                if (triggerLongSwipe && currentState == GestureState.ACTIVE) {
+                if (triggerLongSwipe && currentState == GestureState.ACTIVE &&
+                    longSwipe.release(
+                        if (mView.isLeftPanel) event.x - startX else startX - event.x,
+                        abs(event.y - startY),
+                    )
+                ) {
                     backCallback.triggerLongSwipe()
                     updateArrowState(GestureState.CANCELLED)
                     velocityTracker = null
@@ -363,6 +368,7 @@ constructor(
             }
             MotionEvent.ACTION_CANCEL -> {
                 setTriggerLongSwipe(false)
+                longSwipe.cancel()
                 // Receiving a CANCEL implies that something else intercepted
                 // the gesture, i.e., the user did not cancel their gesture.
                 // Therefore, disappear immediately, with minimum fanfare.
@@ -489,9 +495,13 @@ constructor(
 
         updateArrowStateOnMove(yTranslation, xTranslation)
 
-        if (longSwipeThreshold > 0f) {
+        if (longSwipe.enabled) {
             setTriggerLongSwipe(
-                currentState == GestureState.ACTIVE && xTranslation > longSwipeThreshold
+                longSwipe.update(
+                    currentState == GestureState.ACTIVE && backCallback.isLongSwipeEnabled(),
+                    xTranslation,
+                    yTranslation,
+                )
             )
         }
 
