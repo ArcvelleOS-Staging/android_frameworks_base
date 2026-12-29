@@ -35,7 +35,6 @@ fun TransitionBuilder.toSplitShadeTransition(durationScale: Double = 1.0) {
 
     fractionRange(end = .33f) {
         fade(Shade.Elements.BackgroundScrim)
-        fade(Shade.Elements.OpaqueBackgroundScrim)
     }
 
     fractionRange(start = .33f) {

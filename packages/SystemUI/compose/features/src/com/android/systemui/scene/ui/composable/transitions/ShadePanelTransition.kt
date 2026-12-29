@@ -26,7 +26,16 @@ import com.android.compose.animation.scene.reveal.verticalContainerReveal
 import com.android.mechanics.behavior.VerticalExpandContainerSpec
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.ui.composable.OverlayShade
+import com.android.systemui.shade.ui.composable.Shade
 import kotlin.time.Duration.Companion.milliseconds
+
+internal fun TransitionBuilder.fadeShadeBackground(shortScrimFade: Boolean) {
+    if (shortScrimFade) {
+        fractionRange(end = .14f) { fade(Shade.Elements.BackgroundScrim) }
+    } else {
+        fade(Shade.Elements.BackgroundScrim)
+    }
+}
 
 internal fun TransitionBuilder.shadePanelTransition(
     panel: ElementKey,
