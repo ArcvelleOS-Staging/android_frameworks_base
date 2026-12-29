@@ -82,4 +82,7 @@
     <string name="usage_data_weekly">%1$s used this week</string>
     <string name="usage_data_default_suffix">Data</string>
     <string name="usage_wifi_default_suffix">Wi-Fi</string>
+
+    <string name="qs_show_all_tiles">Show all %1$d tiles</string>
+    <string name="qs_show_fewer_tiles">Show fewer tiles</string>
 </resources>

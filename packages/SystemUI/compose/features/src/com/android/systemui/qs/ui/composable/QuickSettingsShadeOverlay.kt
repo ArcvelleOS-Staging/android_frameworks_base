@@ -33,12 +33,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -58,6 +62,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onLayoutRectChanged
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.dimensionResource
@@ -347,6 +353,33 @@ private fun ContentScope.QuickSettingsContainer(
     }
 }
 
+private const val INITIAL_TILE_COUNT = 4
+
+// Observe only a fresh downward drag at the top of an already-open panel. Leave taps,
+// sideways paging, nested scrolling and the gesture that opened the shade to their owners.
+private fun Modifier.pullForAllTiles(
+    userId: Int,
+    canExpand: () -> Boolean,
+    expand: () -> Unit,
+): Modifier = pointerInput(userId) {
+    val distance = 64.dp.toPx()
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (!canExpand()) return@awaitEachGesture
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Final)
+            val change = event.changes.singleOrNull() ?: break
+            if (change.id != down.id) break
+            val delta = change.position - down.position
+            if (kotlin.math.abs(delta.x) > distance / 2 || delta.y < -viewConfiguration.touchSlop) break
+            if (!change.pressed) {
+                if (delta.y >= distance && canExpand()) expand()
+                break
+            }
+        }
+    }
+}
+
 /** Column containing Brightness and QS tiles. */
 @Composable
 private fun ContentScope.QuickSettingsLayout(
@@ -395,7 +428,13 @@ private fun ContentScope.QuickSettingsLayout(
 
         VerticalSeparator(QuickSettingsShade.Dimensions.ToolbarBottomPadding)
 
-        Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        val grid = qsContainerViewModel.tileGridViewModel
+        val tiles = if (options.compactPreview) grid.tileViewModels else emptyList()
+        val canFold = options.compactPreview && tiles.size > INITIAL_TILE_COUNT
+        var expanded by remember(options.userId, canFold) { mutableStateOf(false) }
+        val folded = canFold && !expanded
+        val scroll = rememberScrollState()
+        Column(modifier = Modifier.fillMaxWidth().verticalScroll(scroll)) {
             val brightness: @Composable () -> Unit = {
                 Box(
                     Modifier.systemGestureExclusionInShade(
@@ -495,12 +534,41 @@ private fun ContentScope.QuickSettingsLayout(
             VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
 
             GridAnchor()
-            TileGrid(
-                viewModel = qsContainerViewModel.tileGridViewModel,
-                modifier = Modifier.fillMaxWidth(),
-                enableRevealEffect = TileRevealFlag.isEnabled,
-                afterTiles = if (showSlider && options.atBottom) brightness else null,
-            )
+            val bottomSlider = if (showSlider && options.atBottom) brightness else null
+            if (folded) {
+                with(grid.gridLayout) {
+                    TileGrid(
+                        tiles = tiles.take(INITIAL_TILE_COUNT),
+                        modifier =
+                            Modifier.fillMaxWidth().pullForAllTiles(
+                                userId = options.userId,
+                                canExpand = { scroll.value == 0 && layoutState.isIdle(contentKey) },
+                                expand = { expanded = true },
+                            ),
+                        listening = { true },
+                        enableRevealEffect = false,
+                        afterTiles = bottomSlider,
+                    )
+                }
+            } else {
+                TileGrid(
+                    viewModel = grid,
+                    modifier = Modifier.fillMaxWidth(),
+                    enableRevealEffect = !canFold && TileRevealFlag.isEnabled,
+                    afterTiles = bottomSlider,
+                )
+            }
+            if (canFold) {
+                FilledTonalButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
+                ) {
+                    Text(
+                        if (folded) stringResource(R.string.qs_show_all_tiles, tiles.size)
+                        else stringResource(R.string.qs_show_fewer_tiles)
+                    )
+                }
+            }
 
             val buildNumberViewModel =
                 rememberViewModel("QuickSettingsShadeOverlay.BuildNumber") {

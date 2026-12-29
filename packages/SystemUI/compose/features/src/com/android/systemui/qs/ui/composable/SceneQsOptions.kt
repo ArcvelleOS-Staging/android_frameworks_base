@@ -52,8 +52,11 @@ import kotlinx.coroutines.flow.stateIn
 
 // The old fade preference must not opt users into motion on upgrade.
 private const val QS_PANEL_BOUNCE = "qs_panel_bounce"
+private const val QS_COMPACT_PREVIEW = "qs_four_tiles_first"
 
 internal data class SceneQsOptions(
+    val userId: Int = -1,
+    val compactPreview: Boolean = true,
     val brightness: Int = 1,
     val atBottom: Boolean = false,
     val rounded: Boolean = false,
@@ -84,6 +87,7 @@ private fun optionsForUser(context: Context, user: Int) = callbackFlow<Unit> {
             Settings.System.QS_TILE_ALTERNATE_COLOR,
             QS_USE_SYSTEM_ICON_SHAPE,
             QS_PANEL_BOUNCE,
+            QS_COMPACT_PREVIEW,
         ).forEach {
             resolver.registerContentObserver(Settings.System.getUriFor(it), false, observer, user)
         }
@@ -113,6 +117,8 @@ private fun optionsForUser(context: Context, user: Int) = callbackFlow<Unit> {
         singleTone = system(Settings.System.SINGLE_QS_TONE_ENABLED) == 1,
         alternateColor = system(Settings.System.QS_TILE_ALTERNATE_COLOR) == 1,
         useSystemIconShape = system(QS_USE_SYSTEM_ICON_SHAPE) == 1,
+        userId = user,
+        compactPreview = system(QS_COMPACT_PREVIEW, 1) == 1,
         panelBounce = system(QS_PANEL_BOUNCE) == 1,
     )
 }.catch { error ->
