@@ -83,8 +83,6 @@ interface INotificationManager
     boolean areNotificationsEnabledForPackage(String pkg, int uid);
     int getPackageImportance(String pkg);
     boolean isImportanceLocked(String pkg, int uid);
-    void setNotificationSoundTimeout(String pkg, int uid, long timeout);
-    long getNotificationSoundTimeout(String pkg, int uid);
 
     List<String> getAllowedAssistantAdjustments(String pkg);
     List<String> getAllowedAssistantAdjustmentsForUser(int userId);
@@ -292,4 +290,7 @@ interface INotificationManager
 
     @EnforcePermission("STATUS_BAR_SERVICE")
     oneway void logHsuNotificationPostStatus(in StatusBarNotification sbn, int status);
+
+    void setNotificationSoundTimeout(String pkg, int uid, long timeout);
+    long getNotificationSoundTimeout(String pkg, int uid);
 }

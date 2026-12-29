@@ -661,7 +661,8 @@ public final class NotificationAttentionHelper {
                     getPolitenessState(record), shouldMuteReason);
         }
 
-        if ((buzz || beep) && !isExemptFromSoundTimeout(record)) {
+        if ((buzz || beep) && hasNotificationSoundTimeout(record)
+                && !isExemptFromSoundTimeout(record)) {
             mLastSoundTimestamps.put(generateLastSoundTimeoutKey(record),
                     SystemClock.elapsedRealtime());
         }
@@ -909,11 +910,8 @@ public final class NotificationAttentionHelper {
 
     @GuardedBy("mLock")
     private boolean isInSoundTimeoutPeriodLocked(final NotificationRecord record) {
-        if (isExemptFromSoundTimeout(record)) {
-            return false;
-        }
         final long timeoutMillis = getNotificationSoundTimeout(record);
-        if (timeoutMillis <= 0L) {
+        if (timeoutMillis <= 0L || isExemptFromSoundTimeout(record)) {
             return false;
         }
         final Long lastSoundTime = mLastSoundTimestamps.get(generateLastSoundTimeoutKey(record));
