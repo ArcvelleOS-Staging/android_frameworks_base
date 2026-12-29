@@ -27,7 +27,6 @@ import com.android.compose.animation.scene.TransitionBuilder
 import com.android.compose.animation.scene.transformation.seekSharedElementToOffsetUntilRelease
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.shared.ui.QuickSettings
-import com.android.systemui.shade.ui.composable.Shade
 import com.android.systemui.shade.ui.composable.ShadeHeader
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -35,6 +34,7 @@ fun TransitionBuilder.toSingleShadeTransition(
     singleShadeMarginHorizontalPx: Float,
     durationScale: Double = 1.0,
     seekAnimation: Boolean = false,
+    shortScrimFade: Boolean = false,
 ) {
     spec = tween(durationMillis = (DefaultDuration * durationScale).inWholeMilliseconds.toInt())
 
@@ -57,8 +57,7 @@ fun TransitionBuilder.toSingleShadeTransition(
         }
     }
 
-    fade(Shade.Elements.BackgroundScrim)
-    fractionRange(end = .14f) { fade(Shade.Elements.OpaqueBackgroundScrim) }
+    fadeShadeBackground(shortScrimFade)
 
     if (!isLargeScreenPortrait) {
         translate(Notifications.Elements.NotificationScrim, Edge.Top, false)

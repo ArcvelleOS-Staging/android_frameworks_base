@@ -78,6 +78,7 @@ import com.android.systemui.shade.ui.composable.Shade
  */
 class SceneContainerTransitions(
     // Read once when constructing each gesture's spec, including reversed transitions.
+    private val isShadeBlurEnabled: () -> Boolean = { true },
     private val isPanelBounceEnabled: () -> Boolean = { false },
 ) : SceneContainerTransitionsBuilder {
     override fun build(
@@ -134,7 +135,8 @@ class SceneContainerTransitions(
                 cujTag = TAG_EXPAND,
             ) {
                 goneToSingleShadeTransition(
-                    singleShadeMarginHorizontalPx = singleShadeMarginHorizontalPx
+                    singleShadeMarginHorizontalPx = singleShadeMarginHorizontalPx,
+                    shortScrimFade = !isShadeBlurEnabled(),
                 )
             }
             from(
@@ -156,6 +158,7 @@ class SceneContainerTransitions(
                 goneToSingleShadeTransition(
                     singleShadeMarginHorizontalPx = singleShadeMarginHorizontalPx,
                     durationScale = 0.9,
+                    shortScrimFade = !isShadeBlurEnabled(),
                 )
             }
             from(
@@ -164,7 +167,7 @@ class SceneContainerTransitions(
                 cuj = Cuj.CUJ_NOTIFICATION_SHADE_QS_EXPAND_COLLAPSE,
                 cujTag = TAG_EXPAND,
             ) {
-                goneToQuickSettingsTransition()
+                goneToQuickSettingsTransition(shortScrimFade = !isShadeBlurEnabled())
             }
             from(
                 Scenes.Gone,
@@ -173,7 +176,10 @@ class SceneContainerTransitions(
                 cuj = Cuj.CUJ_NOTIFICATION_SHADE_QS_EXPAND_COLLAPSE,
                 cujTag = TAG_EXPAND,
             ) {
-                goneToQuickSettingsTransition(durationScale = 0.9)
+                goneToQuickSettingsTransition(
+                    durationScale = 0.9,
+                    shortScrimFade = !isShadeBlurEnabled(),
+                )
             }
 
             from(Scenes.Lockscreen, to = Scenes.Communal) { lockscreenToCommunalUserTransition() }
@@ -253,7 +259,9 @@ class SceneContainerTransitions(
                 cuj = Cuj.CUJ_NOTIFICATION_SHADE_QS_EXPAND_COLLAPSE,
                 cujTag = TAG_COLLAPSE,
             ) {
-                reversed { goneToQuickSettingsTransition() }
+                reversed {
+                    goneToQuickSettingsTransition(shortScrimFade = !isShadeBlurEnabled())
+                }
             }
             from(
                 Scenes.QuickSettings,
@@ -299,7 +307,8 @@ class SceneContainerTransitions(
             ) {
                 reversed {
                     goneToSingleShadeTransition(
-                        singleShadeMarginHorizontalPx = singleShadeMarginHorizontalPx
+                        singleShadeMarginHorizontalPx = singleShadeMarginHorizontalPx,
+                        shortScrimFade = !isShadeBlurEnabled(),
                     )
                 }
             }

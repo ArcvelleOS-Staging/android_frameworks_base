@@ -21,9 +21,11 @@ import com.android.compose.animation.scene.TransitionBuilder
 fun TransitionBuilder.goneToSingleShadeTransition(
     singleShadeMarginHorizontalPx: Float,
     durationScale: Double = 1.0,
+    shortScrimFade: Boolean = false,
 ) {
     toSingleShadeTransition(
         singleShadeMarginHorizontalPx = singleShadeMarginHorizontalPx,
         durationScale = durationScale,
+        shortScrimFade = shortScrimFade,
     )
 }

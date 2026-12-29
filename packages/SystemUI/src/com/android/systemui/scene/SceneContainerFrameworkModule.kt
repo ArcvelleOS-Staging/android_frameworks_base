@@ -21,6 +21,7 @@ import android.content.Context
 import com.android.compose.animation.scene.SceneKey
 import com.android.internal.widget.LockPatternUtils
 import com.android.systemui.CoreStartable
+import com.android.systemui.Flags.notificationShadeBlur
 import com.android.systemui.Flags.startOnGoneSceneIfNoLockscreen
 import com.android.systemui.notifications.ui.composable.NotificationsShadeSessionModule
 import com.android.systemui.qs.ui.composable.SceneQsPreferences
@@ -38,6 +39,7 @@ import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.scene.ui.composable.SceneContainerTransitions
 import com.android.systemui.shade.shared.flag.DualShadeFlag
 import com.android.systemui.statusbar.quickactions.popups.StatusBarPopupChips
+import com.android.systemui.window.data.repository.WindowRootViewBlurRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -112,6 +114,7 @@ interface SceneContainerFrameworkModule {
             context: Context,
             lockPatternUtils: LockPatternUtils,
             qsPreferences: SceneQsPreferences,
+            blurRepository: WindowRootViewBlurRepository,
         ): SceneContainerConfig {
             // Include the shade and quick settings scenes if:
             // 1. Dual Shade is disabled, or
@@ -165,7 +168,13 @@ interface SceneContainerFrameworkModule {
                             putAll(arrayOf(Scenes.Shade to 4, Scenes.QuickSettings to 5))
                         }
                     },
-                transitionsBuilder = SceneContainerTransitions { qsPreferences.isPanelBounceEnabled },
+                transitionsBuilder =
+                    SceneContainerTransitions(
+                        isShadeBlurEnabled = {
+                            notificationShadeBlur() && blurRepository.isBlurSupported.value
+                        },
+                        isPanelBounceEnabled = { qsPreferences.isPanelBounceEnabled },
+                    ),
             )
         }
     }

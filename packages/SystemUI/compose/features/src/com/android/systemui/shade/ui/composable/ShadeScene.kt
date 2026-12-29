@@ -129,7 +129,6 @@ object Shade {
     object Elements {
         val ShadeHeader = ElementKey("ShadeHeader")
         val CompactBottomBrightness = ElementKey("CompactBottomBrightness")
-        val OpaqueBackgroundScrim = ElementKey("ShadeOpaqueBackgroundScrim")
         val BackgroundScrim =
             ElementKey("ShadeBackgroundScrim", contentPicker = LowestZIndexContentPicker)
     }
