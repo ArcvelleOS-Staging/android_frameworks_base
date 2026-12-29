@@ -571,7 +571,7 @@ public class KeyBoxManager {
 
     private static String sanitizeXml(String content) {
         content = content.trim();
-        String[] boms = {"﻿", "￾", "\u0000﻿"};
+        String[] boms = {"\uFEFF", "\uFFFE", "\u0000\uFEFF"};
         for (String bom : boms) {
             if (content.startsWith(bom)) {
                 content = content.substring(bom.length());

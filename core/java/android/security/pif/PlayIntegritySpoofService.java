@@ -186,6 +186,8 @@ public final class PlayIntegritySpoofService {
     private volatile boolean mSpoofProvider = false;
     private volatile boolean mSpoofSignature = false;
     private volatile boolean mSpoofVendingBuild = true;
+    private volatile boolean mSpoofVendingBuildExplicit = false;
+    private volatile String mSpoofVendingFinger = null;
     private volatile int mSpoofVendingSdk = 0;
     private volatile boolean mSpoofPhotos = false;
     private volatile boolean mDebug = false;
@@ -279,6 +281,8 @@ public final class PlayIntegritySpoofService {
         mSpoofProvider = false;
         mSpoofSignature = false;
         mSpoofVendingBuild = true;
+        mSpoofVendingBuildExplicit = false;
+        mSpoofVendingFinger = null;
         mSpoofVendingSdk = 0;
         mDebug = false;
         mDeviceInitialSdkInt = "";
@@ -287,11 +291,13 @@ public final class PlayIntegritySpoofService {
             mBuildFields.clear();
             mSystemProps.clear();
 
-            String trimmed = content.trim();
+            String trimmed = content.startsWith("\uFEFF")
+                    ? content.substring(1).trim()
+                    : content.trim();
             if (trimmed.startsWith("{")) {
-                parseJson(content);
+                parseJson(trimmed);
             } else {
-                parseProp(content);
+                parseProp(trimmed);
             }
 
             String fingerprint = mBuildFields.get("FINGERPRINT");
@@ -414,7 +420,7 @@ public final class PlayIntegritySpoofService {
             case "verboseLogs":
             case "VERBOSE_LOGS":
                 try {
-                    mVerboseLogs = Integer.parseInt(value);
+                    mVerboseLogs = Integer.parseInt(value.trim());
                 } catch (NumberFormatException e) {
                     mVerboseLogs = 0;
                 }
@@ -433,10 +439,20 @@ public final class PlayIntegritySpoofService {
                 break;
             case "spoofVendingBuild":
                 mSpoofVendingBuild = "1".equals(value) || "true".equalsIgnoreCase(value);
+                mSpoofVendingBuildExplicit = true;
                 break;
             case "spoofVendingFinger":
                 if (!value.isEmpty()) {
-                    mSpoofVendingBuild = !"0".equals(value) && !"false".equalsIgnoreCase(value);
+                    if ("0".equals(value) || "false".equalsIgnoreCase(value)) {
+                        mSpoofVendingFinger = null;
+                        if (!mSpoofVendingBuildExplicit) {
+                            mSpoofVendingBuild = false;
+                        }
+                    } else if ("1".equals(value) || "true".equalsIgnoreCase(value)) {
+                        mSpoofVendingFinger = "";
+                    } else {
+                        mSpoofVendingFinger = value;
+                    }
                 }
                 break;
             case "spoofVendingSdk":
@@ -484,6 +500,13 @@ public final class PlayIntegritySpoofService {
             String val = parts.get(i);
             if (val.isEmpty()) continue;
             if ("RELEASE".equals(keys[i])) {
+                if ("CANARY".equalsIgnoreCase(val)) {
+                    String existing = mBuildFields.get("RELEASE");
+                    if (existing != null && !existing.isEmpty()
+                            && !"CANARY".equalsIgnoreCase(existing)) {
+                        continue;
+                    }
+                }
                 val = releaseFromFingerprint(fingerprint);
                 if (val == null) continue;
             }
@@ -645,7 +668,16 @@ public final class PlayIntegritySpoofService {
                 for (Map.Entry<String, String> entry : mBuildFields.entrySet()) {
                     spoofField(entry.getKey(), entry.getValue(), "PS");
                 }
-            } else if (mSpoofVendingSdk > 0) {
+            }
+            if (mSpoofVendingFinger != null) {
+                String finger = mSpoofVendingFinger.isEmpty()
+                        ? mBuildFields.get("FINGERPRINT")
+                        : mSpoofVendingFinger;
+                if (finger != null && !finger.isEmpty()) {
+                    spoofField("FINGERPRINT", finger, "PS");
+                }
+            }
+            if (mSpoofVendingSdk > 0) {
                 spoofSdkInt(mSpoofVendingSdk);
             }
             return;
@@ -673,8 +705,8 @@ public final class PlayIntegritySpoofService {
 
         props.putIfAbsent("init.svc.adbd", "stopped");
         props.putIfAbsent("sys.usb.state", "mtp");
-        props.putIfAbsent("sys.usb.config", "none");
-        props.putIfAbsent("persist.sys.usb.config", "none");
+        props.putIfAbsent("sys.usb.config", "mtp");
+        props.putIfAbsent("persist.sys.usb.config", "mtp");
 
         String initialSdk = resolveDeviceInitialSdk(
                 mBuildFields.get("DEVICE"), mDeviceInitialSdkInt);
@@ -1050,10 +1082,16 @@ public final class PlayIntegritySpoofService {
 
     private Object coerceFieldValue(Class<?> type, String value, String fieldName) {
         if (type == String.class) return value;
+        final String trimmed = value.trim();
         try {
-            if (type == int.class) return Integer.parseInt(value);
-            if (type == long.class) return Long.parseLong(value);
-            if (type == boolean.class) return Boolean.parseBoolean(value);
+            if (type == int.class) return Integer.parseInt(trimmed);
+            if (type == long.class) return Long.parseLong(trimmed);
+            if (type == boolean.class) {
+                if ("1".equals(trimmed) || "true".equalsIgnoreCase(trimmed)) return Boolean.TRUE;
+                if ("0".equals(trimmed) || "false".equalsIgnoreCase(trimmed)) return Boolean.FALSE;
+                Log.w(TAG, "Couldn't convert '" + value + "' to boolean for " + fieldName);
+                return null;
+            }
         } catch (NumberFormatException e) {
             Log.w(TAG, "Couldn't convert '" + value + "' to " + type.getSimpleName()
                     + " for " + fieldName);
@@ -1100,18 +1138,22 @@ public final class PlayIntegritySpoofService {
     }
 
     public int getVerboseLogs() {
+        ensureLoaded();
         return mVerboseLogs;
     }
 
     public Map<String, String> getBuildFields() {
-        return mBuildFields;
+        ensureLoaded();
+        return Collections.unmodifiableMap(mBuildFields);
     }
 
     public Map<String, String> getSystemProps() {
-        return mSystemProps;
+        ensureLoaded();
+        return Collections.unmodifiableMap(mSystemProps);
     }
 
     public boolean isConfigLoaded() {
+        ensureLoaded();
         return mConfigLoaded;
     }
 
