@@ -1053,7 +1053,12 @@ class AnimatedDialog(
         val dialogGhost =
             (if (isLaunching) endController else startController)
                 as? GhostedViewTransitionAnimatorController
-        val maxBlur = CROSSFADE_BLUR_DP * dialog.context.resources.displayMetrics.density
+        val canBlur = android.animation.ValueAnimator.areAnimatorsEnabled() &&
+            dialog.context.getSystemService(android.view.WindowManager::class.java)
+                ?.isCrossWindowBlurEnabled == true
+        val maxBlur = if (canBlur) {
+            CROSSFADE_BLUR_DP * dialog.context.resources.displayMetrics.density
+        } else 0f
         val dialogBlur: (Float) -> Float =
             if (isLaunching) {
                 { linearProgress ->

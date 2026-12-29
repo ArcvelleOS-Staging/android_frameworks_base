@@ -82,6 +82,7 @@ constructor(
 
     /** The ghost view that is drawn and animated instead of the ghosted view. */
     var ghostBlurRadius = 0f
+    private var lastGhostBlur = 0
     private var ghostView: GhostView? = null
     private val initialGhostViewMatrixValues = FloatArray(9) { 0f }
     private val ghostViewMatrix = Matrix()
@@ -337,17 +338,15 @@ constructor(
             (topChange + bottomChange) / 2f,
         )
         ghostView.animationMatrix = ghostViewMatrix
-        ghostView.setRenderEffect(
-            if (ghostBlurRadius >= 0.5f) {
-                RenderEffect.createBlurEffect(
-                    ghostBlurRadius,
-                    ghostBlurRadius,
-                    Shader.TileMode.DECAL,
-                )
-            } else {
-                null
-            }
-        )
+        val radius = (ghostBlurRadius + 0.5f).toInt()
+        if (radius != lastGhostBlur) {
+            lastGhostBlur = radius
+            ghostView.setRenderEffect(
+                if (radius > 0) RenderEffect.createBlurEffect(
+                    radius.toFloat(), radius.toFloat(), Shader.TileMode.DECAL,
+                ) else null
+            )
+        }
 
         // We need to take into account the background insets for the background position.
         val insets = backgroundInsets
@@ -368,6 +367,9 @@ constructor(
     }
 
     override fun onTransitionAnimationEnd(isExpandingFullyAbove: Boolean) {
+        if (lastGhostBlur != 0) ghostView?.setRenderEffect(null)
+        lastGhostBlur = 0
+        ghostBlurRadius = 0f
         if (ghostView == null) {
             // We didn't actually run the animation.
             return

@@ -3236,7 +3236,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             // popup_exit_material.
             float translationPx;
             Resources resources = dialog.getContext().getResources();
-            final float maxContentBlur = 12f * resources.getDisplayMetrics().density;
+            final WindowManager wm = dialog.getContext().getSystemService(WindowManager.class);
+            final float maxContentBlur = wm != null && wm.isCrossWindowBlurEnabled()
+                    && ValueAnimator.areAnimatorsEnabled()
+                    ? 12f * resources.getDisplayMetrics().density : 0f;
             if (isEnter) {
                 translationPx = resources.getDimension(R.dimen.popup_enter_animation_from_y_delta);
                 animator.setInterpolator(Interpolators.STANDARD);
@@ -3264,7 +3267,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                     contentAlpha = 1f - MathUtils.constrain((progress - 0.33f) / 0.67f, 0f, 1f);
                     contentBlur = maxContentBlur * Math.min(1f, progress * 1.5f);
                 }
-                mGlobalActionsLayout.setAlpha(contentAlpha);
+                mGlobalActionsLayout.setAlpha(maxContentBlur > 0f ? contentAlpha : alpha);
                 mGlobalActionsLayout.setRenderEffect(contentBlur >= 0.5f
                         ? RenderEffect.createBlurEffect(contentBlur, contentBlur,
                                 Shader.TileMode.DECAL)
