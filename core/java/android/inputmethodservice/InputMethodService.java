@@ -675,8 +675,9 @@ public class InputMethodService extends AbstractInputMethodService {
     @Nullable
     private ImeTracker.Token mCurStatsToken;
 
-    int mVolumeKeyCursorControl;
-    private static final int VOLUME_CURSOR_OFF = 0;
+    private int mVolumeKeyCursorControl;
+    private long mCursorVolumeUpDownTime = -1;
+    private long mCursorVolumeDownDownTime = -1;
     private static final int VOLUME_CURSOR_ON = 1;
     private static final int VOLUME_CURSOR_ON_REVERSE = 2;
 
@@ -3710,21 +3711,28 @@ public class InputMethodService extends AbstractInputMethodService {
             }
         }
 
-        if (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP) {
-            if (isInputViewShown() && mVolumeKeyCursorControl != VOLUME_CURSOR_OFF) {
-                sendDownUpKeyEvents(mVolumeKeyCursorControl == VOLUME_CURSOR_ON_REVERSE
-                        ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
-                return true;
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            final boolean up = keyCode == KeyEvent.KEYCODE_VOLUME_UP;
+            final boolean enabled = (mVolumeKeyCursorControl == VOLUME_CURSOR_ON
+                    || mVolumeKeyCursorControl == VOLUME_CURSOR_ON_REVERSE)
+                    && isInputViewShown() && getCurrentInputConnection() != null;
+            // Keep repeats and the release with the handler that accepted the initial press.
+            if (event.getRepeatCount() == 0) {
+                final long time = enabled ? event.getDownTime() : -1;
+                if (up) {
+                    mCursorVolumeUpDownTime = time;
+                } else {
+                    mCursorVolumeDownDownTime = time;
+                }
             }
-            return false;
-        }
-        if (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            if (isInputViewShown() && mVolumeKeyCursorControl != VOLUME_CURSOR_OFF) {
-                sendDownUpKeyEvents(mVolumeKeyCursorControl == VOLUME_CURSOR_ON_REVERSE
-                        ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT);
-                return true;
+            if ((up ? mCursorVolumeUpDownTime : mCursorVolumeDownDownTime) != event.getDownTime()) {
+                return false;
             }
-            return false;
+            if (enabled && !event.isCanceled()) {
+                final boolean left = up == (mVolumeKeyCursorControl == VOLUME_CURSOR_ON);
+                sendDownUpKeyEvents(left ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT);
+            }
+            return true;
         }
 
         return doMovementKey(keyCode, event, MOVEMENT_DOWN);
@@ -3819,9 +3827,14 @@ public class InputMethodService extends AbstractInputMethodService {
             }
         }
 
-        if (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP
-                 || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            return isInputViewShown() && mVolumeKeyCursorControl != VOLUME_CURSOR_OFF;
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && mCursorVolumeUpDownTime == event.getDownTime()) {
+            mCursorVolumeUpDownTime = -1;
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+                && mCursorVolumeDownDownTime == event.getDownTime()) {
+            mCursorVolumeDownDownTime = -1;
+            return true;
         }
 
         return doMovementKey(keyCode, event, MOVEMENT_UP);
