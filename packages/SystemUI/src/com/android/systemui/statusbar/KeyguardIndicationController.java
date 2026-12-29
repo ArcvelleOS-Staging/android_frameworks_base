@@ -950,7 +950,7 @@ public class KeyguardIndicationController {
         return mContext.getResources().getBoolean(
                         com.android.internal.R.bool.config_faceAuthOnSecurityView)
                 && Settings.Secure.getIntForUser(mContext.getContentResolver(),
-                        Settings.Secure.FACE_UNLOCK_ALWAYS_REQUIRE_SWIPE, 1, userId) != 0
+                        Settings.Secure.FACE_UNLOCK_ALWAYS_REQUIRE_SWIPE, 0, userId) != 0
                 && mKeyguardUpdateMonitor.isUnlockWithFacePossible()
                 && mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(FACE)
                 && !mFaceLockedOutThisAuthSession

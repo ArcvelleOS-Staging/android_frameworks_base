@@ -491,7 +491,7 @@ constructor(
         if (resources.getBoolean(com.android.internal.R.bool.config_faceAuthOnSecurityView)) {
             secureSettingsRepository.boolSetting(
                 name = Settings.Secure.FACE_UNLOCK_ALWAYS_REQUIRE_SWIPE,
-                defaultValue = true,
+                defaultValue = false,
             )
         } else {
             flowOf(false)
