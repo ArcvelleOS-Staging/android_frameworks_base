@@ -127,7 +127,8 @@ public class RestoreEngine {
                 final org.json.JSONObject manifestJson = BackupArchive.readManifest(archiveFile);
                 final BackupRecord storedRecord = BackupManifest.recordFromJson(manifestJson,
                         record.getBackupDir());
-                if (!storedRecord.getId().equals(record.getId())
+                if (storedRecord.getUserId() != userId || storedRecord.isSystemData()
+                        || !storedRecord.getId().equals(record.getId())
                         || !storedRecord.getPackageName().equals(packageName)) {
                     return BackupResult.failure(BackupResult.ERROR_CHECKSUM_MISMATCH,
                         "Manifest ID/package mismatch");
@@ -271,6 +272,8 @@ public class RestoreEngine {
 
     private BackupResult installApks(@NonNull File archiveDir,
             @NonNull String packageName, int userId) {
+        final File baseApk = new File(archiveDir, "base.apk");
+        if (!baseApk.isFile()) return BackupResult.ok();
         final PackageInstaller installer = mPm.getPackageInstaller();
         final SessionParams params = new SessionParams(SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(packageName);
@@ -281,13 +284,6 @@ public class RestoreEngine {
         try {
             sessionId = installer.createSession(params);
             try (Session session = installer.openSession(sessionId)) {
-                final File baseApk = new File(archiveDir, "base.apk");
-                if (!baseApk.exists()) {
-                    Slog.i(TAG, "No base.apk in backup; assuming " + packageName
-                            + " is already installed (data-only restore)");
-                    installer.abandonSession(sessionId);
-                    return BackupResult.ok();
-                }
                 writeApkToSession(session, baseApk, "base.apk");
 
                 final File[] splits = archiveDir.listFiles(
@@ -295,30 +291,45 @@ public class RestoreEngine {
                         && f.getName().endsWith(".apk"));
                 if (splits != null) {
                     for (File split : splits) {
-                    writeApkToSession(session, split, split.getName());
+                        writeApkToSession(session, split, split.getName());
                         checkCancelled();
                     }
                 }
 
                 final LocalIntentReceiver receiver = new LocalIntentReceiver();
+                checkCancelled();
                 session.commit(receiver.getIntentSender());
                 final Intent result = receiver.getResult();
+                if (result == null) {
+                    abandonInstall(installer, sessionId);
+                    return BackupResult.failure(BackupResult.ERROR_INSTALL_FAILED,
+                            "No install confirmation. Check the app before trying again.");
+                }
                 final int status = result.getIntExtra(PackageInstaller.EXTRA_STATUS,
-                    PackageInstaller.STATUS_FAILURE);
+                        PackageInstaller.STATUS_FAILURE);
                 if (status != PackageInstaller.STATUS_SUCCESS) {
-                    installer.abandonSession(sessionId);
+                    abandonInstall(installer, sessionId);
                     return BackupResult.failure(BackupResult.ERROR_INSTALL_FAILED,
                             "PackageInstaller returned status=" + status);
                 }
             }
             return BackupResult.ok();
         } catch (CancelledException e) {
-            if (sessionId != -1) installer.abandonSession(sessionId);
+            abandonInstall(installer, sessionId);
             return BackupResult.cancelled();
         } catch (IOException e) {
-            if (sessionId != -1) installer.abandonSession(sessionId);
+            abandonInstall(installer, sessionId);
             return BackupResult.failure(BackupResult.ERROR_IO,
                     "APK install IO error: " + e.getMessage());
+        }
+    }
+
+    private static void abandonInstall(PackageInstaller installer, int sessionId) {
+        if (sessionId < 0) return;
+        try {
+            installer.abandonSession(sessionId);
+        } catch (SecurityException | IllegalStateException ended) {
+            Slog.w(TAG, "Install session already finished: " + sessionId);
         }
     }
 
@@ -529,15 +540,19 @@ public class RestoreEngine {
             return new IntentSender((IIntentSender) mLocalSender);
         }
 
+        @Nullable
         Intent getResult() {
+            final long deadline = android.os.SystemClock.elapsedRealtime()
+                    + java.util.concurrent.TimeUnit.MINUTES.toMillis(5);
             synchronized (mLock) {
                 while (mResult == null) {
+                    long remaining = deadline - android.os.SystemClock.elapsedRealtime();
+                    if (remaining <= 0) return null;
                     try {
-                        mLock.wait();
+                        mLock.wait(remaining);
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
-                        return new Intent().putExtra(PackageInstaller.EXTRA_STATUS,
-                                PackageInstaller.STATUS_FAILURE);
+                        return null;
                     }
                 }
                 return mResult;

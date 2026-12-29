@@ -250,6 +250,7 @@ public class AppDataBackupService extends SystemService {
         public boolean deleteBackup(String backupId, String backupDir) {
             enforceBackupPermission();
             final int userId = android.os.UserHandle.getCallingUserId();
+            resolveBackupDirectory(backupDir, userId);
             final long ident = Binder.clearCallingIdentity();
             try {
                 mInstaller.deleteBackupArchive(userId, backupId);
@@ -266,6 +267,7 @@ public class AppDataBackupService extends SystemService {
         public BackupRecord getBackupRecord(String backupId, String backupDir) {
             enforceBackupPermission();
             final int userId = android.os.UserHandle.getCallingUserId();
+            resolveBackupDirectory(backupDir, userId);
             final long ident = Binder.clearCallingIdentity();
             try (InputStream in = openArchiveStream(userId, backupId)) {
                 BackupRecord record = BackupManifest.recordFromJson(
@@ -292,6 +294,7 @@ public class AppDataBackupService extends SystemService {
                 String passphrase) {
             enforceBackupPermission();
             enforceUser(userId);
+            resolveBackupDirectory(backupDir, userId);
             final long ident = Binder.clearCallingIdentity();
             final char[] pass = toPassphrase(passphrase);
             try {
@@ -662,11 +665,8 @@ public class AppDataBackupService extends SystemService {
     }
 
     private void enforceUser(int userId) {
-        if (userId < 0) throw new IllegalArgumentException("A concrete user is required");
-        if (userId != UserHandle.getCallingUserId()) {
-            getContext().enforceCallingOrSelfPermission(
-                    android.Manifest.permission.INTERACT_ACROSS_USERS_FULL,
-                    "Requires cross-user permission");
+        if (userId != UserHandle.USER_SYSTEM || userId != UserHandle.getCallingUserId()) {
+            throw new SecurityException("Local backups are limited to the device owner");
         }
     }
 
@@ -715,17 +715,10 @@ public class AppDataBackupService extends SystemService {
     }
 
     private static File resolveBackupDirectory(@NonNull String backupDir, int userId) {
-        if (backupDir.startsWith("/sdcard/")) {
-            return new File(RAW_MEDIA_ROOT + "/" + userId + backupDir.substring("/sdcard".length()));
+        final String directory = canonicalBackupDir(userId);
+        if (!directory.equals(backupDir)) {
+            throw new IllegalArgumentException("Use the device owner's AppDataBackup folder");
         }
-        if (backupDir.equals("/sdcard")) {
-            return new File(RAW_MEDIA_ROOT + "/" + userId);
-        }
-        final String emulatedPrefix = "/storage/emulated/" + userId;
-        if (backupDir.startsWith(emulatedPrefix)) {
-            return new File(RAW_MEDIA_ROOT + "/" + userId
-                    + backupDir.substring(emulatedPrefix.length()));
-        }
-        return new File(backupDir);
+        return new File(directory);
     }
 }
