@@ -231,7 +231,8 @@ class FluidSlider : Slider {
         stretch.animateTo(0f, SETTLE_STIFFNESS)
         val width = seekWidth()
         val velocity = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) -velocityPx else velocityPx
-        if (abs(velocity) >= MIN_FLING_VELOCITY * density && width > 0f) {
+        if (ValueAnimator.areAnimatorsEnabled() &&
+            abs(velocity) >= MIN_FLING_VELOCITY * density && width > 0f) {
             flinging = true
             flingFraction = drawn.target
             flingVelocity = velocity / width
@@ -364,6 +365,10 @@ class FluidSlider : Slider {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
+        frameScheduled = false
+        lastFrameNanos = 0L
+        isPressed = false
         enlarge.cancel()
         recycleTracker()
         if (flinging) stopFling()
@@ -408,6 +413,10 @@ class FluidSlider : Slider {
         }
 
         fun animateTo(to: Float, stiffness: Float) {
+            if (!ValueAnimator.areAnimatorsEnabled() || !isAttachedToWindow) {
+                snap(to)
+                return
+            }
             target = to
             this.stiffness = stiffness
             scheduleFrame()
