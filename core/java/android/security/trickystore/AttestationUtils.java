@@ -42,29 +42,46 @@ public final class AttestationUtils {
 
     private static volatile byte[] sBootKey;
     private static volatile byte[] sBootHash;
+    private static volatile byte[] sModuleHash;
     private static volatile boolean sTeeBroken = false;
     private static volatile boolean sBootKeyFallback;
     private static volatile boolean sBootHashFallback;
     private static volatile int sKeyMintAidlVersion;
     private static volatile int sKeymasterHidlVersion;
+    private static volatile boolean sBootHashExtractionInProgress = false;
 
     private AttestationUtils() {}
 
     public static byte[] getModuleHash() {
-        try {
-            byte[] modulesDer = KeyStore2.getInstance()
-                    .getSupplementaryAttestationInfo(Tag.MODULE_HASH);
-            if (modulesDer == null || modulesDer.length == 0) {
-                Log.w(TAG, "MODULE_HASH supplementary data unavailable");
+        byte[] cached = sModuleHash;
+        if (cached != null) {
+            return cached.length == 0 ? null : cached;
+        }
+        synchronized (AttestationUtils.class) {
+            cached = sModuleHash;
+            if (cached != null) {
+                return cached.length == 0 ? null : cached;
+            }
+            try {
+                byte[] modulesDer = KeyStore2.getInstance()
+                        .getSupplementaryAttestationInfo(Tag.MODULE_HASH);
+                if (modulesDer == null || modulesDer.length == 0) {
+                    Log.w(TAG, "MODULE_HASH supplementary data unavailable");
+                    sModuleHash = new byte[0];
+                    return null;
+                }
+                cached = MessageDigest.getInstance("SHA-256").digest(modulesDer);
+                sModuleHash = cached;
+                return cached;
+            } catch (KeyStoreException | java.security.NoSuchAlgorithmException e) {
+                Log.w(TAG, "Unable to calculate MODULE_HASH from Keystore2", e);
+                sModuleHash = new byte[0];
+                return null;
+            } catch (RuntimeException e) {
+                Log.w(TAG, "MODULE_HASH query failed", e);
+                sModuleHash = new byte[0];
                 return null;
             }
-            return MessageDigest.getInstance("SHA-256").digest(modulesDer);
-        } catch (KeyStoreException | java.security.NoSuchAlgorithmException e) {
-            Log.w(TAG, "Unable to calculate MODULE_HASH from Keystore2", e);
-            return null;
-        } catch (RuntimeException e) {
-            Log.w(TAG, "MODULE_HASH query failed", e);
-            return null;
         }
     }
 
@@ -201,15 +218,20 @@ public final class AttestationUtils {
 
     public static byte[] getBootHash() {
         byte[] hash = sBootHash;
-        if (hash != null) return hash;
+        if (!isNullOrZeroBootHash(hash)) return hash;
+        if (sBootHashExtractionInProgress) {
+            byte[] fallback = deriveBootHashFromKeybox();
+            if (!isNullOrZeroBootHash(fallback)) return fallback;
+            return generateRandomBytes(32);
+        }
         synchronized (AttestationUtils.class) {
             hash = sBootHash;
-            if (hash == null) {
+            if (isNullOrZeroBootHash(hash)) {
                 hash = getBootHashFromProp();
-                if (hash == null && !sTeeBroken) hash = extractBootHashFromTee();
-                sBootHashFallback = hash == null;
-                if (hash == null) hash = deriveBootHashFromKeybox();
-                if (hash == null) {
+                if (isNullOrZeroBootHash(hash) && !sTeeBroken) hash = extractBootHashFromTee();
+                sBootHashFallback = isNullOrZeroBootHash(hash);
+                if (isNullOrZeroBootHash(hash)) hash = deriveBootHashFromKeybox();
+                if (isNullOrZeroBootHash(hash)) {
                     Log.w(TAG, "Failed to get boot hash from prop, TEE, and keybox, using random bytes");
                     hash = generateRandomBytes(32);
                 }
@@ -277,6 +299,10 @@ public final class AttestationUtils {
     }
 
     private static byte[] extractBootHashFromTee() {
+        if (sBootHashExtractionInProgress) {
+            return null;
+        }
+        sBootHashExtractionInProgress = true;
         final String alias = "trickystore_attestation_key_" + java.util.UUID.randomUUID();
         KeyStore ks = null;
         try {
@@ -379,6 +405,7 @@ public final class AttestationUtils {
                     Log.w(TAG, "Failed to remove temporary TEE probe key", e);
                 }
             }
+            sBootHashExtractionInProgress = false;
         }
     }
 
