@@ -770,12 +770,12 @@ public class Installer extends SystemService {
         }
     }
 
-    public void untarAppDataExternal(String packageName, int userId,
+    public void untarAppDataExternal(String packageName, int userId, int appId,
             ParcelFileDescriptor inFd) throws InstallerException {
         if (!checkBeforeRemote()) return;
 
         try {
-            mInstalld.untarAppDataExternal(null, packageName, userId, inFd);
+            mInstalld.untarAppDataExternal(null, packageName, userId, appId, inFd);
         } catch (Exception e) {
             throw InstallerException.from(e);
         }

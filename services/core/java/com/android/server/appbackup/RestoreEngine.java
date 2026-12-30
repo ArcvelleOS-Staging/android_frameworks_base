@@ -258,7 +258,7 @@ public class RestoreEngine {
         if (extArchive.exists()) {
             try (ParcelFileDescriptor pfd = ParcelFileDescriptor.open(extArchive,
                     ParcelFileDescriptor.MODE_READ_ONLY)) {
-                mInstaller.untarAppDataExternal(packageName, userId, pfd);
+                mInstaller.untarAppDataExternal(packageName, userId, appId, pfd);
             } catch (IOException | InstallerException e) {
                 Slog.w(TAG, "External data restore failed for " + packageName + ": " + e);
                 partial = true;

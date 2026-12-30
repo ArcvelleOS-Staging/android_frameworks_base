@@ -14,6 +14,7 @@ import android.app.appbackup.IBackupProgressCallback
 import android.app.appbackup.IRestoreProgressCallback
 import android.content.Context
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.os.UserHandle
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -334,10 +335,18 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val resolver = getApplication<Application>().contentResolver
-                    val input = resolver.openFileDescriptor(uri, "r")
-                        ?: throw java.io.IOException(text(R.string.swift_unavailable))
-                    input.use { manager.importSwiftSystemData(type, it) }
+                    val app = getApplication<Application>()
+                    // SELinux bars system_server from files on shared storage and USB drives.
+                    val copy = File.createTempFile("swift-import-", null, app.cacheDir)
+                    try {
+                        val input = app.contentResolver.openInputStream(uri)
+                            ?: throw java.io.IOException(text(R.string.swift_unavailable))
+                        input.use { source -> copy.outputStream().use { source.copyTo(it) } }
+                        ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)
+                            .use { manager.importSwiftSystemData(type, it) }
+                    } finally {
+                        copy.delete()
+                    }
                 }
                 complete(id, result, R.string.swift_system_import_complete, reloadBackups = true)
             } catch (e: Exception) { fail(id, e) }

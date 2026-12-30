@@ -82,6 +82,9 @@ public class AppDataBackupService extends SystemService {
     @Override
     public void onStart() {
         mInstaller.onStart();
+        // A reboot mid-operation leaves unencrypted app data here. Jobs need an unlocked user, so
+        // none can be using it yet.
+        mExecutor.submit(() -> deleteRecursive(new File("/data/system/app_backup_staging")));
         publishBinderService(SERVICE_NAME, mBinderService);
         Slog.i(TAG, "AppDataBackupService started");
     }
