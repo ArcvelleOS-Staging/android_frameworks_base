@@ -90,6 +90,7 @@ public final class AxSpoofManagerService extends SystemService {
     @Override
     public void onStart() {
         publishLocalService(AxSpoofManagerInternal.class, mLocalService);
+        CertProcessorService.register();
     }
 
     @Override
@@ -151,7 +152,6 @@ public final class AxSpoofManagerService extends SystemService {
                 return mLocalService.getTrickyStorePatch();
             }
         });
-        CertProcessorService.register();
         Slog.i(TAG, "AxSpoofManager ready");
     }
 
