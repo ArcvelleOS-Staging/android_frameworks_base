@@ -294,8 +294,9 @@ public final class PlayIntegritySpoofService {
             String trimmed = content.startsWith("\uFEFF")
                     ? content.substring(1).trim()
                     : content.trim();
-            if (trimmed.startsWith("{")) {
-                parseJson(trimmed);
+            String jsonCandidate = stripLeadingJsonComments(trimmed);
+            if (jsonCandidate.startsWith("{")) {
+                parseJson(jsonCandidate);
             } else {
                 parseProp(trimmed);
             }
@@ -359,24 +360,62 @@ public final class PlayIntegritySpoofService {
         }
     }
 
+    private static String stripLeadingJsonComments(String content) {
+        String s = content;
+        while (!s.isEmpty()) {
+            if (s.startsWith("//")) {
+                int nl = s.indexOf('\n');
+                s = nl < 0 ? "" : s.substring(nl + 1).trim();
+            } else if (s.startsWith("/*")) {
+                int end = s.indexOf("*/", 2);
+                if (end < 0) break;
+                s = s.substring(end + 2).trim();
+            } else {
+                break;
+            }
+        }
+        return s;
+    }
+
+    private static String stripInlinePropComment(String value) {
+        int hashIdx = value.indexOf('#');
+        if (hashIdx >= 0) {
+            value = value.substring(0, hashIdx);
+        }
+        for (int i = 0; i + 1 < value.length(); i++) {
+            if (value.charAt(i) == '/' && value.charAt(i + 1) == '/'
+                    && (i == 0 || Character.isWhitespace(value.charAt(i - 1)))) {
+                value = value.substring(0, i);
+                break;
+            }
+        }
+        value = value.trim();
+        if (value.length() >= 2) {
+            char first = value.charAt(0);
+            char last = value.charAt(value.length() - 1);
+            if ((first == '"' && last == '"') || (first == '\'' && last == '\'')) {
+                value = value.substring(1, value.length() - 1);
+            }
+        }
+        return value;
+    }
+
     private void parseProp(String content) {
         String[] lines = content.split("\n");
         for (String line : lines) {
             line = line.trim();
-            if (line.isEmpty() || line.startsWith("#")) continue;
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith("//")) continue;
+            if (line.startsWith("export ")) {
+                line = line.substring("export ".length()).trim();
+            }
 
             int eqIdx = line.indexOf('=');
             if (eqIdx <= 0) continue;
 
             String key = line.substring(0, eqIdx).trim();
-            String value = line.substring(eqIdx + 1).trim();
+            String value = stripInlinePropComment(line.substring(eqIdx + 1).trim());
 
-            int commentIdx = value.indexOf('#');
-            if (commentIdx >= 0) {
-                value = value.substring(0, commentIdx).trim();
-            }
-
-            if (value.isEmpty()) continue;
+            if (key.isEmpty() || value.isEmpty()) continue;
 
             processKeyValue(key, value);
         }
@@ -384,6 +423,7 @@ public final class PlayIntegritySpoofService {
 
     private void parseJson(String content) {
         try (JsonReader reader = new JsonReader(new StringReader(content))) {
+            reader.setLenient(true);
             reader.beginObject();
             while (reader.hasNext()) {
                 String key = reader.nextName();
@@ -1130,6 +1170,11 @@ public final class PlayIntegritySpoofService {
     public boolean isSpoofSignatureEnabled() {
         ensureLoaded();
         return mSpoofSignature && mConfigLoaded;
+    }
+
+    public boolean isSpoofBuildEnabled() {
+        ensureLoaded();
+        return mSpoofBuild && mConfigLoaded;
     }
 
     public boolean isSpoofProviderEnabled() {
