@@ -340,7 +340,10 @@ public class VolumeDialogControllerImplTest extends SysuiTestCase {
     public void testSetStreamVolume_setSecondaryDeviceVolume() {
         mVolumeController.setStreamVolume(
                 VolumeDialogControllerImpl.DYNAMIC_STREAM_BROADCAST, /* level= */ 100, false);
-        Objects.requireNonNull(TestableLooper.get(this)).processAllMessages();
+        // Drain through the test's existing looper manager. Robolectric's processAllMessages
+        // shadow calls idle(), which tries to acquire the same looper a second time.
+        Objects.requireNonNull(TestableLooper.get(this))
+                .processMessagesNonBlocking(Integer.MAX_VALUE);
         mTestScope.getTestScheduler().advanceUntilIdle();
 
         verify(mFakeAudioSharingInteractor).setStreamVolume(100);

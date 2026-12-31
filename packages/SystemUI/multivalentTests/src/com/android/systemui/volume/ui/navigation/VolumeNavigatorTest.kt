@@ -20,11 +20,18 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.internal.logging.uiEventLoggerFake
 import com.android.systemui.SysuiTestCase
+import com.android.systemui.authentication.data.repository.fakeAuthenticationRepository
+import com.android.systemui.authentication.shared.model.AuthenticationMethodModel
 import com.android.systemui.coroutines.collectLastValue
+import com.android.systemui.deviceentry.domain.interactor.deviceEntryInteractor
+import com.android.systemui.keyguard.data.repository.fakeKeyguardRepository
 import com.android.systemui.kosmos.testDispatcher
 import com.android.systemui.kosmos.testScope
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.activityStarter
+import com.android.systemui.scene.domain.interactor.sceneInteractor
+import com.android.systemui.scene.shared.flag.SceneContainerFlag
+import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.testKosmos
 import com.android.systemui.volume.dialog.domain.interactor.expandedAudioTileDetailsFeatureInteractor
 import com.android.systemui.volume.domain.model.VolumePanelRoute
@@ -92,6 +99,14 @@ class VolumeNavigatorTest : SysuiTestCase() {
     fun showNewVolumePanel_keyguardUnlocked_shown() =
         with(kosmos) {
             testScope.runTest {
+                if (SceneContainerFlag.isEnabled) {
+                    // The panel rejects requests until the device has actually been entered.
+                    fakeAuthenticationRepository.setAuthenticationMethod(AuthenticationMethodModel.None)
+                    fakeKeyguardRepository.setKeyguardEnabled(true)
+                    sceneInteractor.changeScene(Scenes.Gone, "Test an unlocked device")
+                    runCurrent()
+                    assertThat(deviceEntryInteractor.isDeviceEntered.value).isTrue()
+                }
                 whenever(activityStarter.dismissKeyguardThenExecute(any(), any(), anyBoolean()))
                     .then { (it.arguments[0] as ActivityStarter.OnDismissAction).onDismiss() }
                 val panelState by collectLastValue(volumePanelGlobalStateInteractor.globalState)
