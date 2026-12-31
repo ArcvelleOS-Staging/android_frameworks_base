@@ -271,30 +271,9 @@ public final class AttestationUtils {
 
         if (hash != null) {
             sBootHash = hash;
-            Log.i(TAG, "initBootHash: hash extracted/generated, setting prop");
-            setVbmetaDigestProp(bytesToHex(hash));
+            Log.i(TAG, "initBootHash: Cached verified-boot hash in memory");
         } else {
             Log.e(TAG, "initBootHash: Failed to extract/generate boot hash");
-        }
-    }
-
-    private static void setVbmetaDigestProp(String digest) {
-        final String prop = "ro.boot.vbmeta.digest";
-        if (digest == null || !digest.matches("[0-9a-fA-F]{64}")) {
-            Log.e(TAG, "Rejecting invalid verified-boot digest format");
-            return;
-        }
-        try {
-            SystemProperties.set(prop, digest.toLowerCase(java.util.Locale.ROOT));
-            String observed = SystemProperties.get(prop, "");
-            if (observed.equalsIgnoreCase(digest)) {
-                Log.i(TAG, "Verified-boot digest property update confirmed");
-            } else {
-                Log.e(TAG, "Verified-boot digest write returned but property read-back "
-                        + "did not match; length=" + observed.length());
-            }
-        } catch (RuntimeException e) {
-            Log.e(TAG, "Unable to publish TEE-provided digest to " + prop, e);
         }
     }
 
