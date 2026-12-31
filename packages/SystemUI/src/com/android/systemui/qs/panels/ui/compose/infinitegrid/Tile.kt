@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.util.trace
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.compose.animation.Expandable
 import com.android.compose.animation.bounceable
@@ -114,6 +115,7 @@ import com.android.systemui.qs.tiles.impl.ringer.QSTileRingerSlider
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
+import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.SliderState
 import kotlinx.coroutines.CoroutineScope
 import platform.test.motion.compose.values.MotionTestValueKey
 import platform.test.motion.compose.values.motionTestValues
@@ -200,10 +202,25 @@ fun ContentScope.Tile(
 
         // TODO(b/361789146): Draw the shapes instead of clipping
         val tileShape by TileDefaults.animateTileShapeAsState(uiState)
+        val isVolumeTile = tile.spec.spec == "volume_panel"
+        val factory = tile.mediaSliderFactory
+        val media =
+            if (factory != null && !iconOnly && isClickable && isVisible() &&
+                uiState.visualState != android.service.quicksettings.Tile.STATE_UNAVAILABLE &&
+                canOpenDetails()
+            ) {
+                rememberTileMediaSlider(factory, tile.currentTileUser)
+            } else null
+        val mediaLevel = media?.slider?.collectAsStateWithLifecycle()?.value?.takeIf {
+            it !== SliderState.Empty && it.isEnabled &&
+                it.valueRange.start < it.valueRange.endInclusive
+        }
+        val surfaceColors = if (mediaLevel == null) colors else TileDefaults.inactiveTileColors()
         val iconMask = if (iconOnly) LocalQsIconShape.current else null
         val squareSlot = iconOnly && (LocalUseCircularQsTileShapes.current || iconMask != null)
         val tileHeight = TileHeight
-        val animatedColor by animateColorAsState(colors.background, label = "QSTileBackgroundColor")
+        val animatedColor by
+            animateColorAsState(surfaceColors.background, label = "QSTileBackgroundColor")
         val isDualTarget = uiState.handlesToggleClick
         val interactionSource = remember { MutableInteractionSource() }
 
@@ -325,7 +342,10 @@ fun ContentScope.Tile(
                     onClick = onClick@{
                             if (!isClickable) return@onClick
 
-                            if (iconOnly && isDualTarget) {
+                            if (isVolumeTile) {
+                                // Keep the existing side bar in both sizes, even with QS details.
+                                tile.mainClick(expandable)
+                            } else if (iconOnly && isDualTarget) {
                                 tile.toggleClick()
                             } else {
                                 val hasDetails =
@@ -355,13 +375,20 @@ fun ContentScope.Tile(
                                 requestToggleTextFeedback(tile.spec)
                             }
                         },
-                    onLongClick = longClick,
+                    onLongClick = if (isVolumeTile && iconOnly) null else longClick,
                     accessibilityUiState = tileAccessibility,
                     iconOnly = iconOnly,
                     isDualTarget = isDualTarget,
                     modifier = contentRevealModifier,
                 ) {
                     val iconProvider: Context.() -> Icon = { getTileIcon(icon = icon) }
+                    if (media != null && mediaLevel != null) {
+                        TileMediaVolume(
+                            media, mediaLevel, iconProvider, colors, surfaceColors,
+                            modifier = Modifier.clip(tileShape),
+                        )
+                        return@TileContainer
+                    }
                     if (iconOnly) {
                         val iconModifier =
                             Modifier.align(Alignment.Center).bounceScale {

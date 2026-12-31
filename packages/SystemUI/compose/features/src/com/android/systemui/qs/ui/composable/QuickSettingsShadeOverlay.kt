@@ -584,7 +584,13 @@ private fun ContentScope.QuickSettingsLayout(
             val bottomSlider = if (showSlider && options.atBottom) brightness else null
             if (canFold) {
                 val scope = rememberCoroutineScope()
-                val visibleTiles = if (folded) tiles.take(INITIAL_TILE_COUNT) else tiles
+                val visibleTiles =
+                    if (folded) {
+                        tiles.take(INITIAL_TILE_COUNT).map {
+                            if (it.mediaSliderFactory == null) it
+                            else it.copy(mediaSliderFactory = null)
+                        }
+                    } else tiles
                 with(grid.gridLayout) {
                     TileGrid(
                         tiles = visibleTiles,

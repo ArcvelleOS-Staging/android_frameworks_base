@@ -21,6 +21,7 @@ import com.android.systemui.qs.panels.domain.interactor.GridLayoutTypeInteractor
 import com.android.systemui.qs.panels.shared.model.GridLayoutType
 import com.android.systemui.qs.panels.ui.compose.GridLayout
 import com.android.systemui.qs.pipeline.domain.interactor.CurrentTilesInteractor
+import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import javax.inject.Named
@@ -33,6 +34,7 @@ constructor(
     gridLayoutMap: Map<GridLayoutType, @JvmSuppressWildcards GridLayout>,
     tilesInteractor: CurrentTilesInteractor,
     @Named("Default") defaultGridLayout: GridLayout,
+    private val mediaSliderFactory: AudioStreamSliderViewModel.Factory,
 ) : HydratedActivatable() {
 
     val gridLayout by
@@ -43,7 +45,14 @@ constructor(
     private val tileModels by tilesInteractor.currentTiles.hydratedStateOf()
 
     val tileViewModels: List<TileViewModel>
-        get() = tileModels.map { TileViewModel(it.tile, it.spec, it.expandable) }
+        get() = tileModels.map {
+            TileViewModel(
+                it.tile,
+                it.spec,
+                it.expandable,
+                if (it.spec.spec == "volume_panel") mediaSliderFactory else null,
+            )
+        }
 
     @AssistedFactory
     interface Factory {

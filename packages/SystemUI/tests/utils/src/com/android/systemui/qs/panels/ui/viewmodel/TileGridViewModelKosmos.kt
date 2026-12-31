@@ -21,6 +21,7 @@ import com.android.systemui.qs.panels.domain.interactor.gridLayoutMap
 import com.android.systemui.qs.panels.domain.interactor.gridLayoutTypeInteractor
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.infiniteGridLayout
 import com.android.systemui.qs.pipeline.domain.interactor.currentTilesInteractor
+import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.audioStreamSliderViewModelFactory
 
 val Kosmos.tileGridViewModel by Kosmos.Fixture { tileGridViewModelFactory.create() }
 
@@ -33,6 +34,7 @@ val Kosmos.tileGridViewModelFactory by
                     gridLayoutMap,
                     currentTilesInteractor,
                     infiniteGridLayout,
+                    audioStreamSliderViewModelFactory,
                 )
             }
         }

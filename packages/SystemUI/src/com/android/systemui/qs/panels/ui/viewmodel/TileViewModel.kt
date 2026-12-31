@@ -21,6 +21,7 @@ import com.android.systemui.animation.Expandable
 import com.android.systemui.plugins.qs.QSTile
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
+import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -28,7 +29,13 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.onStart
 
 @Immutable
-data class TileViewModel(private val tile: QSTile, val spec: TileSpec, val expandable: Expandable) {
+data class TileViewModel(
+    private val tile: QSTile,
+    val spec: TileSpec,
+    val expandable: Expandable,
+    // Only the full QS grid supplies this. QQS keeps the regular tile action.
+    val mediaSliderFactory: AudioStreamSliderViewModel.Factory? = null,
+) {
     val state: Flow<QSTile.State> =
         conflatedCallbackFlow {
                 val callback = QSTile.Callback { trySend(it.copy()) }
