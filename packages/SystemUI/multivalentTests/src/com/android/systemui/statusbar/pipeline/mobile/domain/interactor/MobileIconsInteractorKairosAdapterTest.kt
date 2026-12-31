@@ -38,6 +38,8 @@ import com.android.systemui.kosmos.applicationCoroutineScope
 import com.android.systemui.kosmos.runCurrent
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.tableLogBufferFactory
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsStateModel
+import com.android.systemui.statusbar.pipeline.ims.data.repository.FakeCommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState
 import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel
 import com.android.systemui.statusbar.pipeline.mobile.data.model.ResolvedNetworkType
@@ -71,6 +73,7 @@ class MobileIconsInteractorKairosAdapterTest : MobileIconsInteractorTestBase() {
                     tableLogger = mock(),
                     connectivityRepository = connectivityRepository,
                     userSetupRepo = userSetupRepo,
+                commonImsRepo = FakeCommonImsRepository(),
                     context = context,
                     featureFlagsClassic = featureFlagsClassic,
                 )
@@ -157,6 +160,7 @@ class MobileIconsInteractorKairosAdapterTest : MobileIconsInteractorTestBase() {
         val unwrapped: MobileConnectionRepository,
         override val subId: Int,
         override val carrierId: State<Int>,
+        override val imsState: State<ImsStateModel>,
         override val inflateSignalStrength: State<Boolean>,
         override val allowNetworkSliceIndicator: State<Boolean>,
         override val tableLogBuffer: TableLogBuffer,
@@ -199,6 +203,7 @@ class MobileIconsInteractorKairosAdapterTest : MobileIconsInteractorTestBase() {
                     unwrapped = conn,
                     subId = subId,
                     carrierId = carrierId.toState(),
+                    imsState = imsState.toState(),
                     inflateSignalStrength = inflateSignalStrength.toState(),
                     allowNetworkSliceIndicator = allowNetworkSliceIndicator.toState(),
                     tableLogBuffer = tableLogBuffer,

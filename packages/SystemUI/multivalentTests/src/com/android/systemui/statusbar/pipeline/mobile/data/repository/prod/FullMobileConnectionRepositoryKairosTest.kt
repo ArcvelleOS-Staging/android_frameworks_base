@@ -41,6 +41,7 @@ import com.android.systemui.kosmos.Kosmos.Fixture
 import com.android.systemui.kosmos.testDispatcher
 import com.android.systemui.kosmos.useUnconfinedTestDispatcher
 import com.android.systemui.log.table.logcatTableLogBuffer
+import com.android.systemui.statusbar.pipeline.ims.data.repository.FakeCommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel
 import com.android.systemui.statusbar.pipeline.mobile.data.model.SubscriptionModel
 import com.android.systemui.statusbar.pipeline.mobile.data.model.SystemUiCarrierConfig
@@ -506,6 +507,7 @@ class FullMobileConnectionRepositoryKairosTest : SysuiTestCase() {
                 bgDispatcher = testDispatcher,
                 logger = mock(stubOnly = true),
                 tableLogBuffer = mobileLogger,
+                imsRepo = FakeCommonImsRepository().getRepoForSubId(SUB_ID),
                 flags = featureFlagsClassic,
             )
             .activated()

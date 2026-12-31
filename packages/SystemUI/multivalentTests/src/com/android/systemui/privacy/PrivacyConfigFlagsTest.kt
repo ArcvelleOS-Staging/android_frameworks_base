@@ -17,6 +17,8 @@
 package com.android.systemui.privacy
 
 import android.location.flags.Flags
+import android.os.Handler
+import android.os.Looper
 import android.platform.test.annotations.EnableFlags
 import android.platform.test.flag.junit.FlagsParameterization
 import android.platform.test.flag.junit.FlagsParameterization.allCombinationsOf
@@ -28,6 +30,7 @@ import com.android.systemui.dump.DumpManager
 import com.android.systemui.util.DeviceConfigProxy
 import com.android.systemui.util.DeviceConfigProxyFake
 import com.android.systemui.util.concurrency.FakeExecutor
+import com.android.systemui.util.settings.FakeSettings
 import com.android.systemui.util.time.FakeSystemClock
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,7 +73,9 @@ class PrivacyConfigFlagsTest(flags: FlagsParameterization) : SysuiTestCase() {
     private lateinit var deviceConfigProxy: DeviceConfigProxy
 
     fun createPrivacyConfig(): PrivacyConfig {
-        return PrivacyConfig(executor, deviceConfigProxy, dumpManager)
+        return PrivacyConfig(
+            executor, deviceConfigProxy, FakeSettings(), dumpManager, Handler(Looper.getMainLooper())
+        )
     }
 
     @Before

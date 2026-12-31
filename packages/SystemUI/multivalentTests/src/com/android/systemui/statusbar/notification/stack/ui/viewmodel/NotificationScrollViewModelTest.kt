@@ -264,6 +264,7 @@ class NotificationScrollViewModelTest : SysuiTestCase() {
     @EnableFlags(Flags.FLAG_FIX_NSSL_BLOCKING_QS, FLAG_DUAL_SHADE)
     fun interactive_whenOnLockscreenAndQsOverlayIsShowing_isFalse() =
         kosmos.runTest {
+            enableDualShade()
             val interactive by collectLastValue(underTest.interactive)
             brightnessMirrorShowingInteractor.setMirrorShowing(false)
             setBlur(false)
@@ -289,6 +290,7 @@ class NotificationScrollViewModelTest : SysuiTestCase() {
     @EnableFlags(FLAG_DUAL_SHADE)
     fun allowScrimClipping_toNotifOverlay_false() =
         kosmos.runTest {
+            enableDualShade()
             val allowScrimClipping by collectLastValue(underTest.allowScrimClipping)
 
             // GIVEN a transition to NotificationsShade overlay

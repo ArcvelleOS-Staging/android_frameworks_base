@@ -90,6 +90,7 @@ import com.android.systemui.log.LogBuffer
 import com.android.systemui.log.LogcatEchoTrackerAlways
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.tableLogBufferFactory
+import com.android.systemui.statusbar.pipeline.ims.data.repository.FakeCommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.MobileInputLogger
 import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState
 import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel
@@ -138,6 +139,7 @@ class MobileConnectionRepositoryKairosTest : SysuiTestCase() {
             testDispatcher,
             logger,
             tableLogger,
+            FakeCommonImsRepository().getRepoForSubId(SUB_1_ID),
             featureFlagsClassic,
         )
     }

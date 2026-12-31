@@ -21,6 +21,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.coroutines.collectLastValue
+import com.android.systemui.statusbar.pipeline.ims.data.repository.FakeCommonImsRepository
 import com.android.systemui.statusbar.pipeline.shared.data.model.ConnectivitySlot
 import com.android.systemui.statusbar.pipeline.shared.data.model.DataActivityModel
 import com.android.systemui.statusbar.pipeline.shared.data.repository.FakeConnectivityRepository
@@ -55,7 +56,12 @@ class WifiInteractorImplTest : SysuiTestCase() {
         connectivityRepository = FakeConnectivityRepository()
         wifiRepository = FakeWifiRepository()
         underTest =
-            WifiInteractorImpl(connectivityRepository, wifiRepository, testScope.backgroundScope)
+            WifiInteractorImpl(
+                connectivityRepository,
+                wifiRepository,
+                FakeCommonImsRepository(),
+                testScope.backgroundScope,
+            )
     }
 
     @Test

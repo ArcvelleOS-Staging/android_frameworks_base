@@ -17,6 +17,8 @@
 package com.android.systemui.shade
 
 import android.hardware.display.AmbientDisplayConfiguration
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings.Secure.DOZE_DOUBLE_TAP_GESTURE
 import android.provider.Settings.Secure.DOZE_TAP_SCREEN_GESTURE
@@ -37,6 +39,7 @@ import com.android.systemui.statusbar.phone.ScreenOffAnimationController
 import com.android.systemui.tuner.TunerService
 import com.android.systemui.tuner.TunerService.Tunable
 import com.android.systemui.util.mockito.eq
+import com.android.systemui.util.settings.FakeSettings
 import com.google.common.truth.Truth.assertThat
 import org.junit.Before
 import org.junit.Test
@@ -85,6 +88,8 @@ class PulsingGestureListenerTest : SysuiTestCase() {
         powerRepository = FakePowerRepository()
 
         underTest = PulsingGestureListener(
+                Handler(Looper.getMainLooper()),
+                mContext,
                 falsingManager,
                 dockManager,
                 PowerInteractorFactory.create(
@@ -97,6 +102,7 @@ class PulsingGestureListenerTest : SysuiTestCase() {
                 shadeLogger,
                 dozeInteractor,
                 userTracker,
+                FakeSettings(),
                 tunerService,
                 dumpManager
         )

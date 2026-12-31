@@ -43,6 +43,7 @@ import com.android.systemui.statusbar.connectivity.ui.MobileContextProvider
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.airplaneModeRepository
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.fake
 import com.android.systemui.statusbar.pipeline.airplane.domain.interactor.airplaneModeInteractor
+import com.android.systemui.statusbar.pipeline.ims.data.repository.FakeCommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.NewSatelliteIcon
 import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState
 import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel
@@ -101,6 +102,7 @@ class MobileDataTileDataInteractorTest(flags: FlagsParameterization) : SysuiTest
             logcatTableLogBuffer(kosmos, "MobileIconsInteractorTest"),
             connectivityRepository,
             userSetupRepo,
+            FakeCommonImsRepository(),
             testScope.backgroundScope,
             context,
             featureFlags,

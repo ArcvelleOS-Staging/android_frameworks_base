@@ -60,6 +60,7 @@ import com.android.systemui.statusbar.policy.ZenModeController
 import com.android.systemui.statusbar.policy.data.repository.fakeZenModeRepository
 import com.android.systemui.statusbar.policy.domain.interactor.zenModeInteractor
 import com.android.systemui.testKosmos
+import com.android.systemui.tuner.TunerService
 import com.android.systemui.util.RingerModeTracker
 import com.android.systemui.util.concurrency.FakeExecutor
 import com.android.systemui.util.kotlin.javaAdapter
@@ -130,6 +131,7 @@ class PhoneStatusBarPolicyTest : SysuiTestCase() {
     private lateinit var ringerModeTracker: RingerModeTracker
     @Mock private lateinit var privacyItemController: PrivacyItemController
     @Mock private lateinit var privacyLogger: PrivacyLogger
+    @Mock private lateinit var tunerService: TunerService
     @Mock private lateinit var fiveGServiceClient: FiveGServiceClient
     @Captor
     private lateinit var alarmCallbackCaptor:
@@ -402,6 +404,7 @@ class PhoneStatusBarPolicyTest : SysuiTestCase() {
             kosmos.zenModeInteractor,
             kosmos.javaAdapter,
             fiveGServiceClient,
+            tunerService,
         )
     }
 

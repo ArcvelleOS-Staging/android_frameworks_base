@@ -37,6 +37,7 @@ import com.android.systemui.res.R
 import com.android.systemui.statusbar.connectivity.WifiIcons
 import com.android.systemui.statusbar.connectivity.ui.MobileContextProvider
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.FakeAirplaneModeRepository
+import com.android.systemui.statusbar.pipeline.ims.data.repository.FakeCommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.FakeMobileConnectionRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.FakeMobileConnectionsRepository
 import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.MobileIconsInteractor
@@ -95,7 +96,12 @@ class WifiTileDataInteractorTest(flags: FlagsParameterization) : SysuiTestCase()
         wifiRepository = FakeWifiRepository()
 
         val wifiInteractor =
-            WifiInteractorImpl(connectivityRepository, wifiRepository, testScope.backgroundScope)
+            WifiInteractorImpl(
+                connectivityRepository,
+                wifiRepository,
+                FakeCommonImsRepository(),
+                testScope.backgroundScope,
+            )
 
         mobileIconsInteractor =
             MobileIconsInteractorImpl(
@@ -104,6 +110,7 @@ class WifiTileDataInteractorTest(flags: FlagsParameterization) : SysuiTestCase()
                 tableLogBuffer,
                 connectivityRepository,
                 FakeUserSetupRepository(),
+                FakeCommonImsRepository(),
                 testScope.backgroundScope,
                 context,
                 FakeFeatureFlagsClassic().also {

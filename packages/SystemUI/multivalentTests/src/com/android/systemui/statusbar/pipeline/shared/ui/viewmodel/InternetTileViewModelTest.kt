@@ -38,6 +38,7 @@ import com.android.systemui.statusbar.pipeline.airplane.data.repository.airplane
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.fake
 import com.android.systemui.statusbar.pipeline.airplane.domain.interactor.airplaneModeInteractor
 import com.android.systemui.statusbar.pipeline.ethernet.domain.EthernetInteractor
+import com.android.systemui.statusbar.pipeline.ims.data.repository.FakeCommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.NewSatelliteIcon
 import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState
 import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel
@@ -87,7 +88,12 @@ class InternetTileViewModelTest : SysuiTestCase() {
     private val userSetupRepo = FakeUserSetupRepository()
     private val testScope = TestScope()
     private val wifiInteractor =
-        WifiInteractorImpl(connectivityRepository, wifiRepository, testScope.backgroundScope)
+        WifiInteractorImpl(
+            connectivityRepository,
+            wifiRepository,
+            FakeCommonImsRepository(),
+            testScope.backgroundScope,
+        )
 
     private val tableLogBuffer = logcatTableLogBuffer(kosmos, "InternetTileViewModelTest")
     private val carrierConfigTracker: CarrierConfigTracker = mock()
@@ -130,6 +136,7 @@ class InternetTileViewModelTest : SysuiTestCase() {
                 tableLogBuffer,
                 connectivityRepository,
                 userSetupRepo,
+                FakeCommonImsRepository(),
                 testScope.backgroundScope,
                 context,
                 flags,

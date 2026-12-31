@@ -5,11 +5,13 @@
 
 package com.android.systemui.navigationbar.gestural
 
+import androidx.annotation.VisibleForTesting
 import kotlin.math.max
 import kotlin.math.min
 
 /** Per-panel distance gate. Distances are measured inward from the original touch. */
-internal class EdgeLongSwipe {
+@VisibleForTesting(otherwise = VisibleForTesting.PACKAGE_PRIVATE)
+class EdgeLongSwipe {
     private var threshold = 0f
     private var slop = 0f
     private var armed = false

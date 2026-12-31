@@ -72,6 +72,7 @@ import com.android.systemui.log.LogBuffer
 import com.android.systemui.log.table.logcatTableLogBuffer
 import com.android.systemui.statusbar.connectivity.WifiPickerTrackerFactory
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.airplaneModeRepository
+import com.android.systemui.statusbar.pipeline.ims.data.repository.FakeCommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.model.SubscriptionModel
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.MobileConnectionRepositoryKairos
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.mobileConnectionsRepositoryKairosImpl
@@ -163,6 +164,7 @@ class MobileConnectionsRepositoryKairosTest : SysuiTestCase() {
                     wifiManager,
                     wifiLogBuffer,
                     wifiTableLogBuffer,
+                    FakeCommonImsRepository(),
                 )
             subscriptionManager.stub {
                 // For convenience, set up the subscription info callbacks
