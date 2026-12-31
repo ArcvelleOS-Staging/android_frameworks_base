@@ -19,6 +19,7 @@ package com.android.systemui.statusbar.pipeline.mobile.data.repository
 import com.android.systemui.kairos.MutableState
 import com.android.systemui.kairos.State
 import com.android.systemui.log.table.TableLogBuffer
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsStateModel
 import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState
 import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel
 import com.android.systemui.statusbar.pipeline.mobile.data.model.ResolvedNetworkType
@@ -30,6 +31,7 @@ class FakeMobileConnectionRepositoryKairos(
     override val subId: Int,
     override val tableLogBuffer: TableLogBuffer,
 ) : MobileConnectionRepositoryKairos {
+    override val imsState = MutableState(ImsStateModel(subId = subId))
     override val carrierId = MutableState(0)
     override val inflateSignalStrength = MutableState(false)
     override val allowNetworkSliceIndicator = MutableState(true)

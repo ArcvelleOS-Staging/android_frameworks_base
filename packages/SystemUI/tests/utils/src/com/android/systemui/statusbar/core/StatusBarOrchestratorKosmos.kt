@@ -45,6 +45,7 @@ import com.android.systemui.statusbar.policy.statusBarConfigurationController
 import com.android.systemui.statusbar.window.data.repository.fakeStatusBarWindowStatePerDisplayRepository
 import com.android.systemui.statusbar.window.fakeStatusBarWindowController
 import com.android.systemui.statusbar.window.statusBarWindowControllerStore
+import com.android.systemui.util.mockito.mock
 import com.android.wm.shell.bubbles.bubblesOptional
 
 val Kosmos.multiDisplayStatusBarOrchestratorStore by
@@ -97,6 +98,7 @@ val Kosmos.statusBarOrchestrator by
             mockShadeSurface,
             bubblesOptional,
             dumpManager,
+            mock(), // BurnInProtectionController
             powerInteractor,
             primaryBouncerInteractor,
         )

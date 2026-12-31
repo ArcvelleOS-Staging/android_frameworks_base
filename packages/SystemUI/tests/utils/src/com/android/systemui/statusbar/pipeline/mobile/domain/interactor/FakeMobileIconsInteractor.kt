@@ -54,6 +54,10 @@ class FakeMobileIconsInteractor(
 
     private val interactorCache: MutableMap<Int, FakeMobileIconInteractor> = mutableMapOf()
 
+    override val isMobileHdForceHidden = MutableStateFlow(false)
+    override val isRoamingForceHidden = MutableStateFlow(false)
+    override val isVoWifiForceHidden = MutableStateFlow(false)
+
     override val isDefaultConnectionFailed = MutableStateFlow(false)
 
     override val filteredSubscriptions = MutableStateFlow<List<SubscriptionModel>>(listOf())

@@ -16,6 +16,7 @@
 
 package com.android.systemui.brightness.data.repository
 
+import android.content.applicationContext
 import android.hardware.display.BrightnessInfo
 import android.hardware.display.BrightnessInfo.BRIGHTNESS_MAX_REASON_NONE
 import android.hardware.display.BrightnessInfo.HIGH_BRIGHTNESS_MODE_OFF
@@ -78,6 +79,7 @@ class ScreenBrightnessDisplayManagerRepositoryTest : SysuiTestCase() {
                 logcatTableLogBuffer(kosmos, "screenBrightness"),
                 kosmos.applicationCoroutineScope,
                 kosmos.testDispatcher,
+                kosmos.applicationContext,
             )
 
         whenever(displayManager.getDisplay(displayId)).thenReturn(display)

@@ -16,7 +16,9 @@
 
 package com.android.systemui.shade
 
+import android.content.applicationContext
 import android.hardware.display.ambientDisplayConfiguration
+import android.os.fakeExecutorHandler
 import com.android.systemui.classifier.falsingManager
 import com.android.systemui.dock.dockManager
 import com.android.systemui.dump.dumpManager
@@ -27,9 +29,13 @@ import com.android.systemui.plugins.statusbar.statusBarStateController
 import com.android.systemui.power.domain.interactor.powerInteractor
 import com.android.systemui.settings.userTracker
 import com.android.systemui.util.mockito.mock
+import com.android.systemui.util.settings.FakeSettings
 
 val Kosmos.pulsingGestureListener by Fixture {
     PulsingGestureListener(
+        handler = fakeExecutorHandler,
+        context = applicationContext,
+        systemSettings = FakeSettings(),
         falsingManager = falsingManager,
         dockManager = dockManager,
         powerInteractor = powerInteractor,

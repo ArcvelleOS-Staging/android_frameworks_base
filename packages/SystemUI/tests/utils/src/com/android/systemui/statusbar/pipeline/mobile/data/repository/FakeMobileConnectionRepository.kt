@@ -29,6 +29,7 @@ import android.telephony.ims.stub.ImsRegistrationImplBase.REGISTRATION_TECH_NONE
 // QTI_END: 2023-04-01: Data: SystemUI: Readapt VoWifi icon
 import android.telephony.TelephonyManager.UNKNOWN_CARRIER_ID
 import com.android.systemui.log.table.TableLogBuffer
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsStateModel
 import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState
 import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel
 import com.android.systemui.statusbar.pipeline.mobile.data.model.ResolvedNetworkType
@@ -41,6 +42,7 @@ class FakeMobileConnectionRepository(
     override val subId: Int,
     override val tableLogBuffer: TableLogBuffer,
 ) : MobileConnectionRepository {
+    override val imsState = MutableStateFlow(ImsStateModel(subId = subId))
     override val carrierId = MutableStateFlow(UNKNOWN_CARRIER_ID)
     override val inflateSignalStrength: MutableStateFlow<Boolean> = MutableStateFlow(false)
     override val allowNetworkSliceIndicator: MutableStateFlow<Boolean> = MutableStateFlow(true)
