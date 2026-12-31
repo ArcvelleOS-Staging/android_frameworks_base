@@ -26,12 +26,12 @@
 
     <View
         android:id="@+id/volume_dialog_background"
-        android:layout_width="@dimen/volume_dialog_width"
+        android:layout_width="@dimen/volume_inline_width"
         android:layout_height="0dp"
-        android:layout_marginTop="@dimen/volume_dialog_background_top_margin"
+        android:layout_marginTop="@dimen/volume_dialog_background_margin_negative"
         android:layout_marginBottom="@dimen/volume_dialog_background_margin_negative"
         android:background="@drawable/volume_dialog_background"
-        app:layout_constraintBottom_toBottomOf="@id/volume_dialog_bottom_section_container"
+        app:layout_constraintBottom_toBottomOf="@id/volume_dialog_main_slider_container"
         app:layout_constraintEnd_toEndOf="@id/volume_dialog_main_slider_container"
         app:layout_constraintStart_toStartOf="@id/volume_dialog_main_slider_container"
         app:layout_constraintTop_toTopOf="@id/volume_dialog_main_slider_container"/>
@@ -40,10 +40,11 @@
         android:id="@+id/volume_dialog_top_section_container"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginBottom="@dimen/volume_dialog_components_spacing"
+        android:layout_marginBottom="@dimen/volume_inline_ringer_separation"
+        android:layout_marginEnd="@dimen/volume_dialog_background_margin"
         android:clipChildren="false"
         app:layout_constraintBottom_toTopOf="@id/volume_dialog_main_slider_container"
-        app:layout_constraintEnd_toEndOf="@id/volume_dialog_background"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHeight_default="spread"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
@@ -55,7 +56,7 @@
     <include
         android:id="@+id/volume_dialog_main_slider_container"
         layout="@layout/volume_dialog_slider"
-        android:layout_width="@dimen/volume_dialog_slider_width"
+        android:layout_width="@dimen/volume_inline_width"
         android:layout_height="0dp"
         android:layout_marginTop="@dimen/volume_dialog_slider_vertical_margin"
         android:layout_marginStart="@dimen/volume_dialog_window_margin"
@@ -71,37 +72,117 @@
 
     <LinearLayout
         android:id="@+id/volume_dialog_bottom_section_container"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:layout_marginTop="@dimen/volume_dialog_components_spacing"
-        android:clipChildren="false"
-        android:orientation="vertical"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="@id/volume_dialog_background"
-        app:layout_constraintHeight_default="wrap"
-        app:layout_constraintStart_toStartOf="@id/volume_dialog_background"
-        app:layout_constraintTop_toBottomOf="@id/volume_dialog_main_slider_container"
-        app:layout_constraintVertical_bias="0"
-        app:layout_constraintWidth_default="wrap">
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/volume_inline_separation"
+        android:orientation="horizontal"
+        android:gravity="bottom"
+        app:layout_constraintEnd_toEndOf="@id/volume_dialog_main_slider_container"
+        app:layout_constraintTop_toBottomOf="@id/volume_dialog_main_slider_container">
 
-        <include layout="@layout/volume_dialog_bottom_section"/>
+        <LinearLayout
+            android:id="@+id/inline_volume_stack"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="end">
+            <LinearLayout
+                android:id="@+id/inline_volume_app_row"
+                android:layout_width="wrap_content"
+                android:orientation="horizontal"
+                android:layout_height="@dimen/volume_inline_width"
+                android:layout_marginBottom="@dimen/volume_inline_gap"
+                android:visibility="gone">
+                <FrameLayout
+                    android:id="@+id/inline_volume_page_surface"
+                    android:layout_width="@dimen/volume_inline_width"
+                    android:layout_height="@dimen/volume_inline_width"
+                    android:layout_marginEnd="@dimen/volume_inline_gap"
+                    android:visibility="gone">
+                    <Button
+                        android:id="@+id/inline_volume_page"
+                        android:layout_width="@dimen/volume_inline_width"
+                        android:layout_height="@dimen/volume_inline_width"
+                        android:padding="0dp"
+                        android:textSize="12sp"
+                        android:textColor="@color/materialColorPrimary"
+                        android:background="@drawable/ripple_drawable_20dp"
+                        android:visibility="gone"/>
+                </FrameLayout>
+                <FrameLayout
+                    android:id="@+id/inline_volume_app_surface"
+                    android:layout_width="@dimen/volume_inline_width"
+                    android:layout_height="@dimen/volume_inline_width">
+                    <ImageButton
+                        android:id="@+id/app_volume_icon"
+                        android:layout_width="@dimen/volume_inline_width"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/ripple_drawable_20dp"
+                        android:contentDescription="@string/volume_inline_apps"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_app_volume"
+                        android:tint="@color/materialColorPrimary"
+                        android:soundEffectsEnabled="false"/>
+                </FrameLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/inline_volume_bottom_row"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <LinearLayout
+                    android:id="@+id/inline_volume_actions"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="@dimen/volume_inline_gap"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:visibility="gone">
+                    <Button
+                        android:id="@+id/inline_volume_more_streams"
+                        android:layout_width="@dimen/volume_inline_width"
+                        android:layout_height="@dimen/volume_inline_width"
+                        android:padding="0dp"
+                        android:text="@string/volume_inline_ellipsis"
+                        android:textSize="16sp"
+                        android:textColor="@color/materialColorPrimary"
+                        android:background="@drawable/ripple_drawable_20dp"
+                        android:visibility="gone"/>
+                    <include layout="@layout/volume_dialog_bottom_section"/>
+                </LinearLayout>
+
+                <FrameLayout
+                    android:id="@+id/inline_volume_arrow_surface"
+                    android:layout_width="@dimen/volume_inline_width"
+                    android:layout_height="@dimen/volume_inline_width">
+                    <ImageButton
+                        android:id="@+id/inline_volume_expand"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/ripple_drawable_20dp"
+                        android:contentDescription="@string/volume_inline_more"
+                        android:src="@drawable/volume_inline_chevron"
+                        android:tint="@color/materialColorPrimary"
+                        android:soundEffectsEnabled="false"/>
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/volume_dialog_floating_sliders_container"
         android:layout_width="wrap_content"
         android:layout_height="0dp"
-        android:layout_marginTop="@dimen/volume_dialog_floating_sliders_vertical_padding_negative"
-        android:layout_marginBottom="@dimen/volume_dialog_floating_sliders_vertical_padding_negative"
         android:clipChildren="false"
         android:clipToOutline="false"
         android:clipToPadding="false"
-        android:divider="@drawable/volume_dialog_floating_sliders_spacer"
+        android:layout_marginEnd="@dimen/volume_inline_gap"
         android:gravity="bottom"
         android:orientation="horizontal"
-        android:showDividers="middle|beginning|end"
-        app:layout_constraintBottom_toBottomOf="@id/volume_dialog_main_slider_container"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/volume_dialog_background"
         app:layout_constraintEnd_toStartOf="@id/volume_dialog_background"
-        app:layout_constraintTop_toTopOf="@id/volume_dialog_main_slider_container"/>
+        app:layout_constraintTop_toTopOf="@id/volume_dialog_background"/>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

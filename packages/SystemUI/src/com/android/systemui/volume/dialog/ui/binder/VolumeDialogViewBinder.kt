@@ -162,8 +162,14 @@ constructor(
                     )
                     if (isVolumeDialogVertical) {
                         mainSliderContainer?.updateMargin(
-                            top = getSliderVerticalMargin() - view.paddingTop,
-                            bottom = getSliderVerticalMargin() - view.paddingBottom,
+                            top = maxOf(
+                                getSliderVerticalMargin() - view.paddingTop,
+                                view.resources.getDimensionPixelSize(R.dimen.volume_inline_clearance),
+                            ),
+                            bottom = maxOf(
+                                getSliderVerticalMargin() - view.paddingBottom,
+                                view.resources.getDimensionPixelSize(R.dimen.volume_inline_clearance),
+                            ),
                         )
                     } else {
                         mainSliderContainer?.updateMargin(

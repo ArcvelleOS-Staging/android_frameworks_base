@@ -1,10 +1,13 @@
 package com.android.systemui.volume.dialog.appvolume.domain
 
+import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.drawable.Drawable
 import android.media.AudioManager
+import android.media.AudioSystem
 import android.media.AudioPlaybackConfiguration.MUTED_BY_OP_CONTROL_AUDIO
 import android.media.AudioPlaybackConfiguration.PLAYER_STATE_STARTED
 import android.os.Handler
@@ -57,19 +60,20 @@ constructor(
     private val sessionActivePackages = mutableSetOf<String>()
     private val appInfoCache = mutableMapOf<String, Pair<String, Drawable?>>()
     private var isDialogVisible = false
+    private val keyguard = context.getSystemService(KeyguardManager::class.java)
+    private val owner = ActivityManager.getCurrentUser()
+
+    private fun mayControlApps(): Boolean =
+        isDialogVisible && owner == ActivityManager.getCurrentUser() &&
+            keyguard?.isKeyguardLocked == false && isSettingEnabled()
 
     init {
         coroutineScope.launch {
             visibilityInteractor.dialogVisibility.collect { model ->
-                val visible = model is VolumeDialogVisibilityModel.Visible
+                val visible = model is VolumeDialogVisibilityModel.Visible &&
+                    !model.keyguardLocked && model.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE
                 isDialogVisible = visible
-                if (visible) {
-                    refreshAppVolumes()
-                } else {
-                    sessionActivePackages.clear()
-                    _isExpanded.value = false
-                    refreshAppVolumes()
-                }
+                refreshAppVolumes()
             }
         }
     }
@@ -87,8 +91,10 @@ constructor(
         appInfoCache[pkg]?.let { return it }
         val appInfo =
             try {
-                packageManager.getApplicationInfo(pkg, PackageManager.MATCH_ANY_USER)
+                packageManager.getApplicationInfoAsUser(pkg, 0, owner)
             } catch (e: PackageManager.NameNotFoundException) {
+                return null
+            } catch (e: SecurityException) {
                 return null
             }
         return Pair(
@@ -119,23 +125,26 @@ constructor(
         return mutedPackages - otherPackages
     }
 
+    private fun clearSession() {
+        sessionActivePackages.clear()
+        appInfoCache.clear()
+        _activeAppVolumes.value = emptyList()
+        _isExpanded.value = false
+    }
+
     fun refreshAppVolumes(): Boolean {
-        if (!isSettingEnabled()) {
-            sessionActivePackages.clear()
-            _activeAppVolumes.value = emptyList()
-            _isExpanded.value = false
+        if (!mayControlApps()) {
+            clearSession()
             return false
         }
         val list = mutableListOf<AppVolumeModel>()
         val seenPackages = mutableSetOf<String>()
-        val dialogVisible = isDialogVisible
-        if (!dialogVisible) {
-            sessionActivePackages.clear()
-        }
-
         val appVolumes = audioManager.listAppVolumes()
+        // A package can have a paused track and a playing track in the same snapshot.
+        // Prefer the playing track even when the package was seen on a previous refresh.
+        val playing = appVolumes.filter { it.isActive }.mapTo(mutableSetOf()) { it.packageName }
         val mutedPackages =
-            if (appVolumes.any { it.isActive } || sessionActivePackages.isNotEmpty()) {
+            if (playing.isNotEmpty() || sessionActivePackages.isNotEmpty()) {
                 getHardeningMutedPackages()
             } else {
                 emptySet()
@@ -144,25 +153,27 @@ constructor(
 
         for (av in appVolumes) {
             val pkg = av.packageName
-            if (pkg in mutedPackages) continue
-            if (dialogVisible && av.isActive) {
-                sessionActivePackages.add(pkg)
-            }
-            val isEligible = av.isActive || (dialogVisible && sessionActivePackages.contains(pkg))
-            if (isEligible && seenPackages.add(pkg)) {
+            if (pkg.isNullOrBlank() || pkg in mutedPackages || (!av.isActive && pkg in playing)) continue
+            if (av.isActive) sessionActivePackages.add(pkg)
+            if (pkg in sessionActivePackages && seenPackages.add(pkg)) {
                 val (label, icon) = loadLabelAndIcon(pkg) ?: continue
                 list.add(
                     AppVolumeModel(
                         packageName = pkg,
                         label = label,
                         icon = icon,
-                        volume = av.volume,
+                        volume = av.volume.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
                         isMuted = av.isMuted
                     )
                 )
             }
         }
-        _activeAppVolumes.value = list
+        // AudioFlinger may enumerate players in a new order on a refresh.
+        // Keep surviving controls in place and append newcomers after them.
+        val prior = _activeAppVolumes.value.mapIndexed { index, app ->
+            app.packageName to index
+        }.toMap()
+        _activeAppVolumes.value = list.sortedBy { prior[it.packageName] ?: Int.MAX_VALUE }
         if (list.isEmpty()) {
             _isExpanded.value = false
         }
@@ -185,7 +196,7 @@ constructor(
             )
             val job = coroutineScope.launch {
                 while (true) {
-                    trySend(refreshAppVolumes())
+                    if (isDialogVisible) trySend(refreshAppVolumes())
                     delay(1000)
                 }
             }
@@ -196,7 +207,17 @@ constructor(
         }
             .stateIn(coroutineScope, SharingStarted.Eagerly, refreshAppVolumes())
 
+    /** The arrow always expands the system streams. Refresh the Apps shortcut on entry. */
+    fun showSystemStreams() {
+        _isExpanded.value = false
+        refreshAppVolumes()
+    }
+
     fun onButtonClicked() {
+        if (_isExpanded.value) {
+            _isExpanded.value = false
+            return
+        }
         refreshAppVolumes()
         if (_activeAppVolumes.value.isNotEmpty()) {
             _isExpanded.value = !_isExpanded.value
@@ -204,11 +225,30 @@ constructor(
     }
 
     fun setAppVolume(packageName: String, volume: Float) {
+        if (!volume.isFinite() || !_isExpanded.value) return
+        if (!mayControlApps()) {
+            clearSession()
+            return
+        }
+        val current = _activeAppVolumes.value.firstOrNull { it.packageName == packageName } ?: return
         val clamped = volume.coerceIn(0f, 1f)
-        audioManager.setAppVolume(packageName, clamped)
-        // Update locally instead of re-querying every app on each drag event.
+        if (current.volume == clamped && !current.isMuted) return
+        // Persist the requested level before lifting a user mute. Never restore stale loud audio.
+        if (audioManager.setAppVolume(packageName, clamped) != AudioSystem.SUCCESS) {
+            refreshAppVolumes()
+            return
+        }
+        val unmute = current.isMuted && clamped > 0f
+        if (unmute && audioManager.setAppMute(packageName, false) != AudioSystem.SUCCESS) {
+            refreshAppVolumes()
+            return
+        }
         _activeAppVolumes.update { list ->
-            list.map { if (it.packageName == packageName) it.copy(volume = clamped) else it }
+            list.map {
+                if (it.packageName == packageName) {
+                    it.copy(volume = clamped, isMuted = current.isMuted && !unmute)
+                } else it
+            }
         }
     }
 

@@ -21,6 +21,9 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.LocalContentColor
+import com.android.systemui.volume.dialog.sliders.ui.compose.InlineLevelTrack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -76,13 +79,15 @@ constructor(
             }
         val sliderComposeView: ComposeView = view.requireViewById(sliderComposeViewId)
         sliderComposeView.setContent {
-            PlatformTheme {
-                VolumeDialogSlider(
-                    viewModel = viewModel,
-                    overscrollViewModel = overscrollViewModel,
-                    hapticsViewModelFactory = hapticsViewModelFactory,
-                    isVolumeDialogVertical = isVolumeDialogVertical,
-                )
+            androidx.compose.runtime.key(viewModel) {
+                PlatformTheme {
+                    VolumeDialogSlider(
+                        viewModel = viewModel,
+                        overscrollViewModel = overscrollViewModel,
+                        hapticsViewModelFactory = hapticsViewModelFactory,
+                        isVolumeDialogVertical = isVolumeDialogVertical,
+                    )
+                }
             }
         }
     }
@@ -165,7 +170,15 @@ private fun VolumeDialogSlider(
             ),
         stepDistance = 1f,
         track = { sliderState ->
-            SliderTrack(
+            if (isVolumeDialogVertical) {
+                InlineLevelTrack(sliderState, !sliderStateModel.isDisabled) {
+                    Icon(
+                        icon = sliderStateModel.icon,
+                        tint = LocalContentColor.current,
+                        modifier = Modifier.size(dimensions.iconSize),
+                    )
+                }
+            } else SliderTrack(
                 sliderState,
                 colors = colors,
                 isEnabled = !sliderStateModel.isDisabled,
@@ -198,7 +211,9 @@ private fun VolumeDialogSlider(
             )
         },
         thumb = { sliderState, interactions ->
-            SliderDefaults.Thumb(
+            if (isVolumeDialogVertical) {
+                Spacer(Modifier.size(36.dp, 0.dp))
+            } else SliderDefaults.Thumb(
                 sliderState = sliderState,
                 interactionSource = interactions,
                 enabled = !sliderStateModel.isDisabled,

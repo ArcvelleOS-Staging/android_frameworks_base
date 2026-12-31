@@ -16,6 +16,9 @@
 
 package com.android.systemui.volume.dialog.dagger.module
 
+import android.view.View
+import com.android.systemui.res.R
+import kotlinx.coroutines.CoroutineScope
 import com.android.systemui.volume.dialog.appvolume.ui.binder.VolumeDialogAppVolumeButtonViewBinder
 import com.android.systemui.volume.dialog.captions.ui.binder.VolumeDialogCaptionsButtonViewBinder
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialog
@@ -51,11 +54,22 @@ interface VolumeDialogModule {
             appVolumeButtonViewBinder: VolumeDialogAppVolumeButtonViewBinder,
         ): List<ViewBinder> =
             listOf(
-                slidersViewBinder,
+                object : ViewBinder {
+                    override fun CoroutineScope.bind(view: View) {
+                        // The horizontal layout has neither the app button nor vertical controls.
+                        val binder: ViewBinder =
+                            if (view.findViewById<View>(R.id.inline_volume_expand) != null) {
+                                appVolumeButtonViewBinder
+                            } else {
+                                slidersViewBinder
+                            }
+                        val scope = this
+                        with(binder) { scope.bind(view) }
+                    }
+                },
                 ringerViewBinder,
                 settingsButtonViewBinder,
                 captionsButtonViewBinder,
-                appVolumeButtonViewBinder,
             )
     }
 }

@@ -17,7 +17,10 @@
 package com.android.systemui.volume.dialog.settings.domain
 
 import android.app.ActivityManager
+import android.content.Intent
+import android.provider.Settings
 import com.android.app.tracing.coroutines.flow.flowName
+import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.statusbar.policy.DeviceProvisionedController
 import com.android.systemui.volume.Events
@@ -26,7 +29,6 @@ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
 import com.android.systemui.volume.dialog.domain.interactor.ExpandedAudioTileDetailsFeatureInteractor
 import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogVisibilityInteractor
 import com.android.systemui.volume.dialog.shared.model.VolumeDialogVisibilityModel
-import com.android.systemui.volume.panel.domain.interactor.VolumePanelGlobalStateInteractor
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,7 +43,7 @@ class VolumeDialogSettingsButtonInteractor
 constructor(
     @VolumeDialog private val coroutineScope: CoroutineScope,
     private val deviceProvisionedController: DeviceProvisionedController,
-    private val volumePanelGlobalStateInteractor: VolumePanelGlobalStateInteractor,
+    private val activityStarter: ActivityStarter,
     private val visibilityInteractor: VolumeDialogVisibilityInteractor,
     private val shadeInteractor: ShadeInteractor,
     private val expandedAudioTileDetailsFeatureInteractor: ExpandedAudioTileDetailsFeatureInteractor,
@@ -65,7 +67,10 @@ constructor(
         if (isExpandedAudioTileDetailsEnabled()) {
             shadeInteractor.expandQuickSettingsShade(QS_SHADE_EXPAND_REASON)
         } else {
-            volumePanelGlobalStateInteractor.setVisible(true)
+            if (!isVisible.value || !deviceProvisionedController.isCurrentUserSetup()) return
+            activityStarter.postStartActivityDismissingKeyguard(
+                Intent(Settings.ACTION_SOUND_SETTINGS), 0
+            )
         }
         visibilityInteractor.dismissDialog(Events.DISMISS_REASON_SETTINGS_CLICKED)
     }

@@ -44,7 +44,11 @@ constructor(
             .onEach { isVisible -> button.visibility = if (isVisible) View.VISIBLE else View.GONE }
             .launchInTraced("VDSBVB#isVisible", this)
 
-        viewModel.icon.onEach { button.setImageDrawable(it) }.launchInTraced("VDSBVB#icon", this)
+        if (view.findViewById<View>(R.id.inline_volume_expand) != null) {
+            button.setImageResource(R.drawable.volume_inline_tune)
+        } else {
+            viewModel.icon.onEach { button.setImageDrawable(it) }.launchInTraced("VDSBVB#icon", this)
+        }
 
         button.setOnClickListener { viewModel.onButtonClicked() }
     }

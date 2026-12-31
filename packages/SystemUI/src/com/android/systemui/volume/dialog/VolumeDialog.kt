@@ -95,6 +95,13 @@ constructor(
         setCanceledOnTouchOutside(false)
     }
 
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (isVolumeDialogVertical && event.actionMasked == MotionEvent.ACTION_DOWN) {
+            visibilityInteractor.resetDismissTimeout()
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (isVolumeDialogVertical) {

@@ -51,6 +51,7 @@ import com.android.systemui.volume.dialog.ringer.ui.viewmodel.RingerViewModel
 import com.android.systemui.volume.dialog.ringer.ui.viewmodel.RingerViewModelState
 import com.android.systemui.volume.dialog.ringer.ui.viewmodel.VolumeDialogRingerDrawerViewModel
 import com.android.systemui.volume.dialog.ui.binder.ViewBinder
+import com.android.systemui.volume.dialog.ui.binder.VolumeBackdrop
 import com.android.systemui.volume.dialog.ui.utils.suspendAnimate
 import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
@@ -104,9 +105,7 @@ constructor(
             }
 
             override fun onViewDetachedFromWindow(view: View) {
-                if (windowRootViewBlurInteractor.isBlurCurrentlySupported.value) {
-                    endEarlyWakeup()
-                }
+                endEarlyWakeup()
             }
         }
 
@@ -114,6 +113,8 @@ constructor(
         val volumeDialogBackgroundView = view.requireViewById<View>(R.id.volume_dialog_background)
         val ringerBackgroundView = view.requireViewById<View>(R.id.ringer_buttons_background)
         val drawerContainer = view.requireViewById<MotionLayout>(R.id.volume_ringer_drawer)
+        val inline = view.findViewById<View>(R.id.inline_volume_expand) != null
+        val sliderRadius = view.resources.getDimensionPixelSize(R.dimen.volume_inline_width) / 2
 
         val unselectedButtonUiModel = RingerButtonUiModel.getUnselectedButton(view.context)
         val selectedButtonUiModel = RingerButtonUiModel.getSelectedButton(view.context)
@@ -151,6 +152,7 @@ constructor(
         drawerContainer.setTransitionListener(ringerDrawerTransitionListener)
 
         volumeDialogBackgroundView.updateBackground()
+        if (inline) volumeDialogBackgroundView.applyCorners(sliderRadius, 0, 0f)
         ringerBackgroundView.updateBackground()
         launchTraced("VDRVB#addTouchableBounds") {
             dialogViewModel.addTouchableBounds(ringerBackgroundView)
@@ -181,7 +183,10 @@ constructor(
                     is RingerViewModelState.Available -> {
                         val uiModel = ringerState.uiModel
                         val orientation =
-                            if (
+                            if (inline) {
+                                // Open inward, leaving the four track bounds fixed even on short displays.
+                                Configuration.ORIENTATION_LANDSCAPE
+                            } else if (
                                 view.context.resources.getBoolean(
                                     R.bool.volume_dialog_ringer_drawer_should_open_to_the_side
                                 )
@@ -193,7 +198,9 @@ constructor(
 
                         // Set up view background and visibility
                         drawerContainer.visibility = View.VISIBLE
-                        if (viewModel.showBlur) {
+                        if (inline) {
+                            volumeDialogBackgroundView.applyCorners(sliderRadius, 0, 0f)
+                        } else if (viewModel.showBlur) {
                             val layers = (volumeDialogBackgroundView.background as LayerDrawable)
                             val blurDrawable = layers.getDrawable(0) as BackgroundBlurDrawable
                             blurDrawable.setCornerRadius(
@@ -300,7 +307,9 @@ constructor(
                     }
                     is RingerViewModelState.Unavailable -> {
                         drawerContainer.visibility = View.GONE
-                        if (viewModel.showBlur) {
+                        if (inline) {
+                            volumeDialogBackgroundView.applyCorners(sliderRadius, 0, 0f)
+                        } else if (viewModel.showBlur) {
                             val layers = (volumeDialogBackgroundView.background as LayerDrawable)
                             val blurDrawable = layers.getDrawable(0) as BackgroundBlurDrawable
                             blurDrawable.setCornerRadius(volumeDialogBgFullRadius.toFloat())
@@ -324,24 +333,7 @@ constructor(
     }
 
     private fun View.setIsBlurSupported(supported: Boolean) {
-        if (viewModel.showBlur) {
-            val layers = (background as LayerDrawable)
-            (layers.getDrawable(0) as BackgroundBlurDrawable).setBlurRadius(
-                if (supported) {
-                    context.resources.getDimensionPixelSize(
-                        R.dimen.volume_dialog_background_surface_blur_radius
-                    )
-                } else {
-                    0
-                }
-            )
-            (layers.getDrawable(1) as GradientDrawable).setColor(
-                context.getColor(
-                    if (supported) R.color.volume_dialog_view_background_blur
-                    else R.color.volume_dialog_view_background_blur_fallback
-                )
-            )
-        }
+        if (viewModel.showBlur) VolumeBackdrop.update(this, supported)
     }
 
     private fun startEarlyWakeup() {
@@ -569,7 +561,7 @@ constructor(
 
     private fun View.updateBackground() {
         if (viewModel.showBlur && background is GradientDrawable) {
-            val surfaceEffect = background as GradientDrawable
+            val surfaceEffect = background.mutate() as GradientDrawable
 
             val blurDrawable = viewRootImpl.createBackgroundBlurDrawable()
             val dialogCornerRadius: Int =

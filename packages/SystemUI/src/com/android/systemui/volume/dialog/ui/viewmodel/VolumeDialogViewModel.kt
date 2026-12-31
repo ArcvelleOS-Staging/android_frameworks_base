@@ -93,9 +93,10 @@ constructor(
     }
 
     fun fillTouchableBounds(internalInsetsInfo: InternalInsetsInfo) {
+        internalInsetsInfo.setTouchableInsets(InternalInsetsInfo.TOUCHABLE_INSETS_REGION)
         for (child in touchableBoundsViews) {
+            if (!child.isShown || child.width == 0 || child.height == 0) continue
             val boundsRect = Rect()
-            internalInsetsInfo.setTouchableInsets(InternalInsetsInfo.TOUCHABLE_INSETS_REGION)
 
             child.getBoundsInWindow(boundsRect, false)
             internalInsetsInfo.touchableRegion.op(boundsRect, Region.Op.UNION)
