@@ -162,6 +162,9 @@ public class BackAnimationController implements RemoteCallable<BackAnimationCont
     private BackTouchTracker mQueuedTracker = new BackTouchTracker();
     private final TransitionIdleRunner mTransitionIdleRunner = new TransitionIdleRunner();
 
+    // Shell main thread only. Do not let a delayed cancellation launch an older shortcut.
+    @Nullable private Runnable mAfterBackCancelled;
+
     private final BackTransitionObserver mBackTransitionObserver =
             new BackTransitionObserver();
 
@@ -352,6 +355,17 @@ public class BackAnimationController implements RemoteCallable<BackAnimationCont
         }
 
         @Override
+        public void cancelBackAndRun(float touchX, float touchY, @BackEvent.SwipeEdge int swipeEdge,
+                int displayId, Runnable onFinished) {
+            mShellExecutor.execute(() -> {
+                if (getActiveTracker() != null && mNonGestureHandlers.isEmpty()) {
+                    mAfterBackCancelled = onFinished;
+                }
+                onMotionEvent(touchX, touchY, MotionEvent.ACTION_CANCEL, swipeEdge, displayId);
+            });
+        }
+
+        @Override
         public void onThresholdCrossed() {
             BackAnimationController.this.onThresholdCrossed();
         }
@@ -520,6 +534,9 @@ public class BackAnimationController implements RemoteCallable<BackAnimationCont
             @BackEvent.SwipeEdge int swipeEdge,
             int displayId) {
 
+        if (keyAction == MotionEvent.ACTION_DOWN) {
+            mAfterBackCancelled = null;
+        }
         mBackAnimationAdapter.mOriginDisplayId = displayId;
 
         BackTouchTracker activeTouchTracker = getActiveTracker();
@@ -719,6 +736,9 @@ public class BackAnimationController implements RemoteCallable<BackAnimationCont
         }
         final int backType = backNavigationInfo.getType();
         if (backType == BackNavigationInfo.TYPE_IN_TRANSITION) {
+            // Discard only the placeholder returned for this request. A second swipe can
+            // queue on the same idle runner while the first still owns its finish callback.
+            mBackNavigationInfo = null;
             scheduleTransitionIdleRunner();
             return;
         }
@@ -737,7 +757,6 @@ public class BackAnimationController implements RemoteCallable<BackAnimationCont
     }
 
     private void scheduleTransitionIdleRunner() {
-        mBackNavigationInfo = null;
         tryPilferPointers();
         mTransitionIdleRunner.mRequestCount++;
         mTransitions.runOnIdle(() -> mShellExecutor.executeDelayed(
@@ -940,7 +959,7 @@ public class BackAnimationController implements RemoteCallable<BackAnimationCont
         boolean triggerBack = activeTouchTracker.getTriggerBack();
         ProtoLog.d(WM_SHELL_BACK_PREVIEW, "onGestureFinished() mTriggerBack == %b", triggerBack);
 
-        if (triggerBack) {
+        if (triggerBack && activeTouchTracker == mCurrentTracker) {
             mBackTransitionObserver.update(mBackNavigationInfo != null
                             ? mBackNavigationInfo.getFocusedTaskId()
                             : INVALID_TASK_ID);
@@ -953,7 +972,9 @@ public class BackAnimationController implements RemoteCallable<BackAnimationCont
         activeTouchTracker.setState(BackTouchTracker.TouchTrackerState.FINISHED);
         mTransitionIdleRunner.mRequestCount = 0;
 
-        if (mPostCommitAnimationInProgress) {
+        // The first tracker also owns its navigation data while waiting for the animator
+        // to start. resetTouchTracker() resolves a finished queued gesture afterwards.
+        if (mPostCommitAnimationInProgress || activeTouchTracker == mQueuedTracker) {
             ProtoLog.w(WM_SHELL_BACK_PREVIEW, "Animation is still running");
             return;
         }
@@ -1127,6 +1148,20 @@ public class BackAnimationController implements RemoteCallable<BackAnimationCont
             mBackNavigationInfo.onBackNavigationFinished(triggerBack);
             mBackNavigationInfo = null;
             requestTopUi(false, mPreviousNavigationType);
+        }
+
+        final Runnable completion = mAfterBackCancelled;
+        if (completion != null) {
+            // finishBackAnimation calls BackTransitionHandler.onAnimationFinished *after*
+            // this method. Let it enqueue the restore transition before testing for idle.
+            mShellExecutor.executeDelayed(() -> {
+                if (mAfterBackCancelled != completion) return;
+                mTransitions.runOnIdle(() -> {
+                    if (mAfterBackCancelled != completion) return;
+                    mAfterBackCancelled = null;
+                    completion.run();
+                });
+            }, 0);
         }
     }
 

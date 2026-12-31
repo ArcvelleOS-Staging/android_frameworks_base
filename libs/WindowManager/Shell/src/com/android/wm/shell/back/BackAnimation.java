@@ -46,6 +46,14 @@ public interface BackAnimation {
             int displayId);
 
     /**
+     * Cancel a long edge swipe instead of sending an up event. The completion runs on
+     * Shell's main thread after cancellation and transition cleanup. A new gesture can
+     * supersede it. The caller must revalidate the requested action on its own thread.
+     */
+    void cancelBackAndRun(float touchX, float touchY, @BackEvent.SwipeEdge int swipeEdge,
+            int displayId, Runnable onFinished);
+
+    /**
      * Called when the back swipe threshold is crossed.
      */
     void onThresholdCrossed();

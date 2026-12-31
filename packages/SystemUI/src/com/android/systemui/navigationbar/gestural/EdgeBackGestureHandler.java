@@ -268,6 +268,7 @@ public class EdgeBackGestureHandler {
     private boolean mInRejectedExclusion = false;
     private boolean mIsOnLeftEdge;
     // Stored values match edge_long_swipe_values in Settings.
+    private static final long LONG_SWIPE_MAX_AGE_MS = 2000;
     private static final int LONG_SWIPE_HOME = 1;
     private static final int LONG_SWIPE_OVERVIEW = 2;
     private static final int LONG_SWIPE_NOTIFICATIONS = 3;
@@ -277,6 +278,7 @@ public class EdgeBackGestureHandler {
     private int mLongSwipeAction;
     private int mLongSwipeUser;
     private boolean mLongSwipeCommitted;
+    private int mLongSwipeGeneration;
     private boolean mDeferSetIsOnLeftEdge;
 
     private boolean mIsAttached;
@@ -400,6 +402,7 @@ public class EdgeBackGestureHandler {
             new UserTracker.Callback() {
                 @Override
                 public void onUserChanged(int newUser, @NonNull Context userContext) {
+                    mLongSwipeGeneration++;
                     updateIsEnabled();
                     updateCurrentUserResources();
                 }
@@ -792,6 +795,7 @@ public class EdgeBackGestureHandler {
                 return;
             }
             mIsEnabled = isEnabled;
+            mLongSwipeGeneration++;
 
             for (DisplayBackGestureHandler displayBackGestureHandler :
                     mDisplayBackGestureHandlers.values()) {
@@ -1133,6 +1137,8 @@ public class EdgeBackGestureHandler {
 
 
         if (action == MotionEvent.ACTION_DOWN) {
+            // Even a touch outside the back region supersedes an outstanding shortcut.
+            mLongSwipeGeneration++;
             if (DEBUG_MISSING_GESTURE) {
                 Log.d(DEBUG_MISSING_GESTURE_TAG, "Start gesture: " + ev);
             }
@@ -1279,10 +1285,7 @@ public class EdgeBackGestureHandler {
                 mLongSwipeCommitted = false;
                 displayBackGestureHandler.onMotionEvent(ev);
                 if (mLongSwipeCommitted && action == MotionEvent.ACTION_UP) {
-                    // Finish this gesture before launching the shortcut. The app must get
-                    // predictive Back cancellation even if the shortcut is no longer allowed.
-                    dispatchToBackAnimation(ev, MotionEvent.ACTION_CANCEL);
-                    runLongSwipeAction();
+                    finishLongSwipe(ev);
                 } else {
                     dispatchToBackAnimation(ev);
                 }
@@ -1316,15 +1319,11 @@ public class EdgeBackGestureHandler {
     }
 
     private void dispatchToBackAnimation(MotionEvent event) {
-        dispatchToBackAnimation(event, event.getActionMasked());
-    }
-
-    private void dispatchToBackAnimation(MotionEvent event, int action) {
         if (mBackAnimation != null) {
             mBackAnimation.onBackMotion(
                     /* touchX = */ event.getX(),
                     /* touchY = */ event.getY(),
-                    /* keyAction = */ action,
+                    /* keyAction = */ event.getActionMasked(),
                     /* swipeEdge = */ mIsOnLeftEdge ? BackEvent.EDGE_LEFT : BackEvent.EDGE_RIGHT,
                     event.getDisplayId());
         }
@@ -1399,17 +1398,42 @@ public class EdgeBackGestureHandler {
         }
     }
 
-    private void runLongSwipeAction() {
-        if (!allowLongSwipe(mLongSwipeAction) || mLongSwipeUser != mUserTracker.getUserId()
+    private void finishLongSwipe(MotionEvent event) {
+        final int generation = mLongSwipeGeneration;
+        final int action = mLongSwipeAction;
+        final int user = mLongSwipeUser;
+        final boolean left = mIsOnLeftEdge;
+        final BackAnimation animation = mBackAnimation;
+        final long releasedAt = event.getEventTime();
+        final Runnable shortcut = () -> {
+            if (generation != mLongSwipeGeneration || animation != mBackAnimation) return;
+            mLongSwipeGeneration++;
+            // Drop a stale shortcut if an unrelated transition stalls Shell.
+            if (SystemClock.uptimeMillis() - releasedAt > LONG_SWIPE_MAX_AGE_MS) return;
+            runLongSwipeAction(action, user, left);
+        };
+        if (animation == null) {
+            shortcut.run();
+            return;
+        }
+        // Send exactly one terminal event. Never retain a pooled MotionEvent in the callback.
+        final Executor executor = mUiThreadContext.getExecutor();
+        animation.cancelBackAndRun(event.getX(), event.getY(),
+                left ? BackEvent.EDGE_LEFT : BackEvent.EDGE_RIGHT, event.getDisplayId(),
+                () -> executor.execute(shortcut));
+    }
+
+    private void runLongSwipeAction(int action, int user, boolean left) {
+        if (!isHandlingGestures() || !mIsAttached || !allowLongSwipe(action)
+                || user != mUserTracker.getUserId()
                 || mGestureBlockingActivityRunning.get() || mDisabledForQuickstep
-                || mLongSwipeAction != (mIsOnLeftEdge ? mLeftLongSwipeAction : mRightLongSwipeAction)) {
+                || action != (left ? mLeftLongSwipeAction : mRightLongSwipeAction)) {
             return;
         }
         final KeyguardManager keyguard = mContext.getSystemService(KeyguardManager.class);
         if (keyguard == null || keyguard.isKeyguardLocked()) return;
-        if (mLongSwipeAction == LONG_SWIPE_HOME
-                || mLongSwipeAction == LONG_SWIPE_OVERVIEW) {
-            int key = mLongSwipeAction == LONG_SWIPE_HOME
+        if (action == LONG_SWIPE_HOME || action == LONG_SWIPE_OVERVIEW) {
+            int key = action == LONG_SWIPE_HOME
                     ? KeyEvent.KEYCODE_HOME : KeyEvent.KEYCODE_APP_SWITCH;
             if (sendEvent(KeyEvent.ACTION_DOWN, key)) {
                 sendEvent(KeyEvent.ACTION_UP, key);
@@ -1417,7 +1441,7 @@ public class EdgeBackGestureHandler {
         } else {
             StatusBarManager bar = mContext.getSystemService(StatusBarManager.class);
             if (bar == null) return;
-            if (mLongSwipeAction == LONG_SWIPE_NOTIFICATIONS) {
+            if (action == LONG_SWIPE_NOTIFICATIONS) {
                 bar.expandNotificationsPanel();
             } else {
                 bar.expandSettingsPanel();
