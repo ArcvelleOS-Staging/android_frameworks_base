@@ -16,6 +16,7 @@
 
 package com.android.settingslib.fuelgauge;
 
+import java.text.NumberFormat;
 import java.util.Locale;
 
 public final class BatteryInfoFormatter {
@@ -23,19 +24,20 @@ public final class BatteryInfoFormatter {
     private BatteryInfoFormatter() {}
 
     public static String formatCurrent(long milliAmps) {
+        if (milliAmps == 0) return String.format(Locale.getDefault(), "%d mA", 0);
         if (Math.abs(milliAmps) >= 1_000L) {
-            return String.format(Locale.ROOT, "%+.1f A", milliAmps / 1_000.0);
+            return String.format(Locale.getDefault(), "%+.1f A", milliAmps / 1_000.0);
         }
-        return String.format(Locale.ROOT, "%+d mA", milliAmps);
+        return String.format(Locale.getDefault(), "%+d mA", milliAmps);
     }
 
     public static String formatPower(long milliAmps, int milliVolts) {
         double watts = (Math.abs(milliAmps) / 1_000.0) * (milliVolts / 1_000.0);
-        return String.format(Locale.ROOT, "%.1f W", watts);
+        return String.format(Locale.getDefault(), "%.1f W", watts);
     }
 
     public static String formatTemp(int tenthsOfCelsius) {
-        return String.format(Locale.ROOT, "%.1f\u00b0C", tenthsOfCelsius / 10.0);
+        return String.format(Locale.getDefault(), "%.1f\u00b0C", tenthsOfCelsius / 10.0);
     }
 
     public static String formatDuration(long ms) {
@@ -43,30 +45,30 @@ public final class BatteryInfoFormatter {
         long hours = secs / 3600;
         long mins  = (secs % 3600) / 60;
         long s     = secs % 60;
-        if (hours > 0) return String.format(Locale.ROOT, "%dh %dm %ds", hours, mins, s);
-        if (mins  > 0) return String.format(Locale.ROOT, "%dm %ds", mins, s);
-        return s + "s";
+        if (hours > 0) return String.format(Locale.getDefault(), "%dh %dm", hours, mins);
+        if (mins  > 0) return String.format(Locale.getDefault(), "%dm", mins);
+        return String.format(Locale.getDefault(), "%ds", s);
     }
 
     public static String formatDischargeRate(int dischargePercent, long periodMs) {
-        if (periodMs <= 0) return "\u2013";
+        if (periodMs < 60_000) return "\u2013";
         double rph = dischargePercent / (periodMs / 3_600_000.0);
-        return String.format(Locale.ROOT, "%.1f%%/h", rph);
+        return String.format(Locale.getDefault(), "%.1f%%/h", rph);
     }
 
     public static String formatDischargeRatePct(long dischargeMah, long periodMs,
             double capacityMah) {
-        if (periodMs <= 0 || capacityMah <= 0 || dischargeMah <= 0) return "\u2013";
+        if (periodMs < 60_000 || capacityMah <= 0 || dischargeMah <= 0) return "\u2013";
         double hours = periodMs / 3_600_000.0;
         double pctPerH = (dischargeMah / capacityMah) * 100.0 / hours;
-        return String.format(Locale.ROOT, "%.1f%%/h", pctPerH);
+        return String.format(Locale.getDefault(), "%.1f%%/h", pctPerH);
     }
 
     public static String formatMah(long mah) {
-        return mah + " mAh";
+        return String.format(Locale.getDefault(), "%d mAh", mah);
     }
 
     public static String formatPercent(int percent) {
-        return percent + "%";
+        return NumberFormat.getPercentInstance().format(percent / 100d);
     }
 }
