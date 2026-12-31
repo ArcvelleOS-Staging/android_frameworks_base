@@ -179,6 +179,9 @@ fun RestoreSelectedDialog(records: List<BackupRecord>, onDismiss: () -> Unit,
                     Text(pluralStringResource(R.plurals.encrypted_selection_message, encrypted, encrypted))
                     PassphraseField(passphrase, onValueChange = { passphrase = it })
                 }
+                if (records.any { it.state != BackupRecord.STATE_OK }) {
+                    Text(stringResource(R.string.partial_restore_warning), color = MaterialTheme.colorScheme.error)
+                }
                 if (records.any { !it.isSystemData }) Text(stringResource(R.string.confirm_restore_many_apps))
                 if (records.any { it.isSystemData }) Text(stringResource(R.string.confirm_restore_many_system))
                 Text(records.joinToString { it.label }, style = MaterialTheme.typography.bodyMedium)
@@ -225,6 +228,9 @@ fun BackupActionDialog(record: BackupRecord, action: BackupAction, onDismiss: ()
                     BackupAction.Verify -> stringResource(R.string.confirm_verify_message)
                     BackupAction.Delete -> stringResource(R.string.confirm_delete_message, record.label)
                 })
+                if (action == BackupAction.Restore && record.state != BackupRecord.STATE_OK) {
+                    Text(stringResource(R.string.partial_restore_warning), color = MaterialTheme.colorScheme.error)
+                }
                 if (needsPassphrase) {
                     Text(stringResource(R.string.encrypted_backup_message), style = MaterialTheme.typography.bodyMedium)
                     PassphraseField(passphrase, onValueChange = { passphrase = it })

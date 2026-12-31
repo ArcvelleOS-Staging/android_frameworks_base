@@ -112,7 +112,7 @@
     <string name="comp_de_data">Protected data</string>
     <string name="comp_external">External files</string>
     <string name="select_one_component">Select at least one component.</string>
-    <string name="components_helper">You may need to sign in and grant app permissions again after restoring.</string>
+    <string name="components_helper">External files include this app’s Android media, data and OBB folders. Verify the backup and copy the AppDataBackup folder off the phone before a clean flash. Apps may require sign-in or their own backup.</string>
     <string name="chip_exclude_cache">Skip cache</string>
     <string name="exclude_cache_helper">Leave temporary files behind.</string>
     <string name="section_encryption">Keep it private</string>
@@ -128,6 +128,7 @@
     <string name="backup_location">Stored on this device in AppDataBackup. Copy the folder elsewhere before a factory reset.</string>
 
     <string name="confirm_restore_title">Restore %1$s?</string>
+    <string name="partial_restore_warning">This selection includes an incomplete backup. Restoring it can replace current data and leave some files missing.</string>
     <string name="confirm_restore_message">This will restore the saved components, reinstalling the app if its APK is included and replacing the included app data. The app will be stopped during restore.</string>
     <plurals name="confirm_restore_many_title">
         <item quantity="one">Restore %d backup?</item>
@@ -140,7 +141,7 @@
         <item quantity="other">%d selected backups are encrypted. This passphrase is used for all of them. Any that use a different one will not be restored and will stay selected.</item>
     </plurals>
     <string name="confirm_verify_title">Verify %1$s?</string>
-    <string name="confirm_verify_message">Check that this backup is complete and can be read.</string>
+    <string name="confirm_verify_message">Read the archive and verify the saved files. This cannot test app sign-in or recover missing data.</string>
     <string name="confirm_delete_title">Delete backup?</string>
     <string name="confirm_delete_message">Delete this backup of %1$s? This cannot be undone.</string>
     <string name="encrypted_backup_message">This backup is encrypted. Enter the passphrase you used to create it.</string>
@@ -173,7 +174,7 @@
     <string name="operation_partial">Completed with some errors: %1$s</string>
     <string name="operation_error">Could not complete the operation: %1$s</string>
     <string name="cancel_failed">Could not cancel. Please try again.</string>
-    <string name="verify_valid">Backup verified and ready to restore</string>
+    <string name="verify_valid">Archive verified. App sign-in and recovery may still be required.</string>
     <string name="verify_failed">Backup verification failed: %1$s</string>
     <string name="delete_complete">Backup deleted</string>
     <string name="delete_failed">Could not delete this backup. Please try again.</string>

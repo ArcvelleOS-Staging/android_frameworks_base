@@ -143,6 +143,7 @@ class BackupManifest {
                     json.optLong(KEY_APK_SIZE, 0),
                     json.optLong(KEY_CE_SIZE, 0),
                     json.optLong(KEY_DE_SIZE, 0),
+                    json.optLong(KEY_EXT_SIZE, 0),
                     resolveComponents(json),
                     json.optBoolean(KEY_ENCRYPTED, false),
                     json.optInt(KEY_STATE, BackupRecord.STATE_OK),
@@ -193,6 +194,7 @@ class BackupManifest {
                     json.optLong(KEY_APK_SIZE, 0),
                     json.optLong(KEY_CE_SIZE, 0),
                     json.optLong(KEY_DE_SIZE, 0),
+                    json.optLong(KEY_EXT_SIZE, 0),
                     resolveComponents(json),
                     json.optBoolean(KEY_ENCRYPTED, false),
                     json.optInt(KEY_STATE, BackupRecord.STATE_OK),
@@ -206,8 +208,8 @@ class BackupManifest {
     @NonNull
     BackupRecord toBackupRecord(@NonNull String backupDir) {
         return new BackupRecord(mId, mPackageName, mLabel, mVersionName, mVersionCode,
-                mTimestampMs, mApkSize, mCeDataSize, mDeDataSize, mComponents, mEncrypted, mState,
-                backupDir, mUserId, mDataType);
+                mTimestampMs, mApkSize, mCeDataSize, mDeDataSize, mExtDataSize, mComponents,
+                mEncrypted, mState, backupDir, mUserId, mDataType);
     }
 
     private static int dataType(JSONObject json) throws IOException, JSONException {

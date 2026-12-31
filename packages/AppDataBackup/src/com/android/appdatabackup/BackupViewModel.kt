@@ -156,11 +156,11 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         mutableState.update {
             val chosen = it.backups.filter { record -> record.id in it.selectedBackups }
                 .map { record -> record.packageName }.toSet()
-            val latest = records.filter { record -> record.packageName !in chosen }
-                .groupBy { record -> record.packageName }.values.map { versions ->
-                    (versions.filter { record -> record.state == BackupRecord.STATE_OK }.ifEmpty { versions })
-                        .maxBy { record -> record.timestampMs }.id
-                }
+            val latest = records.filter { record ->
+                record.packageName !in chosen && record.state == BackupRecord.STATE_OK
+            }.groupBy { record -> record.packageName }.values.map { versions ->
+                versions.maxBy { record -> record.timestampMs }.id
+            }
             it.copy(selectedBackups = it.selectedBackups + latest)
         }
     }

@@ -104,9 +104,10 @@ public class BackupEngine {
 
             if (doApk) {
                 final String baseApkPath = packageInfo.applicationInfo.sourceDir;
-                if (baseApkPath != null) {
-                    apkSize += archiveFile(new File(baseApkPath), new File(tmpDir, "base.apk"));
+                if (baseApkPath == null) {
+                    throw new IOException("Missing base APK for " + packageName);
                 }
+                apkSize += archiveFile(new File(baseApkPath), new File(tmpDir, "base.apk"));
 
                 final String[] splitSourceDirs = packageInfo.applicationInfo.splitSourceDirs;
                 if (splitSourceDirs != null) {
@@ -126,6 +127,7 @@ public class BackupEngine {
                             Installer.FLAG_STORAGE_CE, ceArchive, excludeCache);
                 } catch (IOException e) {
                     Slog.w(TAG, "Failed to archive CE data for " + packageName, e);
+                    components &= ~AppDataBackupRestoreManager.COMPONENT_CE_DATA;
                     partial = true;
                 }
             }
@@ -139,6 +141,7 @@ public class BackupEngine {
                             Installer.FLAG_STORAGE_DE, deArchive, excludeCache);
                 } catch (IOException e) {
                     Slog.w(TAG, "Failed to archive DE data for " + packageName, e);
+                    components &= ~AppDataBackupRestoreManager.COMPONENT_DE_DATA;
                     partial = true;
                 }
             }
@@ -152,6 +155,7 @@ public class BackupEngine {
                             Installer.FLAG_STORAGE_EXTERNAL, extArchive, excludeCache);
                 } catch (IOException e) {
                     Slog.w(TAG, "Failed to archive external data for " + packageName, e);
+                    components &= ~AppDataBackupRestoreManager.COMPONENT_EXTERNAL;
                     partial = true;
                 }
             }
@@ -173,12 +177,13 @@ public class BackupEngine {
 
             final java.util.List<File> entryFiles = new java.util.ArrayList<>();
             final File[] packed = tmpDir.listFiles();
-            if (packed != null) {
-                java.util.Arrays.sort(packed,
-                        (a, b) -> a.getName().compareTo(b.getName()));
-                for (File f : packed) {
-                    if (f.isFile()) entryFiles.add(f);
-                }
+            if (packed == null || packed.length == 0) {
+                throw new IOException("No app files were captured for " + packageName);
+            }
+            java.util.Arrays.sort(packed,
+                    (a, b) -> a.getName().compareTo(b.getName()));
+            for (File f : packed) {
+                if (f.isFile()) entryFiles.add(f);
             }
 
             BackupArchive.write(stagedVbak, manifest.toJson(), entryFiles, passphrase,
@@ -210,9 +215,8 @@ public class BackupEngine {
     }
 
     private long archiveFile(@NonNull File src, @NonNull File dest) throws IOException {
-        if (!src.exists()) {
-            Slog.w(TAG, "APK not found: " + src);
-            return 0;
+        if (!src.isFile() || src.length() == 0) {
+            throw new IOException("Missing or empty APK: " + src);
         }
         try (InputStream in = new FileInputStream(src);
              OutputStream out = new BufferedOutputStream(new FileOutputStream(dest), BUFFER_SIZE)) {

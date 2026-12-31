@@ -278,7 +278,7 @@ final class BackupArchive {
 
     private static void process(@NonNull InputStream rawIn, @Nullable File destDir,
             @Nullable char[] passphrase) throws IOException {
-        process(rawIn, destDir, passphrase, Long.MAX_VALUE);
+        process(rawIn, destDir, passphrase, ArchiveChecks.MAX_BYTES);
     }
 
     private static void process(@NonNull InputStream rawIn, @Nullable File destDir,
@@ -294,9 +294,13 @@ final class BackupArchive {
             try {
                 enc = header.getJSONObject("encryption");
                 entries = header.getJSONArray("entries");
+                final java.util.Set<String> names = new java.util.HashSet<>();
                 long remaining = maxBytes;
                 for (int i = 0; i < entries.length(); i++) {
-                    final long size = entries.getJSONObject(i).getLong("size");
+                    final JSONObject entry = entries.getJSONObject(i);
+                    final String name = sanitizeName(entry.getString("name"));
+                    if (!names.add(name)) throw new IOException("Duplicate entry: " + name);
+                    final long size = entry.getLong("size");
                     if (size < 0 || size > remaining) {
                         throw new IOException("Backup exceeds the extraction size limit");
                     }
@@ -339,6 +343,7 @@ final class BackupArchive {
                 throw new IOException("Unsupported encryption scheme: " + scheme);
             }
 
+            final InputStream transport = payload;
             Inflater inflater = null;
             if (COMP_DEFLATE.equals(compression)) {
                 inflater = new Inflater();
@@ -377,6 +382,12 @@ final class BackupArchive {
                         throw new IntegrityException(
                                 "Integrity check failed for entry: " + name);
                     }
+                }
+                // Consume the stream terminator too. The last declared byte can be
+                // decoded even if the deflate trailer was lost while copying off-device.
+                if (payload.read() != -1 || (inflater != null && (!inflater.finished()
+                        || inflater.getRemaining() != 0 || transport.read() != -1))) {
+                    throw new IntegrityException("Incomplete or trailing backup data");
                 }
             } catch (JSONException e) {
                 throw new IOException("Malformed entry table", e);

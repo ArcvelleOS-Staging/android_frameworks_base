@@ -214,7 +214,7 @@ public class RestoreEngine {
             Slog.w(TAG, "forceStopPackage failed for " + packageName + ": " + e);
         }
 
-        boolean partial = false;
+        boolean partial = record.getState() != BackupRecord.STATE_OK;
 
         final int appId;
         final int restoredUid;
@@ -266,7 +266,7 @@ public class RestoreEngine {
         }
 
         return partial
-                ? BackupResult.partial("Data restore completed with errors for " + packageName)
+                ? BackupResult.partial("Some selected data was missing or failed to restore for " + packageName)
                 : BackupResult.ok();
     }
 

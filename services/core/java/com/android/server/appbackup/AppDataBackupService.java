@@ -314,6 +314,9 @@ public class AppDataBackupService extends SystemService {
                     try (InputStream in = openArchiveStream(userId, backupId)) {
                         BackupArchive.verify(in, pass);
                     }
+                    if (record.getState() != BackupRecord.STATE_OK) {
+                        return "Readable but incomplete. One or more selected components failed.";
+                    }
                 }
                 return null;
             } catch (BackupArchive.BadPassphraseException e) {
@@ -559,7 +562,12 @@ public class AppDataBackupService extends SystemService {
         }
         if (mine.size() <= keep) return;
 
-        mine.sort((a, b) -> Long.compare(b.getTimestampMs(), a.getTimestampMs()));
+        // An incomplete attempt must not displace a known-good restore point.
+        mine.sort((a, b) -> {
+            int order = Boolean.compare(b.getState() == BackupRecord.STATE_OK,
+                    a.getState() == BackupRecord.STATE_OK);
+            return order != 0 ? order : Long.compare(b.getTimestampMs(), a.getTimestampMs());
+        });
         for (int i = keep; i < mine.size(); i++) {
             final String id = mine.get(i).getId();
             try {

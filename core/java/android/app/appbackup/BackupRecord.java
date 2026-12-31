@@ -37,6 +37,7 @@ public final class BackupRecord implements Parcelable {
     private final long mApkSize;
     private final long mCeDataSize;
     private final long mDeDataSize;
+    private final long mExtDataSize;
     private final int mComponents;
     private final boolean mEncrypted;
     private final int mState;
@@ -58,6 +59,16 @@ public final class BackupRecord implements Parcelable {
             long apkSize, long ceDataSize, long deDataSize,
             int components, boolean encrypted, int state, String backupDir, int userId,
             int dataType) {
+        this(id, packageName, label, versionName, versionCode, timestampMs, apkSize,
+                ceDataSize, deDataSize, 0L, components, encrypted, state, backupDir, userId,
+                dataType);
+    }
+
+    public BackupRecord(String id, String packageName, String label,
+            String versionName, long versionCode, long timestampMs,
+            long apkSize, long ceDataSize, long deDataSize, long extDataSize,
+            int components, boolean encrypted, int state, String backupDir, int userId,
+            int dataType) {
         mId = id;
         mPackageName = packageName;
         mLabel = label;
@@ -67,6 +78,7 @@ public final class BackupRecord implements Parcelable {
         mApkSize = apkSize;
         mCeDataSize = ceDataSize;
         mDeDataSize = deDataSize;
+        mExtDataSize = extDataSize;
         mComponents = components;
         mEncrypted = encrypted;
         mState = state;
@@ -85,6 +97,7 @@ public final class BackupRecord implements Parcelable {
         mApkSize = in.readLong();
         mCeDataSize = in.readLong();
         mDeDataSize = in.readLong();
+        mExtDataSize = in.readLong();
         mComponents = in.readInt();
         mEncrypted = in.readBoolean();
         mState = in.readInt();
@@ -102,7 +115,9 @@ public final class BackupRecord implements Parcelable {
     public long getApkSize() { return mApkSize; }
     public long getCeDataSize() { return mCeDataSize; }
     public long getDeDataSize() { return mDeDataSize; }
-    public long getTotalSize() { return mApkSize + mCeDataSize + mDeDataSize; }
+    public long getExtDataSize() { return mExtDataSize; }
+    /** Logical component bytes before archive compression. */
+    public long getTotalSize() { return mApkSize + mCeDataSize + mDeDataSize + mExtDataSize; }
     public int getComponents() { return mComponents; }
     public boolean isEncrypted() { return mEncrypted; }
     public int getState() { return mState; }
@@ -124,6 +139,7 @@ public final class BackupRecord implements Parcelable {
         dest.writeLong(mApkSize);
         dest.writeLong(mCeDataSize);
         dest.writeLong(mDeDataSize);
+        dest.writeLong(mExtDataSize);
         dest.writeInt(mComponents);
         dest.writeBoolean(mEncrypted);
         dest.writeInt(mState);
