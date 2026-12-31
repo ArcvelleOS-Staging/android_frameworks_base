@@ -36,11 +36,13 @@ import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -48,6 +50,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import android.annotation.DimenRes;
 import android.content.res.Configuration;
@@ -113,6 +116,7 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
@@ -140,8 +144,7 @@ public class NotificationStackScrollLayoutTest extends SysuiTestCase {
     }
 
     private final FakeFeatureFlags mFeatureFlags = new FakeFeatureFlags();
-    private NotificationStackScrollLayout mStackScroller;  // Normally test this
-    private NotificationStackScrollLayout mStackScrollerInternal;  // See explanation below
+    private NotificationStackScrollLayout mStackScroller;
     private AmbientState mAmbientState;
     private TestableResources mTestableResources;
     @Rule public MockitoRule mockito = MockitoJUnit.rule();
@@ -204,15 +207,11 @@ public class NotificationStackScrollLayoutTest extends SysuiTestCase {
         mDependency.injectTestDependency(
                 ScreenOffAnimationController.class, mScreenOffAnimationController);
 
-        // The actual class under test.  You may need to work with this class directly when
-        // testing anonymous class members of mStackScroller, like mMenuEventListener,
-        // which refer to members of NotificationStackScrollLayout. The spy
-        // holds a copy of the CUT's instances of these KeyguardBypassController, so they still
-        // refer to the CUT's member variables, not the spy's member variables.
-        mStackScrollerInternal = new NotificationStackScrollLayout(getContext(), null);
-        mStackScrollerInternal.initView(getContext(), mNotificationSwipeHelper,
-                mStackSizeCalculator);
-        mStackScroller = spy(mStackScrollerInternal);
+        // A spy copies the View but leaves Robolectric's ViewGroup shadow attached to the
+        // original. Run real methods on one instance so callbacks see the same children.
+        mStackScroller = mock(NotificationStackScrollLayout.class,
+                withSettings().useConstructor(getContext(), null).defaultAnswer(CALLS_REAL_METHODS));
+        mStackScroller.initView(getContext(), mNotificationSwipeHelper, mStackSizeCalculator);
         mStackScroller.setResetUserExpandedStatesRunnable(() -> {});
         mStackScroller.setEmptyShadeView(mEmptyShadeView);
         when(mStackScrollLayoutController.isHistoryEnabled()).thenReturn(true);
@@ -1123,10 +1122,10 @@ public class NotificationStackScrollLayoutTest extends SysuiTestCase {
         WindowInsets windowInsets = new WindowInsets.Builder()
                 .setInsets(ime(), Insets.of(0, 0, 0, imeInset)).build();
         ArrayList<WindowInsetsAnimation> windowInsetsAnimations = new ArrayList<>();
-        mStackScrollerInternal
+        mStackScroller
                 .dispatchWindowInsetsAnimationProgress(windowInsets, windowInsetsAnimations);
 
-        assertEquals(imeInset, mStackScrollerInternal.mImeInset);
+        assertEquals(imeInset, mStackScroller.mImeInset);
     }
 
     @Test
@@ -1755,19 +1754,24 @@ public class NotificationStackScrollLayoutTest extends SysuiTestCase {
                 secondRow.getBottomOverlap() == 0);
     }
 
+    private static void makeTranslucent(ExpandableNotificationRow row) {
+        // Blur support alone does not guarantee a translucent tint on all themes.
+        row.setIsBlurSupported(true);
+        row.setOverrideTintColor(0x80000000, 1f);
+    }
+
     @NonNull
     private ExpandableNotificationRow createRow() {
         ExpandableNotificationRow row = mKosmos.createRow();
-        row.setIsBlurSupported(true);
+        makeTranslucent(row);
         return row;
     }
 
     @NonNull
     private ExpandableNotificationRow createRowGroup() {
         ExpandableNotificationRow rowGroup = mKosmos.createRowGroup();
-        rowGroup.setIsBlurSupported(true);
-        List<ExpandableNotificationRow> children = rowGroup.getAttachedChildren();
-        children.forEach((it) -> it.setIsBlurSupported(true));
+        makeTranslucent(rowGroup);
+        rowGroup.getAttachedChildren().forEach(NotificationStackScrollLayoutTest::makeTranslucent);
         return rowGroup;
     }
 
@@ -1967,8 +1971,8 @@ public class NotificationStackScrollLayoutTest extends SysuiTestCase {
         viewState.setAlpha(1f, "test");
         viewState.hidden = false;
         viewState.applyToView(firstRow);
-        // make it opaque
         firstRow.setIsBlurSupported(false);
+        firstRow.setOverrideTintColor(0xff000000, 1f);
 
         ArrayList<ExpandableView> overlapList = new ArrayList<>();
         ArrayList<ExpandableView> nonOverlapList = new ArrayList<>();
@@ -2470,6 +2474,22 @@ public class NotificationStackScrollLayoutTest extends SysuiTestCase {
             assertThat(mStackScroller.getTranslationX()).isEqualTo(12f);
             assertThat(canvas.getSaveCount()).isEqualTo(saves);
         }
+    }
+
+    @Test
+    @EnableSceneContainer
+    public void shadeSlide_clipsBeforeMovingContent() {
+        Canvas canvas = spy(new Canvas());
+        mStackScroller.setClippingShape(createScrimShape(0, 100, 540, 2000));
+        mStackScroller.setNegativeClippingShape(createScrimShape(540, 0, 1080, 2200));
+        mStackScroller.setShadeSlideOffset(-540f);
+        mStackScroller.dispatchDraw(canvas);
+
+        InOrder order = inOrder(canvas);
+        order.verify(canvas).clipPath(any());
+        order.verify(canvas).clipOutPath(any());
+        order.verify(canvas).translate(-540f, 0f);
+        order.verify(canvas).restoreToCount(anyInt());
     }
 
     @Test
