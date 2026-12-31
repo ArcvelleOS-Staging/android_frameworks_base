@@ -16,15 +16,20 @@
 
 package com.android.systemui.statusbar.notification.stack.ui.viewmodel
 
+import android.platform.test.annotations.EnableFlags
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
+import com.android.systemui.Flags.FLAG_DUAL_SHADE
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.coroutines.collectLastValue
 import com.android.systemui.flags.EnableSceneContainer
 import com.android.systemui.kosmos.runTest
 import com.android.systemui.kosmos.testScope
 import com.android.systemui.notifications.ui.YSpace
+import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.shade.domain.interactor.enableDualShade
+import com.android.systemui.shade.domain.interactor.enableSingleShade
 import com.android.systemui.statusbar.notification.stack.domain.interactor.notificationStackAppearanceInteractor
 import com.android.systemui.statusbar.notification.stack.shared.model.ShadeScrimBounds
 import com.android.systemui.testKosmos
@@ -44,13 +49,11 @@ class NotificationsPlaceholderViewModelTest : SysuiTestCase() {
     private val quickSettingsViewModel = vmFactory.create(Scenes.QuickSettings)
     private val shadeViewModel = vmFactory.create(Scenes.Shade)
 
-    private val underTest by lazy { kosmos.notificationsPlaceholderViewModel }
-
     @Test
     fun onScrimBoundsChanged() =
         kosmos.testScope.runTest {
             val bounds = ShadeScrimBounds(left = 5f, top = 15f, right = 25f, bottom = 35f)
-            underTest.onScrimBoundsChanged(bounds)
+            shadeViewModel.onScrimBoundsChanged(bounds)
             val scrimBounds by
                 collectLastValue(
                     kosmos.notificationStackAppearanceInteractor.notificationShadeScrimBounds
@@ -161,6 +164,89 @@ class NotificationsPlaceholderViewModelTest : SysuiTestCase() {
             assertThat(hunBounds).isEqualTo(YSpace(100f, 150f))
 
             disposable.dispose()
+        }
+
+    @Test
+    fun normalShade_lateQsPlacementAndRemoval_keepTheVisibleClip() =
+        kosmos.runTest {
+            enableSingleShade()
+            val clip = notificationStackAppearanceInteractor.notificationShadeScrimBounds
+            val visible = ShadeScrimBounds(0f, 300f, 1080f, 2200f)
+            val offscreen = ShadeScrimBounds(0f, 2401f, 0f, 4601f)
+            shadeViewModel.onScrimBoundsChanged(visible)
+            quickSettingsViewModel.onScrimBoundsChanged(offscreen)
+            assertThat(clip.value).isEqualTo(visible)
+            quickSettingsViewModel.onScrimBoundsChanged(null)
+            assertThat(clip.value).isEqualTo(visible)
+            shadeViewModel.onScrimBoundsChanged(null)
+            assertThat(clip.value).isNull()
+        }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun dualShade_updateAndRemoveOverlay_restoreRemainingClip() =
+        kosmos.runTest {
+            enableDualShade()
+            val panel = vmFactory.create(Overlays.NotificationsShade)
+            val clip = notificationStackAppearanceInteractor.notificationShadeScrimBounds
+            val normal = ShadeScrimBounds(0f, 200f, 1080f, 2200f)
+            val overlay = ShadeScrimBounds(0f, 360f, 1080f, 2040f)
+            val rotated = ShadeScrimBounds(120f, 120f, 980f, 950f)
+            shadeViewModel.onScrimBoundsChanged(normal)
+            panel.onScrimBoundsChanged(overlay)
+            assertThat(clip.value).isEqualTo(overlay)
+            panel.onScrimBoundsChanged(rotated)
+            assertThat(clip.value).isEqualTo(rotated)
+            panel.onScrimBoundsChanged(null)
+            assertThat(clip.value).isEqualTo(normal)
+            shadeViewModel.onScrimBoundsChanged(null)
+            assertThat(clip.value).isNull()
+        }
+
+    @Test
+    @EnableFlags(FLAG_DUAL_SHADE)
+    fun dualShade_placedAfterInterruptedFade_doesNotNeedAnotherDraw() =
+        kosmos.runTest {
+            enableDualShade()
+            val panel = vmFactory.create(Overlays.NotificationsShade)
+            var alpha = Float.NaN
+            val observer = kosmos.notificationScrollViewModel.stackPlaceholderAlpha.observe {
+                alpha = it
+            }
+            try {
+                lockscreenViewModel.setStackAlpha(.35f)
+                panel.setStackAlpha(0f)
+                panel.onStackPlaced(scrollTop = 86f, isIdleOwner = false)
+                assertThat(alpha).isEqualTo(0f)
+                panel.onStackPlaced(scrollTop = 86f, isIdleOwner = true)
+                assertThat(alpha).isEqualTo(1f)
+                panel.resetStackAlpha()
+                assertThat(alpha).isEqualTo(.35f)
+            } finally {
+                observer.dispose()
+            }
+        }
+
+    @Test
+    fun normalShade_recoversOnlyWhenItOwnsTheSettledPanel() =
+        kosmos.runTest {
+            enableSingleShade()
+            var alpha = Float.NaN
+            val observer = kosmos.notificationScrollViewModel.stackPlaceholderAlpha.observe {
+                alpha = it
+            }
+            try {
+                lockscreenViewModel.setStackAlpha(.2f)
+                lockscreenViewModel.onStackPlaced(scrollTop = 50f, isIdleOwner = true)
+                assertThat(alpha).isEqualTo(.2f)
+                shadeViewModel.setStackAlpha(.1f)
+                shadeViewModel.onStackPlaced(scrollTop = -21f, isIdleOwner = false)
+                assertThat(alpha).isEqualTo(.1f)
+                shadeViewModel.onStackPlaced(scrollTop = -21f, isIdleOwner = true)
+                assertThat(alpha).isEqualTo(1f)
+            } finally {
+                observer.dispose()
+            }
         }
 
     @Test

@@ -24,6 +24,7 @@ import com.android.systemui.dump.DumpManager
 import com.android.systemui.notifications.ui.composable.HeadsUpPlaceholderContentPicker
 import com.android.systemui.notifications.ui.composable.NotificationContentPicker
 import com.android.systemui.notifications.ui.composable.StackPlaceholderContentPicker
+import com.android.systemui.statusbar.notification.stack.shared.model.ShadeScrimBounds
 import com.android.systemui.util.state.SynchronouslyObservableStateMap
 import java.io.PrintWriter
 import javax.inject.Inject
@@ -56,6 +57,22 @@ constructor(
     /** Removes any stored [stackScrollTop] value for the given [contentKey]. */
     fun resetStackScrollTop(contentKey: ContentKey) {
         stackScrollTop.remove(contentKey)
+    }
+
+    private val scrimBoundsByContent = mutableMapOf<ContentKey, ShadeScrimBounds>()
+
+    /**
+     * The QS scene also places a notification panel, normally below the screen. While
+     * both panels are placed, choose the same owner as the stack instead of allowing
+     * the last layout callback to replace or clear the visible panel's clip.
+     */
+    fun updateScrimBounds(contentKey: ContentKey, bounds: ShadeScrimBounds?): ShadeScrimBounds? {
+        if (bounds == null) {
+            scrimBoundsByContent.remove(contentKey)
+        } else {
+            scrimBoundsByContent[contentKey] = bounds
+        }
+        return stackPicker.pickValueFrom(scrimBoundsByContent)
     }
 
     /** Vertical bounds for the user visible area of the notification stack. */
@@ -125,6 +142,7 @@ constructor(
     override fun dump(pw: PrintWriter, args: Array<out String>) {
         pw.println("stackScrollTop: $stackScrollTop")
         pw.println("stackBounds: $stackBounds")
+        pw.println("scrimBoundsByContent: $scrimBoundsByContent")
         pw.println("hunBounds: $hunBounds")
         pw.println("stackAlpha: $stackAlpha")
         pw.println("stackScale: $stackScale")

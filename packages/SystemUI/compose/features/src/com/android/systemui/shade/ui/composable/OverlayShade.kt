@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.LowestZIndexContentPicker
+import com.android.compose.modifiers.onUnplaced
 import com.android.compose.modifiers.thenIf
 import com.android.mechanics.behavior.VerticalExpandContainerSpec
 import com.android.mechanics.behavior.verticalExpandContainerBackground
@@ -78,6 +79,7 @@ fun ContentScope.OverlayShade(
     onBackgroundPlaced: (bounds: Rect, topCornerRadius: Float, bottomCornerRadius: Float) -> Unit =
         { _, _, _ ->
         },
+    onBackgroundUnplaced: () -> Unit = {},
     header: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -139,7 +141,8 @@ fun ContentScope.OverlayShade(
                                 }
                             val topCornerRadius = if (isTopRounded) bottomCornerRadius else 0f
                             onBackgroundPlaced(bounds, topCornerRadius, bottomCornerRadius)
-                        },
+                        }
+                        .onUnplaced(onBackgroundUnplaced),
                 header = header.takeIf { isFullWidth },
                 content = {
                     Box(

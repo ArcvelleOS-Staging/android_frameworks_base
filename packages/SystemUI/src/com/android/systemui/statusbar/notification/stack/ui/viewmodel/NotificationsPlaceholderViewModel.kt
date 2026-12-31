@@ -77,6 +77,20 @@ constructor(
         tag = "NotificationsPlaceholderViewModel",
     ) {
 
+    /** Reconcile a placed notification panel even when its final draw was skipped. */
+    fun onStackPlaced(scrollTop: Float, isIdleOwner: Boolean) {
+        setStackScrollTop(scrollTop)
+        if (
+            !isIdleOwner ||
+                (contentKey != Overlays.NotificationsShade && contentKey != Scenes.Shade)
+        ) {
+            return
+        }
+        // Keep this content's entry until unplacement. Removing it here could expose a
+        // lower-priority placeholder's fade, for example on the underlying lock screen.
+        setStackAlpha(1f)
+    }
+
     fun setStackScrollTop(value: Float) {
         placeholderStateStorage.setStackScrollTop(contentKey, value)
     }
@@ -156,7 +170,9 @@ constructor(
 
     /** Notifies that the bounds of the notification scrim have changed. */
     fun onScrimBoundsChanged(bounds: ShadeScrimBounds?) {
-        interactor.setNotificationShadeScrimBounds(bounds)
+        interactor.setNotificationShadeScrimBounds(
+            placeholderStateStorage.updateScrimBounds(contentKey, bounds)
+        )
     }
 
     /** Sets the available space */

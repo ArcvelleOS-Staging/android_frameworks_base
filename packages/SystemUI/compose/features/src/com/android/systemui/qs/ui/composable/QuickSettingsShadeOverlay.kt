@@ -219,6 +219,9 @@ constructor(
                     statusBarHeightPx = contentViewModel.statusBarHeightPx,
                     enableTransparency = contentViewModel.isTransparencyEnabled,
                     onScrimClicked = contentViewModel::onScrimClicked,
+                    // Notification rows clip out this panel. Clear the exclusion when the
+                    // panel stops being placed, even if its overlay is still composed.
+                    onBackgroundUnplaced = { contentViewModel.onPanelShapeInWindowChanged(null) },
                     onBackgroundPlaced = { bounds, topCornerRadius, bottomCornerRadius ->
                         contentViewModel.onShadeOverlayBoundsChanged(bounds)
                         contentViewModel.onPanelShapeInWindowChanged(

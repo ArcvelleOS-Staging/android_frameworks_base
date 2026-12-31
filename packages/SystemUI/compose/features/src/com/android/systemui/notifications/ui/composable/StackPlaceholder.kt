@@ -66,7 +66,14 @@ internal fun ContentScope.StackPlaceholder(
                             " position=$positionInWindow" +
                             " bounds=${coordinates.boundsInWindow()}"
                     }
-                    viewModel.setStackScrollTop(positionInWindow.y)
+                    // Observe the end of the transition during placement. A cached or fully
+                    // transparent layer may not draw again on the frame that settles the shade.
+                    viewModel.onStackPlaced(
+                        scrollTop = positionInWindow.y,
+                        isIdleOwner =
+                            layoutState.isIdle(contentKey) &&
+                                layoutState.currentOverlays.all { it == contentKey },
+                    )
                 }
                 .onUnplaced {
                     debugLog(viewModel) { "$tag.STACK onUnplaced" }
