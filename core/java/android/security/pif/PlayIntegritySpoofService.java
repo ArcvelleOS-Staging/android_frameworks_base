@@ -540,10 +540,10 @@ public final class PlayIntegritySpoofService {
             String val = parts.get(i);
             if (val.isEmpty()) continue;
             if ("RELEASE".equals(keys[i])) {
-                if ("CANARY".equalsIgnoreCase(val)) {
+                if (isCodenameRelease(val)) {
                     String existing = mBuildFields.get("RELEASE");
                     if (existing != null && !existing.isEmpty()
-                            && !"CANARY".equalsIgnoreCase(existing)) {
+                            && !isCodenameRelease(existing)) {
                         continue;
                     }
                 }
@@ -554,13 +554,17 @@ public final class PlayIntegritySpoofService {
         }
     }
 
+    private static boolean isCodenameRelease(String release) {
+        return "CANARY".equalsIgnoreCase(release) || "DEV".equalsIgnoreCase(release);
+    }
+
     private static String releaseFromFingerprint(String fingerprint) {
         if (fingerprint != null) {
             final int colon = fingerprint.indexOf(':');
             final int slash = colon < 0 ? -1 : fingerprint.indexOf('/', colon + 1);
             if (slash > colon + 1) {
                 final String release = fingerprint.substring(colon + 1, slash);
-                if (!"CANARY".equalsIgnoreCase(release)) return release;
+                if (!isCodenameRelease(release)) return release;
             }
         }
         final String own = Build.VERSION.RELEASE;
@@ -598,8 +602,11 @@ public final class PlayIntegritySpoofService {
     }
 
     private static boolean isAndroid13OrNewer(String release, String fingerprint) {
-        if ("CANARY".equalsIgnoreCase(release)) return true;
-        if (fingerprint != null && fingerprint.contains(":CANARY/")) return true;
+        if (isCodenameRelease(release)) return true;
+        if (fingerprint != null
+                && (fingerprint.contains(":CANARY/") || fingerprint.contains(":DEV/"))) {
+            return true;
+        }
         if (release != null) {
             try {
                 return Integer.parseInt(release.trim()) >= 13;
@@ -635,12 +642,12 @@ public final class PlayIntegritySpoofService {
                 case "comet":
                     return "34";
                 case "tegu":
-                case "stallion":
                     return "35";
                 case "frankel":
                 case "blazer":
                 case "mustang":
                 case "rango":
+                case "stallion":
                     return "36";
                 case "cubs":
                 case "grizzly":
