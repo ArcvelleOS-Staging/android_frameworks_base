@@ -62,6 +62,9 @@ interface NotificationScrollView {
     /** Whether notifications and Quick Settings occupy separate panels. */
     fun setDualShade(enabled: Boolean)
 
+    /** Signed horizontal displacement of the notification panel during an overlay switch. */
+    fun setShadeSlideOffset(offset: Float)
+
     /** Alpha set on the placeholder composable. */
     fun setPlaceholderAlpha(alpha: Float)
 

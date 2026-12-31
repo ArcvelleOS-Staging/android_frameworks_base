@@ -19,7 +19,6 @@ package com.android.systemui.scene.ui.composable.transitions
 import androidx.compose.animation.core.tween
 import com.android.compose.animation.scene.Edge
 import com.android.compose.animation.scene.TransitionBuilder
-import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.notifications.ui.composable.NotificationsShade
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
 
@@ -29,7 +28,4 @@ fun TransitionBuilder.notificationsToQuickSettingsShadeTransition() {
 
     translate(NotificationsShade.Elements.Panel, Edge.Start)
     translate(QuickSettingsShade.Elements.Panel, Edge.End)
-
-    // Notification rows live in a separate View. Fade them before QS passes over them.
-    fractionRange(end = 0.4f) { fade(Notifications.Elements.StackPlaceholder) }
 }

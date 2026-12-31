@@ -51,6 +51,7 @@ import static org.mockito.Mockito.when;
 
 import android.annotation.DimenRes;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -2449,6 +2450,37 @@ public class NotificationStackScrollLayoutTest extends SysuiTestCase {
         mStackScroller.dump(new PrintWriter(stringWriter), new String[0]);
 
         assertThat(stringWriter.toString()).isNotEmpty();
+    }
+
+    @Test
+    @EnableSceneContainer
+    public void shadeSlide_movesDrawingInBothDirections_andClearsOnCancel() {
+        Canvas canvas = spy(new Canvas());
+        int saves = canvas.getSaveCount();
+        mStackScroller.setTranslationX(12f);
+        for (float offset : new float[] {-80f, -20f, 24f, 100f, 0f}) {
+            clearInvocations(canvas);
+            mStackScroller.setShadeSlideOffset(offset);
+            mStackScroller.dispatchDraw(canvas);
+            if (offset != 0f) {
+                verify(canvas).translate(offset, 0f);
+            } else {
+                verify(canvas, never()).translate(100f, 0f);
+            }
+            assertThat(mStackScroller.getTranslationX()).isEqualTo(12f);
+            assertThat(canvas.getSaveCount()).isEqualTo(saves);
+        }
+    }
+
+    @Test
+    @EnableSceneContainer
+    public void shadeSlide_unchangedOffset_skipsRedraw() {
+        mStackScroller.setShadeSlideOffset(-48f);
+        clearInvocations(mStackScroller);
+        mStackScroller.setShadeSlideOffset(-48f);
+        verify(mStackScroller, never()).invalidate();
+        mStackScroller.setShadeSlideOffset(0f);
+        verify(mStackScroller).invalidate();
     }
 
     @Test

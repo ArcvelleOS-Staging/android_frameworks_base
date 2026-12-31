@@ -31,13 +31,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +55,7 @@ import com.android.compose.animation.scene.UserAction
 import com.android.compose.animation.scene.UserActionResult
 import com.android.compose.lifecycle.DisposableEffectWithLifecycle
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
+import com.android.compose.modifiers.onUnplaced
 import com.android.internal.jank.InteractionJankMonitor
 import com.android.systemui.blur.ui.composable.blur
 import com.android.systemui.dagger.SysUISingleton
@@ -96,6 +100,38 @@ constructor(
 
     override val alwaysCompose: Boolean = false
 
+    // The rows are drawn by a separate View. Measure the actual displacement from the
+    // resting position, including RTL, insets and any interrupted motion. Clipped window
+    // bounds lose the leading edge as soon as the panel crosses the screen edge.
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun ContentScope.stackSlideModifier(stack: NotificationScrollView): Modifier =
+        Modifier.layout { measurable, constraints ->
+                val child = measurable.measure(constraints)
+                layout(child.width, child.height) {
+                    if (!isLookingAhead) {
+                        val coords = coordinates
+                        val sliding =
+                            layoutState.isTransitioningBetween(
+                                Overlays.NotificationsShade,
+                                Overlays.QuickSettingsShade,
+                            )
+                        val dx =
+                            if (sliding && coords != null) {
+                                with(lookaheadScope) {
+                                    val origin = lookaheadScopeCoordinates
+                                    origin.localPositionOf(coords, Offset.Zero).x -
+                                        origin.localLookaheadPositionOf(coords).x
+                                }
+                            } else {
+                                0f
+                            }
+                        stack.setShadeSlideOffset(dx)
+                    }
+                    child.place(0, 0)
+                }
+            }
+            .onUnplaced { stack.setShadeSlideOffset(0f) }
+
     override suspend fun activate(): Nothing {
         actionsViewModel.activate()
     }
@@ -124,8 +160,12 @@ constructor(
                 null
             }
 
-        DisposableEffectWithLifecycle(Unit) {
-            onDispose { viewModel.onShadeOverlayBoundsChanged(null) }
+        val stack = stackScrollView.get()
+        DisposableEffectWithLifecycle(stack) {
+            onDispose {
+                stack.setShadeSlideOffset(0f)
+                viewModel.onShadeOverlayBoundsChanged(null)
+            }
         }
 
         val isFullWidth = LocalSceneContainerPreloadedResources.current.isFullWidthShade
@@ -190,9 +230,10 @@ constructor(
 
                 Column(
                     modifier =
-                        Modifier.focusRequester(focusRequester).focusable().semantics {
-                            paneTitle = accessibilityTitle
-                        }
+                        stackSlideModifier(stack)
+                            .focusRequester(focusRequester)
+                            .focusable()
+                            .semantics { paneTitle = accessibilityTitle }
                 ) {
                     if (isFullWidth) {
                         NotificationShadeClock(
@@ -203,11 +244,10 @@ constructor(
                         )
                     }
 
-                    val stackScrollView = stackScrollView.get()
                     ScrollingNotificationPanel(
                         tag = "NotifShadeOverlay",
                         shadeSession = shadeSession,
-                        stackScrollView = stackScrollView,
+                        stackScrollView = stack,
                         viewModel = placeholderViewModel,
                         notificationRulesParentViewModel = notificationRulesParentViewModel,
                         jankMonitor = jankMonitor,
@@ -220,7 +260,7 @@ constructor(
                             Modifier.fillMaxWidth().nestedScroll(dismissOnFling).focusProperties {
                                 // The `ScrollingNotificationPanel` is a compose placeholder. Therefore,
                                 // focus on the view that actually shows notifications.
-                                onEnter = { stackScrollView.asView().requestFocus() }
+                                onEnter = { stack.asView().requestFocus() }
                             },
                     )
                 }

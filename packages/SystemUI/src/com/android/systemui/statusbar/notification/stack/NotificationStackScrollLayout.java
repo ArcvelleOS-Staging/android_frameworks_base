@@ -550,6 +550,7 @@ public class NotificationStackScrollLayout
 
     /** The clip path defining where we are NOT allowed to draw. */
     private final Path mNegativeRoundedClipPath = new Path();
+    private float mShadeSlideOffset;
 
     /** RenderNode to blur notifications which will be reused (redrawn) whenever NSSL is drawn. */
     private final RenderNode mBlurNode = new RenderNode("BlurNode");
@@ -1294,6 +1295,14 @@ public class NotificationStackScrollLayout
     @Override
     public void setMaxAlpha(float alpha) {
         mController.setMaxAlphaFromView(alpha);
+    }
+
+    @Override
+    public void setShadeSlideOffset(float offset) {
+        if (!Float.isFinite(offset)) offset = 0f;
+        if (mShadeSlideOffset == offset) return;
+        mShadeSlideOffset = offset;
+        invalidate();
     }
 
     @Override
@@ -6946,6 +6955,9 @@ public class NotificationStackScrollLayout
             // apply clipping to the canvas
             int saveCount = canvas.save();
             applyClipToCanvas(canvas);
+            if (!mLaunchingNotification && mShadeSlideOffset != 0f) {
+                canvas.translate(mShadeSlideOffset, 0f);
+            }
             // draw the blurred content to the clipped canvas
             canvas.drawRenderNode(mBlurNode);
             // restore the canvas, so it doesn't clip anymore
@@ -6958,13 +6970,17 @@ public class NotificationStackScrollLayout
                     super.drawChild(canvas, child, getDrawingTime());
                 }
             }
-        } else {
-            if (!mLaunchingNotification) {
-                // When launching notifications, we're clipping the children individually instead
-                //  of in dispatchDraw
-                applyClipToCanvas(canvas);
-            }
+        } else if (mLaunchingNotification) {
+            // Launch animations clip and position individual children in drawChild.
             super.dispatchDraw(canvas);
+        } else {
+            // Clip in the original coordinate space. Leave the row dismiss translations
+            // and the View's own lockscreen and unfold transformations untouched.
+            int saveCount = canvas.save();
+            applyClipToCanvas(canvas);
+            if (mShadeSlideOffset != 0f) canvas.translate(mShadeSlideOffset, 0f);
+            super.dispatchDraw(canvas);
+            canvas.restoreToCount(saveCount);
         }
     }
 
