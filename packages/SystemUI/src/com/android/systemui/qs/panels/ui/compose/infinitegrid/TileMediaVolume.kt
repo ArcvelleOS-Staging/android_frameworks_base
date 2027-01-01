@@ -29,8 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -67,6 +71,9 @@ internal fun rememberTileMediaSlider(
         }
     }
 
+internal const val MediaTileScale = 0.94f
+internal val MediaTileInset = 19.dp
+
 /** The normal tile owns tap and long press. Take over only after horizontal drag slop. */
 @Composable
 internal fun TileMediaVolume(
@@ -87,7 +94,6 @@ internal fun TileMediaVolume(
         var pointer by remember { mutableFloatStateOf(0f) }
         val value = level.value.coerceIn(range)
         val fraction = (value - range.start) / span
-        val useStart = fraction >= 0.5f
 
         fun request(target: Float): Boolean {
             if (!target.isFinite()) return false
@@ -99,7 +105,8 @@ internal fun TileMediaVolume(
         val drag = rememberDraggableState { delta ->
             if (width > 0) {
                 pointer = (pointer + delta).coerceIn(0f, width.toFloat())
-                val position = pointer / width
+                // Invert the centered drawing transform. Both outer margins reach the end stops.
+                val position = ((pointer / width - 0.5f) / MediaTileScale + 0.5f).coerceIn(0f, 1f)
                 val logical = if (rtl) 1f - position else position
                 request(range.start + span * logical)
             }
@@ -123,31 +130,55 @@ internal fun TileMediaVolume(
                         interactionSource = interactions,
                         onDragStarted = { pointer = it.x },
                         onDragStopped = { media.onValueChangeFinished() },
-                    )
-                    .drawBehind {
-                        val painted = size.width * fraction
-                        drawRect(
-                            color = active.background,
-                            topLeft = Offset(if (rtl) size.width - painted else 0f, 0f),
-                            size = Size(painted, size.height),
-                        )
-                    }
-                    .padding(horizontal = 17.dp),
-            contentAlignment = if (useStart) Alignment.CenterStart else Alignment.CenterEnd,
+                    ),
+            contentAlignment = Alignment.Center,
         ) {
-            val tint = if (useStart) active.icon else inactive.icon
-            if (dragging) {
-                val locale = LocalConfiguration.current.locales[0]
-                val formatter = remember(locale) { NumberFormat.getPercentInstance(locale) }
-                BasicText(
-                    text = formatter.format(fraction.toDouble()),
-                    style = MaterialTheme.typography.labelLarge.merge(color = tint),
-                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 15.sp),
-                    maxLines = 1,
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
-            } else {
-                SmallTileContent(iconProvider = iconProvider, color = tint)
+            // The parent clips the fill to the same shape as the tile background.
+            Box(
+                modifier =
+                    Modifier.fillMaxSize()
+                        .drawBehind {
+                            val painted = size.width * fraction
+                            drawRect(
+                                color = active.background,
+                                topLeft = Offset(if (rtl) size.width - painted else 0f, 0f),
+                                size = Size(painted, size.height),
+                            )
+                        }
+                        .padding(horizontal = MediaTileInset),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                // Tint just the part over the fill instead of moving the icon at half volume.
+                Box(
+                    Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            val filled =
+                                (width * fraction - MediaTileInset.roundToPx()).coerceIn(0f, size.width)
+                            if (filled > 0f) {
+                                drawRect(
+                                    color = active.icon,
+                                    topLeft = Offset(if (rtl) size.width - filled else 0f, 0f),
+                                    size = Size(filled, size.height),
+                                    blendMode = BlendMode.SrcIn,
+                                )
+                            }
+                        }
+                ) {
+                    if (dragging) {
+                        val locale = LocalConfiguration.current.locales[0]
+                        val formatter = remember(locale) { NumberFormat.getPercentInstance(locale) }
+                        BasicText(
+                            text = formatter.format(fraction.toDouble()),
+                            style = MaterialTheme.typography.labelLarge.merge(color = inactive.icon),
+                            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 15.sp),
+                            maxLines = 1,
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
+                    } else {
+                        SmallTileContent(iconProvider = iconProvider, color = inactive.icon)
+                    }
+                }
             }
         }
     }

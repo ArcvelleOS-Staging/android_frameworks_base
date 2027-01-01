@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
@@ -57,9 +58,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -211,11 +214,15 @@ fun ContentScope.Tile(
             ) {
                 rememberTileMediaSlider(factory, tile.currentTileUser)
             } else null
-        val mediaLevel = media?.slider?.collectAsStateWithLifecycle()?.value?.takeIf {
-            it !== SliderState.Empty && it.isEnabled &&
+        val slider = media?.slider?.collectAsStateWithLifecycle()?.value
+        val loading = slider === SliderState.Empty || (factory != null && !iconOnly && !isVisible())
+        val mediaLevel = slider?.takeIf {
+            !loading && it.isEnabled && it.value.isFinite() &&
+                it.valueRange.start.isFinite() && it.valueRange.endInclusive.isFinite() &&
                 it.valueRange.start < it.valueRange.endInclusive
         }
-        val surfaceColors = if (mediaLevel == null) colors else TileDefaults.inactiveTileColors()
+        val surfaceColors =
+            if (loading || mediaLevel != null) TileDefaults.inactiveTileColors() else colors
         val iconMask = if (iconOnly) LocalQsIconShape.current else null
         val squareSlot = iconOnly && (LocalUseCircularQsTileShapes.current || iconMask != null)
         val tileHeight = TileHeight
@@ -276,6 +283,13 @@ fun ContentScope.Tile(
                                 .wrapContentSize(Alignment.Center)
                                 .widthIn(max = tileHeight)
                                 .aspectRatio(1f)
+                        }
+                        // Scale the entire volume surface, including the ripple and icon.
+                        // Keep layout, focus and pointer coordinates in the original grid slot.
+                        .thenIf(isVolumeTile) {
+                            Modifier.drawWithContent {
+                                scale(MediaTileScale) { this@drawWithContent.drawContent() }
+                            }
                         }
                         // Keep the expandable animation on a rounded outline. Only the
                         // resting tile surface uses the optional launcher mask.
@@ -382,6 +396,15 @@ fun ContentScope.Tile(
                     modifier = contentRevealModifier,
                 ) {
                     val iconProvider: Context.() -> Icon = { getTileIcon(icon = icon) }
+                    if (loading) {
+                        // Never paint the active tile as a full level while the stream loads.
+                        SmallTileContent(
+                            iconProvider = iconProvider,
+                            color = surfaceColors.icon,
+                            modifier = Modifier.align(Alignment.CenterStart).padding(start = MediaTileInset),
+                        )
+                        return@TileContainer
+                    }
                     if (media != null && mediaLevel != null) {
                         TileMediaVolume(
                             media, mediaLevel, iconProvider, colors, surfaceColors,
