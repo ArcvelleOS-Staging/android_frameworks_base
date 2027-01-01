@@ -29,6 +29,7 @@ import com.android.systemui.qs.panels.shared.model.SizedTileImpl
 import com.android.systemui.qs.panels.shared.model.splitInRowsSequence
 import com.android.systemui.qs.pipeline.domain.interactor.CurrentTilesInteractor
 import com.android.systemui.qs.pipeline.shared.TileSpec
+import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.coroutineScope
@@ -44,6 +45,7 @@ constructor(
     val squishinessViewModel: TileSquishinessViewModel,
     iconTilesViewModel: IconTilesViewModel,
     val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
+    private val mediaSliderFactory: AudioStreamSliderViewModel.Factory,
 ) : HydratedActivatable() {
 
     private val qsColumnsViewModel = qsColumnsViewModelFactory.create(LOCATION_QQS, mediaUiBehavior)
@@ -51,7 +53,7 @@ constructor(
         mediaInRowInLandscapeViewModelFactory.create(LOCATION_QQS, mediaUiBehavior)
 
     val columns: Int
-        get() = qsColumnsViewModel.columns
+        get() = qsColumnsViewModel.columns.coerceAtLeast(1)
 
     private val largeTiles by iconTilesViewModel.largeTiles.hydratedStateOf()
 
@@ -69,13 +71,16 @@ constructor(
         )
 
     private val largeTilesSpan: Int
-        get() = qsColumnsViewModel.largeSpan
+        get() = qsColumnsViewModel.largeSpan.coerceIn(1, columns)
 
     private val currentTiles by tilesInteractor.currentTiles.hydratedStateOf()
 
     val tileViewModels by derivedStateOf {
         currentTiles
-            .map { SizedTileImpl(TileViewModel(it.tile, it.spec, it.expandable), it.spec.width()) }
+            .map {
+                val slider = if (it.spec.spec == "volume_panel") mediaSliderFactory else null
+                SizedTileImpl(TileViewModel(it.tile, it.spec, it.expandable, slider), it.spec.width())
+            }
             .let { splitInRowsSequence(it, columns).take(rows).toList().flatten() }
     }
 

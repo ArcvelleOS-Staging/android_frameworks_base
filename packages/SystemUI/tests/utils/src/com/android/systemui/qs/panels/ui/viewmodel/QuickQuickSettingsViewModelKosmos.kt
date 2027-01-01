@@ -20,6 +20,7 @@ import com.android.systemui.haptics.msdl.tileHapticsViewModelFactory
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.qs.panels.domain.interactor.quickQuickSettingsRowInteractor
 import com.android.systemui.qs.pipeline.domain.interactor.currentTilesInteractor
+import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.audioStreamSliderViewModelFactory
 
 val Kosmos.quickQuickSettingsViewModelFactory by
     Kosmos.Fixture {
@@ -33,6 +34,7 @@ val Kosmos.quickQuickSettingsViewModelFactory by
                     tileSquishinessViewModel,
                     iconTilesViewModel,
                     tileHapticsViewModelFactory,
+                    audioStreamSliderViewModelFactory,
                 )
             }
         }

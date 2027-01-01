@@ -33,7 +33,7 @@ data class TileViewModel(
     private val tile: QSTile,
     val spec: TileSpec,
     val expandable: Expandable,
-    // Only the full QS grid supplies this. QQS keeps the regular tile action.
+    // Both grids supply this for the volume tile. Only the wide layout uses it.
     val mediaSliderFactory: AudioStreamSliderViewModel.Factory? = null,
 ) {
     val state: Flow<QSTile.State> =
