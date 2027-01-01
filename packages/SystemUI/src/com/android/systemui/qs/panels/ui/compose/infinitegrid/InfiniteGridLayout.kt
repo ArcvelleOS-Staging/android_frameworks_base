@@ -16,6 +16,10 @@
 
 package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,12 +27,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -41,6 +45,7 @@ import com.android.systemui.grid.ui.compose.VerticalSpannedGrid
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
+import com.android.systemui.qs.panels.shared.model.splitInRowsSequence
 import com.android.systemui.qs.panels.ui.compose.EditTileListState
 import com.android.systemui.qs.panels.ui.compose.PaginatableGridLayout
 import com.android.systemui.qs.panels.ui.compose.TileListener
@@ -78,6 +83,30 @@ constructor(
         enableRevealEffect: Boolean,
         afterTiles: (@Composable () -> Unit)?,
     ) {
+        GridContent(tiles, modifier, listening, enableRevealEffect, null, afterTiles)
+    }
+
+    /** The separate shade keeps the preview rows mounted when showing the rest of the grid. */
+    @Composable
+    fun ContentScope.ExpandableTileGrid(
+        tiles: List<TileViewModel>,
+        expanded: Boolean,
+        modifier: Modifier,
+        footer: @Composable (hasMore: Boolean) -> Unit,
+    ) {
+        GridContent(tiles, modifier, { true }, false, expanded, null, footer)
+    }
+
+    @Composable
+    private fun ContentScope.GridContent(
+        tiles: List<TileViewModel>,
+        modifier: Modifier,
+        listening: () -> Boolean,
+        enableRevealEffect: Boolean,
+        expanded: Boolean?,
+        afterTiles: (@Composable () -> Unit)?,
+        footer: (@Composable (hasMore: Boolean) -> Unit)? = null,
+    ) {
         val viewModel =
             rememberViewModel(traceName = "InfiniteGridLayout.TileGrid") {
                 viewModelFactory.create()
@@ -89,8 +118,8 @@ constructor(
                 textFeedbackContentViewModelFactory.create(context)
             }
 
-        val columns = viewModel.columnsWithMediaViewModel.columns
-        val largeTilesSpan = viewModel.columnsWithMediaViewModel.largeSpan
+        val columns = viewModel.columnsWithMediaViewModel.columns.coerceAtLeast(1)
+        val largeTilesSpan = viewModel.columnsWithMediaViewModel.largeSpan.coerceIn(1, columns)
         val largeTiles by viewModel.iconTilesViewModel.largeTilesState
         // Tiles or largeTiles may be updated while this is composed, so listen to any changes
         val sizedTiles =
@@ -102,19 +131,25 @@ constructor(
         val squishiness by viewModel.squishinessViewModel.squishiness.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
 
-        val bounceables =
-            remember(sizedTiles) { List(sizedTiles.size) { BounceableTileViewModel() } }
-        val spans by remember(sizedTiles) { derivedStateOf { sizedTiles.fastMap { it.width } } }
-        Column(modifier = modifier) {
+        val previewEnd = remember(sizedTiles, columns, expanded != null) {
+            if (expanded == null) sizedTiles.size
+            else splitInRowsSequence(sizedTiles, columns).take(2).sumOf { it.size }
+        }
+        val hasMore = previewEnd < tiles.size
+        val rowSpacing = dimensionResource(R.dimen.qs_tile_margin_vertical)
+        val renderRows: @Composable (Int, Int) -> Unit = { start, end ->
+            val section = sizedTiles.subList(start, end)
+            val bounceables = remember(section) { List(section.size) { BounceableTileViewModel() } }
+            val spans = remember(section) { section.fastMap { it.width } }
             VerticalSpannedGrid(
                 columns = columns,
                 columnSpacing = dimensionResource(R.dimen.qs_tile_margin_horizontal),
-                rowSpacing = dimensionResource(R.dimen.qs_tile_margin_vertical),
+                rowSpacing = rowSpacing,
                 spans = spans,
-                keys = { sizedTiles[it].tile.spec },
+                keys = { section[it].tile.spec },
                 modifier = Modifier.fillMaxWidth(),
             ) { spanIndex, column, isFirstInColumn, isLastInColumn ->
-                val it = sizedTiles[spanIndex]
+                val it = section[spanIndex]
                 val iconOnly = iconTilesViewModel.isIconTile(it.tile.spec)
                 Element(it.tile.spec.toElementKey(), Modifier) {
                     Tile(
@@ -139,14 +174,31 @@ constructor(
                     )
                 }
             }
-
-            afterTiles?.let {
-                Spacer(Modifier.height(dimensionResource(R.dimen.qs_tile_margin_vertical)))
-                it()
-            }
+            TileListener(tiles.subList(start, end), listening)
         }
 
-        TileListener(tiles, listening)
+        Column(modifier = modifier) {
+            renderRows(0, previewEnd)
+            if (hasMore) {
+                AnimatedVisibility(
+                    visible = expanded == true,
+                    enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(260)),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = tween(210)),
+                ) {
+                    Column {
+                        Spacer(Modifier.height(rowSpacing))
+                        renderRows(previewEnd, tiles.size)
+                    }
+                }
+            }
+            if (footer != null) {
+                Spacer(Modifier.height(rowSpacing))
+                footer(hasMore)
+            } else if (afterTiles != null) {
+                Spacer(Modifier.height(rowSpacing))
+                afterTiles()
+            }
+        }
     }
 
     @Composable

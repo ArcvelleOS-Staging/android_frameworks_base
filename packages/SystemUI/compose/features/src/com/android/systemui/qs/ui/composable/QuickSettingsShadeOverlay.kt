@@ -23,31 +23,27 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -64,17 +60,17 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -108,6 +104,7 @@ import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsDataUsageViewMod
 import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.TileDetails
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.InfiniteGridLayout
 import com.android.systemui.qs.panels.ui.compose.toolbar.Toolbar
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
 import com.android.systemui.qs.tiles.dialog.AudioDetailsViewModel
@@ -135,7 +132,6 @@ import dagger.Lazy
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 
 @SysUISingleton
 class QuickSettingsShadeOverlay
@@ -361,8 +357,6 @@ private fun ContentScope.QuickSettingsContainer(
     }
 }
 
-private const val INITIAL_TILE_COUNT = 4
-
 // Observe only a fresh downward drag at the top of an already-open panel. Leave taps,
 // sideways paging, nested scrolling and the gesture that opened the shade to their owners.
 private fun Modifier.pullForAllTiles(
@@ -398,32 +392,21 @@ private fun TileExpansionControl(folded: Boolean, onClick: () -> Unit) {
     val state = stringResource(
         if (folded) R.string.qs_tile_preview_collapsed else R.string.qs_tile_preview_expanded
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-        FilledTonalButton(
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        IconButton(
             onClick = onClick,
-            modifier = Modifier.heightIn(min = 48.dp).semantics { stateDescription = state },
+            modifier = Modifier.size(72.dp, 48.dp).semantics { stateDescription = state },
         ) {
-            Text(
-                text =
+            Icon(
+                painter = painterResource(R.drawable.ic_expand_more_rounded),
+                contentDescription =
                     stringResource(
                         if (folded) R.string.qs_show_all_tiles else R.string.qs_show_fewer_tiles
                     ),
-                modifier = Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.labelLarge,
-            )
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                painter = painterResource(R.drawable.ic_expand_more_rounded),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = angle },
+                modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = angle },
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
-        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -476,10 +459,10 @@ private fun ContentScope.QuickSettingsLayout(
         VerticalSeparator(QuickSettingsShade.Dimensions.ToolbarBottomPadding)
 
         val grid = qsContainerViewModel.tileGridViewModel
-        val tiles = if (options.compactPreview) grid.tileViewModels else emptyList()
-        val canFold = options.compactPreview && tiles.size > INITIAL_TILE_COUNT
-        var expanded by remember(options.userId, canFold) { mutableStateOf(false) }
-        val folded = canFold && !expanded
+        val layout = grid.gridLayout
+        var expanded by remember(options.userId, options.compactPreview, layout) {
+            mutableStateOf(false)
+        }
         val scroll = rememberScrollState()
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(scroll)) {
             val brightness: @Composable () -> Unit = {
@@ -582,20 +565,13 @@ private fun ContentScope.QuickSettingsLayout(
 
             GridAnchor()
             val bottomSlider = if (showSlider && options.atBottom) brightness else null
-            if (canFold) {
-                val scope = rememberCoroutineScope()
-                val visibleTiles =
-                    if (folded) {
-                        tiles.take(INITIAL_TILE_COUNT).map {
-                            if (it.mediaSliderFactory == null) it
-                            else it.copy(mediaSliderFactory = null)
-                        }
-                    } else tiles
-                with(grid.gridLayout) {
-                    TileGrid(
-                        tiles = visibleTiles,
+            if (options.compactPreview && layout is InfiniteGridLayout) {
+                with(layout) {
+                    ExpandableTileGrid(
+                        tiles = grid.tileViewModels,
+                        expanded = expanded,
                         modifier =
-                            Modifier.fillMaxWidth().thenIf(folded) {
+                            Modifier.fillMaxWidth().thenIf(!expanded) {
                                 Modifier.pullForAllTiles(
                                     userId = options.userId,
                                     canExpand = {
@@ -604,19 +580,23 @@ private fun ContentScope.QuickSettingsLayout(
                                     expand = { expanded = true },
                                 )
                             },
-                        listening = { true },
-                        enableRevealEffect = false,
-                        afterTiles = {
-                            TileExpansionControl(folded) {
-                                if (expanded) scope.launch { scroll.scrollTo(0) }
-                                expanded = !expanded
+                    ) { hasMore ->
+                        if (hasMore) {
+                            // Follow the grid as it shrinks. Reopening cancels the scroll.
+                            LaunchedEffect(expanded) {
+                                if (!expanded && scroll.value > 0) {
+                                    scroll.animateScrollTo(0, animationSpec = tween(210))
+                                }
                             }
-                            if (bottomSlider != null) {
+                            TileExpansionControl(folded = !expanded) { expanded = !expanded }
+                        }
+                        if (bottomSlider != null) {
+                            if (hasMore) {
                                 VerticalSeparator(QuickSettingsShade.Dimensions.ShortPadding)
-                                bottomSlider()
                             }
-                        },
-                    )
+                            bottomSlider()
+                        }
+                    }
                 }
             } else {
                 TileGrid(

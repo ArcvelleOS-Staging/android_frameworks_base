@@ -56,7 +56,7 @@ private const val QS_COMPACT_PREVIEW = "qs_four_tiles_first"
 
 internal data class SceneQsOptions(
     val userId: Int = -1,
-    val compactPreview: Boolean = true,
+    val compactPreview: Boolean = false,
     val brightness: Int = 1,
     val atBottom: Boolean = false,
     val rounded: Boolean = false,
@@ -118,7 +118,7 @@ private fun optionsForUser(context: Context, user: Int) = callbackFlow<Unit> {
         alternateColor = system(Settings.System.QS_TILE_ALTERNATE_COLOR) == 1,
         useSystemIconShape = system(QS_USE_SYSTEM_ICON_SHAPE) == 1,
         userId = user,
-        compactPreview = system(QS_COMPACT_PREVIEW, 1) == 1,
+        compactPreview = system(QS_COMPACT_PREVIEW, 0) == 1,
         panelBounce = system(QS_PANEL_BOUNCE) == 1,
     )
 }.catch { error ->
