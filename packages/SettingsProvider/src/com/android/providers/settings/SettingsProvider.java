@@ -661,6 +661,8 @@ public class SettingsProvider extends ContentProvider {
         "adb_wifi_enabled",
         "package_verifier_user_consent",
         "verify_apps_over_usb",
+        "verifier_verify_adb_installs",
+        "hidden_api_policy",
     };
 
     private static final String[] SECURE_SPOOF_KEYS = {
@@ -669,6 +671,9 @@ public class SettingsProvider extends ContentProvider {
         "enabled_notification_listeners",
         "enabled_notification_assistant",
         "accessibility_display_inversion_enabled",
+        "mock_location",
+        "default_input_method",
+        "enabled_input_methods",
     };
 
     private static final Set<String> SPOOF_PROTECTED_CALLERS = Set.of(
@@ -717,6 +722,8 @@ public class SettingsProvider extends ContentProvider {
                 case "adb_wifi_enabled":
                 case "package_verifier_user_consent":
                 case "verify_apps_over_usb":
+                case "verifier_verify_adb_installs":
+                case "hidden_api_policy":
                     break;
                 default:
                     return null;
@@ -728,6 +735,9 @@ public class SettingsProvider extends ContentProvider {
                 case "enabled_notification_listeners":
                 case "enabled_notification_assistant":
                 case "accessibility_display_inversion_enabled":
+                case "mock_location":
+                case "default_input_method":
+                case "enabled_input_methods":
                     break;
                 default:
                     return null;

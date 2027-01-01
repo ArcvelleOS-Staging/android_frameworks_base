@@ -631,7 +631,9 @@ public class AppControlController {
                     || (("enabled_accessibility_services".equals(settingKey)
                             || "enabled_notification_listeners".equals(settingKey)
                             || "enabled_notification_assistant".equals(settingKey))
-                            && settings.contains("accessibility_enabled")));
+                            && settings.contains("accessibility_enabled"))
+                    || ("enabled_input_methods".equals(settingKey)
+                            && settings.contains("default_input_method")));
         }
     }
 

@@ -18,11 +18,17 @@ public class SettingsSpoofController {
         SPOOFED_SETTINGS.put("adb_wifi_enabled", "0");
         SPOOFED_SETTINGS.put("package_verifier_user_consent", "0");
         SPOOFED_SETTINGS.put("verify_apps_over_usb", "0");
+        SPOOFED_SETTINGS.put("verifier_verify_adb_installs", "0");
+        SPOOFED_SETTINGS.put("mock_location", "0");
+        SPOOFED_SETTINGS.put("hidden_api_policy", "");
         SPOOFED_SETTINGS.put("accessibility_enabled", "0");
         SPOOFED_SETTINGS.put("enabled_accessibility_services", "");
         SPOOFED_SETTINGS.put("enabled_notification_listeners", "");
         SPOOFED_SETTINGS.put("enabled_notification_assistant", "");
         SPOOFED_SETTINGS.put("accessibility_display_inversion_enabled", "0");
+        SPOOFED_SETTINGS.put("default_input_method",
+                "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME");
+        SPOOFED_SETTINGS.put("enabled_input_methods", "");
     }
 
     public static boolean isSupported(String settingName) {
