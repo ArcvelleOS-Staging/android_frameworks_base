@@ -132,17 +132,14 @@ constructor(
 
         val isLevelLow = level < (levelMax + levelMin) / 2
         return if (isStreamOffline) {
-            val ringerOfflineIcon =
-                when (ringerMode?.value) {
-                    AudioManager.RINGER_MODE_VIBRATE -> return R.drawable.ic_volume_ringer_vibrate
-                    AudioManager.RINGER_MODE_SILENT -> return R.drawable.ic_ring_volume_off
-                    else -> null
-                }
             when (stream) {
                 AudioManager.STREAM_MUSIC -> R.drawable.ic_volume_media_mute
-                AudioManager.STREAM_NOTIFICATION ->
-                    ringerOfflineIcon ?: R.drawable.ic_volume_ringer_mute
-                AudioManager.STREAM_RING -> ringerOfflineIcon ?: R.drawable.ic_volume_ringer_vibrate
+                AudioManager.STREAM_NOTIFICATION -> R.drawable.ic_volume_ringer_mute
+                AudioManager.STREAM_RING ->
+                    when (ringerMode?.value) {
+                        AudioManager.RINGER_MODE_VIBRATE -> R.drawable.ic_volume_ringer_vibrate
+                        else -> R.drawable.ic_ring_volume_off
+                    }
                 AudioManager.STREAM_ALARM -> R.drawable.ic_volume_alarm_mute
                 AudioManager.STREAM_SYSTEM -> R.drawable.ic_volume_system_mute
                 AudioManager.STREAM_ASSISTANT -> R.drawable.ic_volume_voice_chat_mute
