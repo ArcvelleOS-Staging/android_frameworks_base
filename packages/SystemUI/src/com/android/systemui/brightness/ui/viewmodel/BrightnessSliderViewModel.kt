@@ -103,8 +103,7 @@ constructor(
         return withTimeoutOrNull(500L) {
             imageLoader
                 .loadDrawable(
-                    android.graphics.drawable.Icon.createWithResource(context, resId),
-                    context = context,
+                    ImageLoader.Res(resId, context),
                     maxHeight = 200,
                     maxWidth = 200,
                 )
