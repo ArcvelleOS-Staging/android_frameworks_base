@@ -1975,7 +1975,7 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
     }
 
     boolean isSecureLocked() {
-        if (mWmService.getDisableSecureWindows()) {
+        if (mWmService.getDisableSecureWindows() || mWmService.getIgnoreWindowSecure()) {
             return false;
         }
 

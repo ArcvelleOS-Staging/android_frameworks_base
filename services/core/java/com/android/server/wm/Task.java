@@ -7461,7 +7461,7 @@ class Task extends TaskFragment {
     }
 
     boolean isSecure() {
-        if (mWmService.getDisableSecureWindows()) {
+        if (mWmService.getDisableSecureWindows() || mWmService.getIgnoreWindowSecure()) {
             return false;
         }
         return !DevicePolicyCache.getInstance().isScreenCaptureAllowed(mUserId);

@@ -873,6 +873,8 @@ public class WindowManagerService extends IWindowManager.Stub
                 Settings.Secure.getUriFor(Settings.Secure.IMMERSIVE_MODE_CONFIRMATIONS);
         private final Uri mDisableSecureWindowsUri =
                 Settings.Secure.getUriFor(Settings.Secure.DISABLE_SECURE_WINDOWS);
+        private final Uri mIgnoreWindowSecureUri =
+                Settings.Secure.getUriFor(Settings.Secure.WINDOW_IGNORE_SECURE);
         private final Uri mMagnifyImeEnabledUri = Settings.Secure.getUriFor(
                 Settings.Secure.ACCESSIBILITY_MAGNIFICATION_MAGNIFY_NAV_AND_IME);
         private final Uri mPolicyControlUri =
@@ -910,6 +912,8 @@ public class WindowManagerService extends IWindowManager.Stub
             resolver.registerContentObserver(mImmersiveModeConfirmationsUri, false, this,
                     UserHandle.USER_ALL);
             resolver.registerContentObserver(mDisableSecureWindowsUri, false, this,
+                    UserHandle.USER_ALL);
+            resolver.registerContentObserver(mIgnoreWindowSecureUri, false, this,
                     UserHandle.USER_ALL);
             resolver.registerContentObserver(mMagnifyImeEnabledUri, false, this,
                     UserHandle.USER_ALL);
@@ -976,6 +980,11 @@ public class WindowManagerService extends IWindowManager.Stub
                 return;
             }
 
+            if (mIgnoreWindowSecureUri.equals(uri)) {
+                updateIgnoreWindowSecure();
+                return;
+            }
+
             if (mMagnifyImeEnabledUri.equals(uri)) {
                 updateMagnifyIme();
             }
@@ -1014,6 +1023,7 @@ public class WindowManagerService extends IWindowManager.Stub
         void loadSettings() {
             updateMaximumObscuringOpacityForTouch();
             updateDisableSecureWindows();
+            updateIgnoreWindowSecure();
             updateMagnifyIme();
             updateHideScreenCaptureStatus();
             updateWallpaperZoomEnabled();
@@ -1140,6 +1150,20 @@ public class WindowManagerService extends IWindowManager.Stub
 
             synchronized (mGlobalLock) {
                 mDisableSecureWindows = disableSecureWindows;
+                mRoot.refreshSecureSurfaceState();
+            }
+        }
+
+        void updateIgnoreWindowSecure() {
+            final boolean ignoreWindowSecure = Settings.Secure.getIntForUser(
+                    mContext.getContentResolver(), Settings.Secure.WINDOW_IGNORE_SECURE,
+                    0, UserHandle.USER_CURRENT) != 0;
+            if (mIgnoreWindowSecure == ignoreWindowSecure) {
+                return;
+            }
+
+            synchronized (mGlobalLock) {
+                mIgnoreWindowSecure = ignoreWindowSecure;
                 mRoot.refreshSecureSurfaceState();
             }
         }
@@ -1349,6 +1373,7 @@ public class WindowManagerService extends IWindowManager.Stub
     private final ScreenRecordingCallbackController mScreenRecordingCallbackController;
 
     private volatile boolean mDisableSecureWindows = false;
+    private volatile boolean mIgnoreWindowSecure = false;
 
     /** Creates an instance of the WindowManagerService for the system server. */
     public static WindowManagerService main(@NonNull final Context context,
@@ -11620,6 +11645,10 @@ public class WindowManagerService extends IWindowManager.Stub
 
     boolean getDisableSecureWindows() {
         return mDisableSecureWindows;
+    }
+
+    boolean getIgnoreWindowSecure() {
+        return mIgnoreWindowSecure;
     }
 
     /**
