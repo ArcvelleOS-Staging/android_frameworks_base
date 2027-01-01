@@ -976,8 +976,9 @@ public class PackageInstallerService extends IPackageInstaller.Stub implements
         }
 
         params.installFlags &= ~PackageManager.INSTALL_UNARCHIVE;
-        if (isArchivingEnabled() && params.appPackageName != null) {
-            PackageStateInternal ps = mPm.snapshotComputer().getPackageStateInternal(
+        if (isArchivingEnabled() && params.appPackageName != null
+                && !snapshot.shouldHideFromCaller(callingUid, params.appPackageName)) {
+            PackageStateInternal ps = snapshot.getPackageStateInternal(
                     params.appPackageName, SYSTEM_UID);
             if (ps != null
                     && PackageArchiver.isArchived(ps.getUserStateOrDefault(userId))
@@ -1237,7 +1238,11 @@ public class PackageInstallerService extends IPackageInstaller.Stub implements
             return SessionInfo.INVALID_ID;
         }
 
-        PackageStateInternal ps = mPm.snapshotComputer().getPackageStateInternal(appPackageName,
+        final Computer snapshot = mPm.snapshotComputer();
+        if (snapshot.shouldHideFromCaller(installerUid, appPackageName)) {
+            return SessionInfo.INVALID_ID;
+        }
+        PackageStateInternal ps = snapshot.getPackageStateInternal(appPackageName,
                 SYSTEM_UID);
         if (ps == null || !PackageArchiver.isArchived(ps.getUserStateOrDefault(userId))) {
             return SessionInfo.INVALID_ID;

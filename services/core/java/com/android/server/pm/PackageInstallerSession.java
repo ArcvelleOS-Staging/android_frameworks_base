@@ -4589,9 +4589,14 @@ public class PackageInstallerSession extends IPackageInstallerSession.Stub {
         mResolvedInheritedFiles.clear();
         mWarnings.clear();
 
-        final PackageInfo pkgInfo = mPm.snapshotComputer().getPackageInfo(
+        final Computer snapshot = mPm.snapshotComputer();
+        PackageInfo pkgInfo = snapshot.getPackageInfo(
                 params.appPackageName, PackageManager.GET_SIGNATURES
                         | PackageManager.MATCH_STATIC_SHARED_AND_SDK_LIBRARIES /*flags*/, userId);
+        if (pkgInfo != null && params.appPackageName != null
+                && snapshot.shouldHideFromCaller(getInstallerUid(), params.appPackageName)) {
+            pkgInfo = null;
+        }
 
         // Partial installs must be consistent with existing install
         if (params.mode == SessionParams.MODE_INHERIT_EXISTING
