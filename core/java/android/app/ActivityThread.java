@@ -8222,26 +8222,29 @@ public final class ActivityThread extends ClientTransactionHandler
         final ContextImpl appContext = ContextImpl.createAppContext(this, data.info);
         mConfigurationController.updateLocaleListFromAppContext(appContext);
 
-        GamePropsSpoofService.getInstance().spoofForPackage(data.appInfo.packageName, appContext);
+        if (!Process.isIsolated()) {
+            GamePropsSpoofService.getInstance().spoofForPackage(
+                    data.appInfo.packageName, appContext);
 
-        if (PlayIntegritySpoofService.isTargetProcess(data.processName)) {
-            PlayIntegritySpoofService pifService = PlayIntegritySpoofService.getInstance();
-            if (pifService.shouldSpoof(data.processName)) {
-                pifService.spoofBuildFields(data.processName);
-                if (pifService.isDroidGuard(data.processName)) {
-                    pifService.spoofProperties();
-                    if (pifService.isSpoofProviderEnabled()) {
-                        pifService.spoofProvider();
-                    }
-                    if (pifService.isSpoofSignatureEnabled()) {
-                        pifService.spoofSignature();
+            if (PlayIntegritySpoofService.isTargetProcess(data.processName)) {
+                PlayIntegritySpoofService pifService = PlayIntegritySpoofService.getInstance();
+                if (pifService.shouldSpoof(data.processName)) {
+                    pifService.spoofBuildFields(data.processName);
+                    if (pifService.isDroidGuard(data.processName)) {
+                        pifService.spoofProperties();
+                        if (pifService.isSpoofProviderEnabled()) {
+                            pifService.spoofProvider();
+                        }
+                        if (pifService.isSpoofSignatureEnabled()) {
+                            pifService.spoofSignature();
+                        }
                     }
                 }
-            }
-        } else if (PlayIntegritySpoofService.isPhotosPackage(data.appInfo.packageName)) {
-            PlayIntegritySpoofService pifService = PlayIntegritySpoofService.getInstance();
-            if (pifService.shouldSpoofPhotos(data.appInfo.packageName)) {
-                pifService.spoofPhotosProps();
+            } else if (PlayIntegritySpoofService.isPhotosPackage(data.appInfo.packageName)) {
+                PlayIntegritySpoofService pifService = PlayIntegritySpoofService.getInstance();
+                if (pifService.shouldSpoofPhotos(data.appInfo.packageName)) {
+                    pifService.spoofPhotosProps();
+                }
             }
         }
 
