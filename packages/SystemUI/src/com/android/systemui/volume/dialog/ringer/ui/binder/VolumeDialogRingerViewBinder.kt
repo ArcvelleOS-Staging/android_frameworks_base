@@ -509,7 +509,8 @@ constructor(
         val childCountDelta = childCount - count - 1
         when {
             childCountDelta > 0 -> {
-                removeViews(0, childCountDelta)
+                // Child 0 is the backdrop. Modes are bound in reverse order after it.
+                removeViews(1, childCountDelta)
             }
             childCountDelta < 0 -> {
                 val inflater = LayoutInflater.from(context)
