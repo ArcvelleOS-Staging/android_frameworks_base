@@ -20,12 +20,11 @@ import android.view.View
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.LocalContentColor
-import com.android.systemui.volume.dialog.sliders.ui.compose.InlineLevelTrack
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -46,6 +46,7 @@ import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.res.R
 import com.android.systemui.volume.dialog.domain.interactor.ExpandedAudioTileDetailsFeatureInteractor
 import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderScope
+import com.android.systemui.volume.dialog.sliders.ui.compose.InlineLevelTrack
 import com.android.systemui.volume.dialog.sliders.ui.compose.SliderTrack
 import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogOverscrollViewModel
 import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogSliderViewModel
@@ -212,7 +213,7 @@ private fun VolumeDialogSlider(
         },
         thumb = { sliderState, interactions ->
             if (isVolumeDialogVertical) {
-                Spacer(Modifier.size(36.dp, 0.dp))
+                Spacer(Modifier.size(dimensionResource(R.dimen.volume_inline_track_width), 0.dp))
             } else SliderDefaults.Thumb(
                 sliderState = sliderState,
                 interactionSource = interactions,
@@ -245,7 +246,7 @@ data class VolumeSliderDimensions(
     companion object {
         val Vertical =
             VolumeSliderDimensions(
-                iconSize = 20.dp,
+                iconSize = 22.dp,
                 thumbWidth = 52.dp,
                 thumbHeight = 4.dp,
                 trackSize = 40.dp,

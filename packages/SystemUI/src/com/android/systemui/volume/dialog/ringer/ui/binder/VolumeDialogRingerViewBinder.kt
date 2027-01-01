@@ -114,7 +114,7 @@ constructor(
         val ringerBackgroundView = view.requireViewById<View>(R.id.ringer_buttons_background)
         val drawerContainer = view.requireViewById<MotionLayout>(R.id.volume_ringer_drawer)
         val inline = view.findViewById<View>(R.id.inline_volume_expand) != null
-        val sliderRadius = view.resources.getDimensionPixelSize(R.dimen.volume_inline_width) / 2
+        val sliderRadius = view.resources.getDimensionPixelSize(R.dimen.volume_inline_slider_width) / 2
 
         val unselectedButtonUiModel = RingerButtonUiModel.getUnselectedButton(view.context)
         val selectedButtonUiModel = RingerButtonUiModel.getSelectedButton(view.context)
@@ -152,7 +152,14 @@ constructor(
         drawerContainer.setTransitionListener(ringerDrawerTransitionListener)
 
         volumeDialogBackgroundView.updateBackground()
-        if (inline) volumeDialogBackgroundView.applyCorners(sliderRadius, 0, 0f)
+        if (inline) {
+            volumeDialogBackgroundView.applyCorners(sliderRadius, 0, 0f)
+            VolumeBackdrop.update(
+                volumeDialogBackgroundView,
+                viewModel.showBlur && windowRootViewBlurInteractor.isBlurCurrentlySupported.value,
+                slider = true,
+            )
+        }
         ringerBackgroundView.updateBackground()
         launchTraced("VDRVB#addTouchableBounds") {
             dialogViewModel.addTouchableBounds(ringerBackgroundView)
@@ -169,7 +176,7 @@ constructor(
                         }
                     }
 
-                    volumeDialogBackgroundView.setIsBlurSupported(supported)
+                    VolumeBackdrop.update(volumeDialogBackgroundView, supported, slider = inline)
                     ringerBackgroundView.setIsBlurSupported(supported)
                 }
             }

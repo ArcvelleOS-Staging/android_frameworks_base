@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.dp
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.graphics.drawable.toBitmap
@@ -53,10 +54,10 @@ import com.android.systemui.volume.dialog.sliders.ui.compose.InlineLevelTrack
 import com.android.systemui.volume.dialog.ui.binder.ViewBinder
 import com.android.systemui.volume.dialog.ui.binder.VolumeBackdrop
 import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
-import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import com.android.systemui.volume.ui.compose.slider.AccessibilityParams
 import com.android.systemui.volume.ui.compose.slider.Haptics
 import com.android.systemui.volume.ui.compose.slider.Slider
+import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -65,7 +66,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-private const val APP_ICON_SIZE_DP = 24f
+private const val APP_ICON_SIZE_DP = 26f
 private const val APP_ICON_BITMAP_PX = 64
 
 /** Each shortcut owns its page. Tapping the selected shortcut returns to the main slider. */
@@ -217,9 +218,9 @@ constructor(
         val bottom = view.requireViewById<View>(R.id.volume_dialog_bottom_section_container)
         val shell = view.requireViewById<View>(R.id.volume_dialog_background)
         val controls = InlineVolumeControls(view, viewModel, provisioned)
-        val width = res.getDimensionPixelSize(R.dimen.volume_inline_width)
+        val width = res.getDimensionPixelSize(R.dimen.volume_inline_slider_width)
         val gap = res.getDimensionPixelSize(R.dimen.volume_inline_gap)
-        val inset = res.getDimensionPixelSize(R.dimen.volume_dialog_background_margin)
+        val inset = res.getDimensionPixelSize(R.dimen.volume_inline_track_inset)
         val reserve = width +
             2 * res.getDimensionPixelSize(R.dimen.volume_dialog_window_margin)
         fun slotCount(): Int {
@@ -237,7 +238,7 @@ constructor(
             blur.collect { supported ->
                 surfaces.forEach { VolumeBackdrop.update(it, supported) }
                 for (i in 0 until row.childCount) {
-                    VolumeBackdrop.update(row.getChildAt(i), supported)
+                    VolumeBackdrop.update(row.getChildAt(i), supported, slider = true)
                 }
             }
         }
@@ -283,7 +284,7 @@ constructor(
                     val params = LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT)
                     if (index != 0) params.marginStart = gap
                     row.addView(cell, params)
-                    VolumeBackdrop.install(cell, blur.value)
+                    VolumeBackdrop.install(cell, blur.value, slider = true)
                     val compose = ComposeView(context).apply { id = R.id.volume_dialog_slider }
                     cell.addView(compose, FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -497,12 +498,14 @@ private fun AppVolumeSlider(
         haptics = Haptics.Disabled,
         stepDistance = 0.05f,
         track = { sliderState ->
-            InlineLevelTrack(sliderState, true) {
+            InlineLevelTrack(sliderState, enabled = true, pinAppIcon = true) {
                 if (app.icon != null) appIcon()
                 else Text(app.label.take(1), color = LocalContentColor.current)
             }
         },
-        thumb = { _, _ -> Spacer(Modifier.size(36.dp, 0.dp)) },
+        thumb = { _, _ ->
+            Spacer(Modifier.size(dimensionResource(R.dimen.volume_inline_track_width), 0.dp))
+        },
         accessibilityParams = AccessibilityParams(contentDescription = app.label),
         modifier = Modifier.fillMaxSize(),
     )

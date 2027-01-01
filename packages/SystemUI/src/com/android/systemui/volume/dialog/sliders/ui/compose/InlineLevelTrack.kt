@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.android.systemui.volume.dialog.sliders.ui.compose
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -8,27 +10,33 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.dp
+import com.android.systemui.res.R
 
-/** Use a 36dp visual within the 48dp input surface. No synthetic minimum volume. */
+/** Keep app identities stationary while the fill reflects the current volume. */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun InlineLevelTrack(
     slider: SliderState,
     enabled: Boolean,
+    pinAppIcon: Boolean = false,
     icon: @Composable BoxScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -37,31 +45,53 @@ internal fun InlineLevelTrack(
         if (span > 0f && slider.value.isFinite()) {
             ((slider.value - slider.valueRange.start) / span).coerceIn(0f, 1f)
         } else 0f
+    val width = dimensionResource(R.dimen.volume_inline_track_width)
+    val inactive =
+        if (scheme.surface.luminance() < 0.5f) scheme.surfaceContainer
+        else scheme.surfaceContainerHighest
+    val active = if (enabled) scheme.primary
+        else scheme.onSurface.copy(alpha = 0.12f).compositeOver(inactive)
     BoxWithConstraints(
-        modifier = Modifier.width(36.dp).fillMaxHeight().clip(CircleShape),
+        modifier = Modifier.width(width).fillMaxHeight().clip(CircleShape).background(inactive),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val diameter = minOf(maxHeight, maxWidth)
-        // Arc reverses the vertical input axis. Up is louder and the fill grows from the bottom.
         val fill = maxHeight * level
-        val rest = maxHeight - fill
-        val halfGap = minOf(1.5.dp, fill / 2f, rest / 2f)
-        val active = if (enabled) scheme.primary else scheme.onSurface.copy(alpha = 0.12f)
-        val inactive = scheme.surfaceContainerHighest
         if (fill > 0.dp) {
-            Box(
-                Modifier.fillMaxWidth().height(fill - halfGap)
-                    .background(active, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-            )
+            Box(Modifier.fillMaxWidth().height(fill).background(active, CircleShape))
         }
-        if (rest > 0.dp) {
-            Box(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(rest - halfGap)
-                    .background(inactive, RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+
+        if (pinAppIcon) {
+            // Animate only the backing as the fill reaches the icon. The audio level,
+            // hit target and identity of the app stay independent of the animation.
+            val contact = animateFloatAsState(
+                targetValue = if (fill > 0.dp && maxHeight - fill < diameter) 1f else 0f,
+                animationSpec = tween(150),
+                label = "appVolumeIconBackdrop",
             )
+            CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
+                Box(
+                    modifier = Modifier.align(Alignment.TopCenter).size(diameter).drawBehind {
+                        val radius = (13.dp.toPx() + 3.dp.toPx() * contact.value)
+                            .coerceAtMost(size.minDimension / 2f)
+                        drawCircle(inactive, radius)
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier.size(minOf(28.dp, diameter)),
+                        contentAlignment = Alignment.Center,
+                        content = icon,
+                    )
+                }
+            }
+            return@BoxWithConstraints
         }
-        // Keep the glyph legible while the level passes through its bounds.
-        val onFill = rest <= 0.dp
+
+        // Never inflate a quiet stream just to fit its icon. Give the glyph a small
+        // opaque backing only while the edge of the fill passes underneath it.
+        val onFill = fill >= diameter
+        val glyph = minOf(28.dp, diameter)
         val tint = when {
             !enabled -> scheme.onSurface.copy(alpha = 0.38f)
             onFill -> scheme.onPrimary
@@ -69,12 +99,15 @@ internal fun InlineLevelTrack(
         }
         CompositionLocalProvider(LocalContentColor provides tint) {
             Box(
-                Modifier.align(Alignment.TopCenter).size(diameter),
+                Modifier.align(Alignment.TopCenter)
+                    .offset(y = maxHeight - maxOf(fill, diameter))
+                    .size(diameter),
                 contentAlignment = Alignment.Center,
             ) {
-                val plate = if (!onFill && rest - halfGap < diameter) Modifier.background(inactive, CircleShape)
+                val plate =
+                    if (!onFill && fill > 0.dp) Modifier.background(inactive, CircleShape)
                     else Modifier
-                Box(plate.size(minOf(30.dp, diameter)), contentAlignment = Alignment.Center, content = icon)
+                Box(plate.size(glyph), contentAlignment = Alignment.Center, content = icon)
             }
         }
     }

@@ -30,14 +30,15 @@ internal object VolumeBackdrop {
     }
 
     /** Install once per holder, including holders created after the app or page changes. */
-    fun install(view: View, supported: Boolean) {
-        val radius = view.resources.getDimension(R.dimen.volume_inline_width) / 2f
+    fun install(view: View, supported: Boolean, slider: Boolean = false) {
+        val width = if (slider) R.dimen.volume_inline_slider_width else R.dimen.volume_inline_width
+        val radius = view.resources.getDimension(width) / 2f
         view.background = GradientDrawable().apply { cornerRadius = radius }
-        update(view, supported)
+        update(view, supported, slider)
     }
 
     /** Reuse the ringer binder's existing corner animations and layer ordering. */
-    fun update(view: View, supported: Boolean) {
+    fun update(view: View, supported: Boolean, slider: Boolean = false) {
         val canBlur = supported && view.isHardwareAccelerated &&
             BlurUtils.isVolumeAndPowerBlurEnabled() && BlurUtils.supportsBlursOnWindows()
         // The window may have been created while blur was temporarily unavailable.
@@ -58,12 +59,16 @@ internal object VolumeBackdrop {
         val surface = ColorUtils.setAlphaComponent(
             view.context.getColor(com.android.internal.R.color.materialColorSurface), 255
         )
-        val color =
-            if (canBlur && blur != null) {
-                tint(surface, view.context.getColor(com.android.internal.R.color.materialColorPrimary))
-            } else {
-                surface
-            }
+        // Sliders have an opaque track under every glyph. Only their outer rim
+        // can use a lighter tint. Buttons still need contrast against any wallpaper.
+        val color = when {
+            !canBlur || blur == null -> surface
+            slider -> ColorUtils.setAlphaComponent(surface, 92)
+            else -> tint(
+                surface,
+                view.context.getColor(com.android.internal.R.color.materialColorPrimary),
+            )
+        }
         blur?.setBlurRadius(
             if (Color.alpha(color) == 255) 0
             else view.resources.getDimensionPixelSize(R.dimen.volume_inline_blur)
