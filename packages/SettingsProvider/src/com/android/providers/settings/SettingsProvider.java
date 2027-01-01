@@ -674,6 +674,7 @@ public class SettingsProvider extends ContentProvider {
         "mock_location",
         "default_input_method",
         "enabled_input_methods",
+        "debug_package",
     };
 
     private static final Set<String> SPOOF_PROTECTED_CALLERS = Set.of(
@@ -713,6 +714,24 @@ public class SettingsProvider extends ContentProvider {
         return HideDeveloperStatusUtils.isPackageHidden(hiddenApps, callingPackage);
     }
 
+    private String getFilteredDebugPackageValue(
+            ObscuraManager obscuraManager, String callingPackage, int userId) {
+        if (obscuraManager == null || callingPackage == null) return null;
+        final String debugPkg;
+        final int owningUserId = resolveOwningUserIdForSecureSetting(userId, "debug_package");
+        synchronized (mLock) {
+            final Setting setting = mSettingsRegistry.getSettingLocked(
+                    SETTINGS_TYPE_SECURE, owningUserId, Context.DEVICE_ID_DEFAULT,
+                    "debug_package");
+            debugPkg = (setting == null || setting.isNull()) ? null : setting.getValue();
+        }
+        if (debugPkg != null && !debugPkg.isEmpty()
+                && obscuraManager.shouldHidePackageFromCaller(callingPackage, debugPkg)) {
+            return "";
+        }
+        return null;
+    }
+
     private String getSpoofedValue(int settingsType, String name, int userId) {
         if (name == null || settingsType == -1) return null;
         if (settingsType == SETTINGS_TYPE_GLOBAL) {
@@ -738,6 +757,7 @@ public class SettingsProvider extends ContentProvider {
                 case "mock_location":
                 case "default_input_method":
                 case "enabled_input_methods":
+                case "debug_package":
                     break;
                 default:
                     return null;
@@ -756,6 +776,9 @@ public class SettingsProvider extends ContentProvider {
             ObscuraManager obscuraManager =
                     getContext().getSystemService(ObscuraManager.class);
             if (obscuraManager != null) {
+                if (settingsType == SETTINGS_TYPE_SECURE && "debug_package".equals(name)) {
+                    return getFilteredDebugPackageValue(obscuraManager, callingPackage, userId);
+                }
                 return obscuraManager.getSpoofedSettingForUser(
                         callingPackage, name, userId);
             }
@@ -785,8 +808,9 @@ public class SettingsProvider extends ContentProvider {
                 if (spoofedValues != null && spoofedValues.containsKey(key)) {
                     continue;
                 }
-                String value = obscuraManager.getSpoofedSettingForUser(
-                        callingPackage, key, userId);
+                String value = (keys == SECURE_SPOOF_KEYS && "debug_package".equals(key))
+                        ? getFilteredDebugPackageValue(obscuraManager, callingPackage, userId)
+                        : obscuraManager.getSpoofedSettingForUser(callingPackage, key, userId);
                 if (value != null) {
                     if (spoofedValues == null) {
                         spoofedValues = new HashMap<>();
