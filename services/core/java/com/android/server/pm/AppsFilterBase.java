@@ -292,7 +292,9 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
                 }
                 final int existingUid = UserHandle.getUid(userId, existingAppId);
                 if (!shouldFilterApplication(snapshot, existingUid, existingSetting, setting,
-                        userId)) {
+                        userId)
+                        && !((Computer) snapshot).shouldHideFromCaller(
+                                existingUid, setting.getPackageName())) {
                     if (buffer == null) {
                         buffer = new int[appIds.length];
                     }
