@@ -56,15 +56,16 @@ interface VolumeDialogModule {
             listOf(
                 object : ViewBinder {
                     override fun CoroutineScope.bind(view: View) {
-                        // The horizontal layout has neither the app button nor vertical controls.
-                        val binder: ViewBinder =
-                            if (view.findViewById<View>(R.id.inline_volume_expand) != null) {
-                                appVolumeButtonViewBinder
-                            } else {
-                                slidersViewBinder
-                            }
                         val scope = this
-                        with(binder) { scope.bind(view) }
+                        if (view.findViewById<View>(R.id.inline_volume_expand) != null) {
+                            with(appVolumeButtonViewBinder) { scope.bind(view) }
+                        } else {
+                            with(slidersViewBinder) { scope.bind(view) }
+                            // The horizontal audio details layout has no app volume controls.
+                            if (view.findViewById<View>(R.id.volume_classic_app_sliders) != null) {
+                                with(appVolumeButtonViewBinder) { scope.bindClassic(view) }
+                            }
+                        }
                     }
                 },
                 ringerViewBinder,

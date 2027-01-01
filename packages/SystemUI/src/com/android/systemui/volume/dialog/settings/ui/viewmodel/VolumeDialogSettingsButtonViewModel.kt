@@ -165,8 +165,8 @@ constructor(
         }
     }
 
-    fun onButtonClicked() {
-        interactor.onButtonClicked()
+    fun onButtonClicked(classic: Boolean = false) {
+        interactor.onButtonClicked(classic)
         if (interactor.isExpandedAudioTileDetailsEnabled()) {
             detailsViewModel.onVolumeSettingsButtonClicked(audioDetailsViewModelFactory.create())
         }

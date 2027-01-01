@@ -69,7 +69,7 @@ constructor(
     private val hapticsViewModelFactory: SliderHapticsViewModel.Factory,
     private val expandedAudioTileDetailsFeatureInteractor: ExpandedAudioTileDetailsFeatureInteractor,
 ) {
-    fun bind(view: View) {
+    fun bind(view: View, useInlineTrack: Boolean = false) {
         // Use horizontal volume dialog if the audio tile details view is enabled
         val isVolumeDialogVertical = !expandedAudioTileDetailsFeatureInteractor.isEnabled()
         val sliderComposeViewId =
@@ -87,6 +87,7 @@ constructor(
                         overscrollViewModel = overscrollViewModel,
                         hapticsViewModelFactory = hapticsViewModelFactory,
                         isVolumeDialogVertical = isVolumeDialogVertical,
+                        useInlineTrack = useInlineTrack,
                     )
                 }
             }
@@ -101,12 +102,13 @@ private fun VolumeDialogSlider(
     overscrollViewModel: VolumeDialogOverscrollViewModel,
     hapticsViewModelFactory: SliderHapticsViewModel.Factory,
     isVolumeDialogVertical: Boolean,
+    useInlineTrack: Boolean,
     modifier: Modifier = Modifier,
     dimensions: VolumeSliderDimensions =
-        if (isVolumeDialogVertical) {
-            VolumeSliderDimensions.Vertical
-        } else {
-            VolumeSliderDimensions.Horizontal
+        when {
+            useInlineTrack -> VolumeSliderDimensions.Inline
+            isVolumeDialogVertical -> VolumeSliderDimensions.Vertical
+            else -> VolumeSliderDimensions.Horizontal
         },
 ) {
     val colors =
@@ -171,7 +173,7 @@ private fun VolumeDialogSlider(
             ),
         stepDistance = 1f,
         track = { sliderState ->
-            if (isVolumeDialogVertical) {
+            if (useInlineTrack) {
                 InlineLevelTrack(sliderState, !sliderStateModel.isDisabled) {
                     Icon(
                         icon = sliderStateModel.icon,
@@ -212,7 +214,7 @@ private fun VolumeDialogSlider(
             )
         },
         thumb = { sliderState, interactions ->
-            if (isVolumeDialogVertical) {
+            if (useInlineTrack) {
                 Spacer(Modifier.size(dimensionResource(R.dimen.volume_inline_track_width), 0.dp))
             } else SliderDefaults.Thumb(
                 sliderState = sliderState,
@@ -246,11 +248,13 @@ data class VolumeSliderDimensions(
     companion object {
         val Vertical =
             VolumeSliderDimensions(
-                iconSize = 22.dp,
+                iconSize = 20.dp,
                 thumbWidth = 52.dp,
                 thumbHeight = 4.dp,
                 trackSize = 40.dp,
             )
+
+        val Inline = Vertical.copy(iconSize = 22.dp)
 
         val Horizontal =
             VolumeSliderDimensions(

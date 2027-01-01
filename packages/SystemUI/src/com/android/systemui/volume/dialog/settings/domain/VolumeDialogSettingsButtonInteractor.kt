@@ -29,6 +29,7 @@ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
 import com.android.systemui.volume.dialog.domain.interactor.ExpandedAudioTileDetailsFeatureInteractor
 import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogVisibilityInteractor
 import com.android.systemui.volume.dialog.shared.model.VolumeDialogVisibilityModel
+import com.android.systemui.volume.panel.domain.interactor.VolumePanelGlobalStateInteractor
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -44,6 +45,7 @@ constructor(
     @VolumeDialog private val coroutineScope: CoroutineScope,
     private val deviceProvisionedController: DeviceProvisionedController,
     private val activityStarter: ActivityStarter,
+    private val volumePanel: VolumePanelGlobalStateInteractor,
     private val visibilityInteractor: VolumeDialogVisibilityInteractor,
     private val shadeInteractor: ShadeInteractor,
     private val expandedAudioTileDetailsFeatureInteractor: ExpandedAudioTileDetailsFeatureInteractor,
@@ -63,14 +65,18 @@ constructor(
         return expandedAudioTileDetailsFeatureInteractor.isEnabled()
     }
 
-    fun onButtonClicked() {
+    fun onButtonClicked(classic: Boolean = false) {
         if (isExpandedAudioTileDetailsEnabled()) {
             shadeInteractor.expandQuickSettingsShade(QS_SHADE_EXPAND_REASON)
         } else {
             if (!isVisible.value || !deviceProvisionedController.isCurrentUserSetup()) return
-            activityStarter.postStartActivityDismissingKeyguard(
-                Intent(Settings.ACTION_SOUND_SETTINGS), 0
-            )
+            if (classic) {
+                volumePanel.setVisible(true)
+            } else {
+                activityStarter.postStartActivityDismissingKeyguard(
+                    Intent(Settings.ACTION_SOUND_SETTINGS), 0
+                )
+            }
         }
         visibilityInteractor.dismissDialog(Events.DISMISS_REASON_SETTINGS_CLICKED)
     }

@@ -50,6 +50,7 @@ constructor(
             viewModel.icon.onEach { button.setImageDrawable(it) }.launchInTraced("VDSBVB#icon", this)
         }
 
-        button.setOnClickListener { viewModel.onButtonClicked() }
+        val classic = view.findViewById<View>(R.id.volume_classic_app_sliders) != null
+        button.setOnClickListener { viewModel.onButtonClicked(classic) }
     }
 }

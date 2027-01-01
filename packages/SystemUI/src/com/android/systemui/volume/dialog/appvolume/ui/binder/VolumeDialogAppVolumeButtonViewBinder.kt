@@ -1,6 +1,7 @@
 package com.android.systemui.volume.dialog.appvolume.ui.binder
 
 import android.media.AudioManager
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.graphics.drawable.toBitmap
@@ -50,13 +52,16 @@ import com.android.systemui.volume.dialog.domain.model.VolumeDialogEventModel
 import com.android.systemui.volume.dialog.shared.model.VolumeDialogStateModel
 import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderComponent
 import com.android.systemui.volume.dialog.sliders.domain.model.VolumeDialogSliderType
+import com.android.systemui.volume.dialog.sliders.ui.VolumeSliderDimensions
 import com.android.systemui.volume.dialog.sliders.ui.compose.InlineLevelTrack
+import com.android.systemui.volume.dialog.sliders.ui.compose.SliderTrack
 import com.android.systemui.volume.dialog.ui.binder.ViewBinder
 import com.android.systemui.volume.dialog.ui.binder.VolumeBackdrop
 import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
 import com.android.systemui.volume.ui.compose.slider.AccessibilityParams
 import com.android.systemui.volume.ui.compose.slider.Haptics
 import com.android.systemui.volume.ui.compose.slider.Slider
+import com.android.systemui.volume.ui.compose.slider.SliderIcon
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -208,6 +213,77 @@ constructor(
             else -> VolumeDialogSliderType.Stream(id)
         }
 
+    internal fun CoroutineScope.bindClassic(view: View) {
+        val button = view.requireViewById<ImageButton>(R.id.app_volume_icon)
+        val scroll = view.requireViewById<View>(R.id.volume_classic_app_scroll)
+        val row = view.requireViewById<LinearLayout>(R.id.volume_classic_app_sliders)
+        val inflater = LayoutInflater.from(view.context)
+        val models = linkedMapOf<String, MutableState<AppVolumeModel>>()
+        val blur = blurInteractor.isBlurCurrentlySupported
+        launch { dialogViewModel.addTouchableBounds(button, scroll) }
+        button.setOnClickListener {
+            if (viewModel.isDismissing || !provisioned.isCurrentUserSetup()) {
+                return@setOnClickListener
+            }
+            viewModel.onUserInteraction()
+            viewModel.onButtonClicked()
+        }
+        launch {
+            blur.collect { supported ->
+                for (i in 0 until row.childCount) {
+                    VolumeBackdrop.update(row.getChildAt(i), supported, slider = true)
+                }
+            }
+        }
+        launch {
+            combine(viewModel.activeAppVolumes, viewModel.isExpanded) { apps, expanded ->
+                apps to expanded
+            }.collect { (apps, expanded) ->
+                button.isVisible = apps.isNotEmpty() && provisioned.isCurrentUserSetup()
+                val visible = expanded && button.isVisible
+                button.isSelected = visible
+                button.contentDescription = view.context.getString(
+                    if (visible) R.string.volume_inline_less else R.string.volume_inline_apps
+                )
+                val shown = if (visible) apps else emptyList()
+                // Existing packages stay ordered by the interactor. Append only new players.
+                val packages = shown.map { it.packageName }.toSet()
+                val previous = models.keys.toList()
+                for (i in previous.indices.reversed()) {
+                    if (previous[i] !in packages) {
+                        row.removeViewAt(i)
+                        models.remove(previous[i])
+                    }
+                }
+                shown.forEach { app ->
+                    val pkg = app.packageName
+                    val current = models[pkg]
+                    if (current != null) {
+                        current.value = app
+                    } else {
+                        val model = mutableStateOf(app)
+                        models[pkg] = model
+                        val cell = inflater.inflate(R.layout.volume_dialog_slider_floating, row, false)
+                        cell.layoutParams.height = ViewGroup.LayoutParams.MATCH_PARENT
+                        row.addView(cell)
+                        VolumeBackdrop.update(cell, blur.value, slider = true)
+                        cell.requireViewById<ComposeView>(R.id.volume_dialog_slider).setContent {
+                            PlatformTheme {
+                                AppVolumeSlider(
+                                    app = model.value,
+                                    onVolumeChanged = { viewModel.setAppVolume(pkg, it) },
+                                    onInteraction = viewModel::onUserInteraction,
+                                    classic = true,
+                                )
+                            }
+                        }
+                    }
+                }
+                scroll.isVisible = visible
+            }
+        }
+    }
+
     override fun CoroutineScope.bind(view: View) {
         val host = view as ConstraintLayout
         val context = view.context
@@ -263,7 +339,7 @@ constructor(
 
         fun attach(id: Int, holder: View, moving: Array<View>): Job {
             val component = components.getOrPut(id) { factory.create(type(id)) }
-            component.sliderViewBinder().bind(holder)
+            component.sliderViewBinder().bind(holder, useInlineTrack = true)
             return launch {
                 with(component.overscrollViewBinder()) { bind(holder, moving) }
                 component.sliderViewModel().observeInlineVolumeGrace()
@@ -445,6 +521,7 @@ private fun AppVolumeSlider(
     app: AppVolumeModel,
     onVolumeChanged: (Float) -> Unit,
     onInteraction: () -> Unit,
+    classic: Boolean = false,
 ) {
     val colors =
         SliderDefaults.colors(
@@ -477,8 +554,10 @@ private fun AppVolumeSlider(
                 bitmap = bitmap,
                 contentDescription = null,
                 colorFilter = filter,
-                modifier = Modifier.size(APP_ICON_SIZE_DP.dp).clip(CircleShape),
+                modifier = Modifier.size(if (classic) 24.dp else APP_ICON_SIZE_DP.dp).clip(CircleShape),
             )
+        } else {
+            Text(app.label.take(1), color = LocalContentColor.current)
         }
     }
 
@@ -498,13 +577,37 @@ private fun AppVolumeSlider(
         haptics = Haptics.Disabled,
         stepDistance = 0.05f,
         track = { sliderState ->
-            InlineLevelTrack(sliderState, enabled = true, pinAppIcon = true) {
-                if (app.icon != null) appIcon()
-                else Text(app.label.take(1), color = LocalContentColor.current)
+            if (classic) {
+                SliderTrack(
+                    sliderState,
+                    colors = colors,
+                    isEnabled = true,
+                    isVertical = true,
+                    activeTrackEndIcon = { icons ->
+                        SliderIcon(icon = { appIcon() }, isVisible = !icons.isInactiveTrackEndIconVisible)
+                    },
+                    inactiveTrackEndIcon = { icons ->
+                        SliderIcon(icon = { appIcon() }, isVisible = icons.isInactiveTrackEndIconVisible)
+                    },
+                    trackSize = VolumeSliderDimensions.Vertical.trackSize,
+                )
+            } else {
+                InlineLevelTrack(sliderState, enabled = true, pinAppIcon = true) { appIcon() }
             }
         },
-        thumb = { _, _ ->
-            Spacer(Modifier.size(dimensionResource(R.dimen.volume_inline_track_width), 0.dp))
+        thumb = { sliderState, interactions ->
+            if (classic) {
+                val dimensions = VolumeSliderDimensions.Vertical
+                SliderDefaults.Thumb(
+                    sliderState = sliderState,
+                    interactionSource = interactions,
+                    enabled = true,
+                    colors = colors,
+                    thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
+                )
+            } else {
+                Spacer(Modifier.size(dimensionResource(R.dimen.volume_inline_track_width), 0.dp))
+            }
         },
         accessibilityParams = AccessibilityParams(contentDescription = app.label),
         modifier = Modifier.fillMaxSize(),

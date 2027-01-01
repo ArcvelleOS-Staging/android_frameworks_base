@@ -114,6 +114,12 @@ constructor(
         // Root view of the Volume Dialog.
         val root: ViewGroup = dialog.requireViewById(R.id.volume_dialog)
         val mainSliderContainer: View? = root.findViewById(R.id.volume_dialog_main_slider_container)
+        val clearance =
+            if (root.findViewById<View>(R.id.inline_volume_expand) != null) {
+                root.resources.getDimensionPixelSize(R.dimen.volume_inline_clearance)
+            } else {
+                0
+            }
         root.accessibilityDelegate = Accessibility(viewModel)
         root.setOnHoverListener { _, event ->
             viewModel.onHover(
@@ -164,11 +170,11 @@ constructor(
                         mainSliderContainer?.updateMargin(
                             top = maxOf(
                                 getSliderVerticalMargin() - view.paddingTop,
-                                view.resources.getDimensionPixelSize(R.dimen.volume_inline_clearance),
+                                clearance,
                             ),
                             bottom = maxOf(
                                 getSliderVerticalMargin() - view.paddingBottom,
-                                view.resources.getDimensionPixelSize(R.dimen.volume_inline_clearance),
+                                clearance,
                             ),
                         )
                     } else {

@@ -18,6 +18,8 @@ package com.android.systemui.volume.dialog
 
 import android.content.Context
 import android.os.Bundle
+import android.os.UserHandle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -105,7 +107,15 @@ constructor(
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (isVolumeDialogVertical) {
-            setContentView(R.layout.volume_dialog)
+            // Read once per opening. Keep the layout and its bindings together during a drag.
+            val inlineStyle =
+                Settings.System.getIntForUser(
+                    context.contentResolver,
+                    "volume_dialog_style",
+                    0,
+                    UserHandle.USER_CURRENT,
+                ) == 1
+            setContentView(if (inlineStyle) R.layout.volume_dialog else R.layout.volume_dialog_classic)
         } else {
             setContentView(R.layout.volume_dialog_horizontal)
         }

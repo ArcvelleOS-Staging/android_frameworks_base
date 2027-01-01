@@ -24,12 +24,14 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.LayoutRes
 import androidx.compose.ui.util.fastForEachIndexed
-import com.android.app.tracing.coroutines.launchInTraced
 import com.android.app.tracing.coroutines.launchTraced
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.res.R
 import com.android.systemui.util.children
+import com.android.systemui.volume.Events
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogCallbacksInteractor
+import com.android.systemui.volume.dialog.domain.model.VolumeDialogEventModel
 import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderComponent
 import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogSlidersViewModel
 import com.android.systemui.volume.dialog.ui.binder.ViewBinder
@@ -37,7 +39,9 @@ import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 
 @VolumeDialogScope
 class VolumeDialogSlidersViewBinder
@@ -46,6 +50,7 @@ constructor(
     private val viewModel: VolumeDialogSlidersViewModel,
     private val dialogViewModel: VolumeDialogViewModel,
     private val windowRootViewBlurInteractor: WindowRootViewBlurInteractor,
+    private val callbacks: VolumeDialogCallbacksInteractor,
 ) : ViewBinder {
 
     override fun CoroutineScope.bind(view: View) {
@@ -62,34 +67,49 @@ constructor(
             dialogViewModel.addTouchableBounds(mainSliderContainer, floatingSlidersContainer)
         }
 
-        viewModel.sliders
-            .onEach { uiModel ->
-                bindSlider(
-                    uiModel.sliderComponent,
-                    mainSliderContainer,
-                    arrayOf(mainSliderContainer, background, bottomSection, topSection),
-                )
+        // Scope overscroll, touch previews and key events to the currently bound streams.
+        launchTraced("VDSVB#sliders") {
+            viewModel.sliders.collectLatest { uiModel ->
+                coroutineScope {
+                    bindSlider(
+                        uiModel.sliderComponent,
+                        mainSliderContainer,
+                        arrayOf(mainSliderContainer, background, bottomSection, topSection),
+                    )
 
-                val floatingSliderViewBinders = uiModel.floatingSliderComponent
-                val floatingSliderViewLayoutId =
+                    val floatingSliderViewBinders = uiModel.floatingSliderComponent
+                    val floatingSliderViewLayoutId =
+                        if (viewModel.isVolumeDialogVertical) {
+                            R.layout.volume_dialog_slider_floating
+                        } else {
+                            R.layout.volume_dialog_slider_floating_horizontal
+                        }
+                    floatingSlidersContainer.ensureChildCount(
+                        viewLayoutId = floatingSliderViewLayoutId,
+                        count = floatingSliderViewBinders.size,
+                    )
+                    floatingSliderViewBinders.fastForEachIndexed { index, sliderComponent ->
+                        val sliderContainer = floatingSlidersContainer.getChildAt(index)
+                        if (viewModel.showBlur) {
+                            sliderContainer.updateBackground()
+                        }
+                        bindSlider(sliderComponent, sliderContainer, arrayOf(sliderContainer))
+                    }
                     if (viewModel.isVolumeDialogVertical) {
-                        R.layout.volume_dialog_slider_floating
-                    } else {
-                        R.layout.volume_dialog_slider_floating_horizontal
+                        callbacks.event.collect { event ->
+                            val keyShow = event is VolumeDialogEventModel.ShowRequested &&
+                                event.reason == Events.SHOW_REASON_VOLUME_CHANGED
+                            if (keyShow || event is VolumeDialogEventModel.VolumeChangedFromKey) {
+                                uiModel.sliderComponent.sliderViewModel().onInlineVolumeKey()
+                                floatingSliderViewBinders.forEach {
+                                    it.sliderViewModel().onInlineVolumeKey()
+                                }
+                            }
+                        }
                     }
-                floatingSlidersContainer.ensureChildCount(
-                    viewLayoutId = floatingSliderViewLayoutId,
-                    count = floatingSliderViewBinders.size,
-                )
-                floatingSliderViewBinders.fastForEachIndexed { index, sliderComponent ->
-                    val sliderContainer = floatingSlidersContainer.getChildAt(index)
-                    if (viewModel.showBlur) {
-                        sliderContainer.updateBackground()
-                    }
-                    bindSlider(sliderComponent, sliderContainer, arrayOf(sliderContainer))
                 }
             }
-            .launchInTraced("VDSVB#sliders", this)
+        }
 
         if (viewModel.showBlur) {
             launchTraced("VDSVB#isBlurCurrentlySupported") {
@@ -145,7 +165,12 @@ constructor(
         sliderContainer: View,
         viewsToAnimate: Array<View>,
     ) {
-        with(component.sliderViewBinder()) { bind(sliderContainer) }
+        component.sliderViewBinder().bind(sliderContainer)
+        if (viewModel.isVolumeDialogVertical) {
+            launchTraced("VDSVB#touchGrace") {
+                component.sliderViewModel().observeInlineVolumeGrace()
+            }
+        }
         with(component.overscrollViewBinder()) { bind(sliderContainer, viewsToAnimate) }
     }
 }
