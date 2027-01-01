@@ -51,6 +51,7 @@ import android.app.Person;
 import android.app.RemoteInput;
 import android.app.RemoteInputHistoryItem;
 import android.content.Context;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Parcelable;
@@ -68,8 +69,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.internal.graphics.ColorUtils;
 import com.android.internal.util.ArrayUtils;
 import com.android.internal.util.ContrastColorUtil;
+import com.android.systemui.shade.ui.ShadeColors;
 import com.android.systemui.statusbar.InflationTask;
 import com.android.systemui.statusbar.notification.NmSummarizationAllFlag;
 import com.android.systemui.statusbar.notification.collection.NotifCollection.CancellationReason;
@@ -167,6 +170,7 @@ public final class NotificationEntry extends ListEntry {
 
     private int mCachedContrastColor = COLOR_INVALID;
     private int mCachedContrastColorIsFor = COLOR_INVALID;
+    private int mCachedContrastBackground;
     private InflationTask mRunningTask = null;
     public CharSequence remoteInputTextWhenReset;
     public long lastRemoteInputSent = NOT_LAUNCHED_YET;
@@ -634,11 +638,17 @@ public final class NotificationEntry extends ListEntry {
             int backgroundColor) {
         int rawColor = isLowPriority ? Notification.COLOR_DEFAULT :
                 mSbn.getNotification().color;
-        if (mCachedContrastColorIsFor == rawColor && mCachedContrastColor != COLOR_INVALID) {
+        // Resolve contrast against the visible surface without changing row transparency.
+        final int background = Color.alpha(backgroundColor) == 255 ? backgroundColor
+                : ColorUtils.compositeColors(backgroundColor,
+                        ShadeColors.opaqueNotificationBackground(context) | 0xff000000);
+        if (mCachedContrastColorIsFor == rawColor && mCachedContrastBackground == background
+                && mCachedContrastColor != COLOR_INVALID) {
             return mCachedContrastColor;
         }
         final int contrasted = ContrastColorUtil.resolveContrastColor(context, rawColor,
-                backgroundColor);
+                background, ContrastColorUtil.isColorDark(background));
+        mCachedContrastBackground = background;
         mCachedContrastColorIsFor = rawColor;
         mCachedContrastColor = contrasted;
         return mCachedContrastColor;
