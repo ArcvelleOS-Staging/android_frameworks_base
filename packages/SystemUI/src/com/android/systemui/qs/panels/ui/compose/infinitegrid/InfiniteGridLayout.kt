@@ -182,8 +182,16 @@ constructor(
             if (hasMore) {
                 AnimatedVisibility(
                     visible = expanded == true,
-                    enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(260)),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = tween(210)),
+                    enter =
+                        expandVertically(
+                            expandFrom = Alignment.Top,
+                            animationSpec = tween(TILE_EXPANSION_DURATION_MS),
+                        ),
+                    exit =
+                        shrinkVertically(
+                            shrinkTowards = Alignment.Top,
+                            animationSpec = tween(TILE_EXPANSION_DURATION_MS),
+                        ),
                 ) {
                     Column {
                         Spacer(Modifier.height(rowSpacing))
@@ -298,5 +306,9 @@ constructor(
                 }
             }
         }
+    }
+
+    companion object {
+        const val TILE_EXPANSION_DURATION_MS = 260
     }
 }

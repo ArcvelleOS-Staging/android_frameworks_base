@@ -393,7 +393,7 @@ private fun TileExpansionControl(
 ) {
     val angle by animateFloatAsState(
         targetValue = if (folded) 0f else 180f,
-        animationSpec = tween(180),
+        animationSpec = tween(InfiniteGridLayout.TILE_EXPANSION_DURATION_MS),
         label = "QuickSettingsTileDisclosure",
     )
     val colors = MaterialTheme.colorScheme
@@ -600,16 +600,32 @@ private fun ContentScope.QuickSettingsLayout(
                             },
                     ) { hasMore ->
                         if (hasMore) {
-                            // Follow the grid as it shrinks. Reopening cancels the scroll.
-                            LaunchedEffect(expanded) {
-                                if (!expanded && scroll.value > 0) {
-                                    scroll.animateScrollTo(0, animationSpec = tween(210))
+                            var returningToTop by remember(options.userId, layout, scroll) {
+                                mutableStateOf(false)
+                            }
+                            // Keep the scroll range stable until the first row is back in view.
+                            // A new drag or a second tap cancels the pending collapse.
+                            if (returningToTop) {
+                                LaunchedEffect(options.userId, layout, scroll) {
+                                    try {
+                                        scroll.animateScrollTo(0, animationSpec = tween(160))
+                                        if (returningToTop && scroll.value == 0) expanded = false
+                                    } finally {
+                                        returningToTop = false
+                                    }
                                 }
                             }
                             TileExpansionControl(
                                 folded = !expanded,
                                 isTransparencyEnabled = isTransparencyEnabled,
-                            ) { expanded = !expanded }
+                            ) {
+                                when {
+                                    returningToTop -> returningToTop = false
+                                    !expanded -> expanded = true
+                                    scroll.value == 0 && !scroll.isScrollInProgress -> expanded = false
+                                    else -> returningToTop = true
+                                }
+                            }
                         }
                         if (bottomSlider != null) {
                             if (hasMore) {
