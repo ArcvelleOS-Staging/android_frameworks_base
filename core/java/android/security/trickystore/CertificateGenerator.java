@@ -173,12 +173,21 @@ public final class CertificateGenerator {
             Log.e(TAG, "Invalid key pair or unsupported requested algorithm");
             return null;
         }
-        KeyBoxManager keyboxManager = TrickyStoreService.getInstance().getKeyBoxManager();
         String algorithm = params.algorithm == 3 ? "EC" : "RSA";
         if (!algorithm.equalsIgnoreCase(keyPair.getPublic().getAlgorithm())) {
             Log.e(TAG, "Requested algorithm differs from generated key material");
             return null;
         }
+        if (params.attestationChallenge == null) {
+            try {
+                X509Certificate leaf = buildSelfSignedCertificate(keyPair, params, algorithm);
+                return Collections.singletonList(leaf);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to generate non-attested certificate", e);
+                return null;
+            }
+        }
+        KeyBoxManager keyboxManager = TrickyStoreService.getInstance().getKeyBoxManager();
         KeyBoxManager.KeyBox keybox = keyboxManager.getKeybox(algorithm);
         if (keybox == null) {
             // An X.509 issuer's key algorithm need not match the subject's key type.
@@ -206,6 +215,41 @@ public final class CertificateGenerator {
             Log.e(TAG, "Failed to generate certificate chain", e);
             return null;
         }
+    }
+
+    private static X509Certificate buildSelfSignedCertificate(
+            KeyPair keyPair,
+            KeyGenParameters params,
+            String algorithm) throws Exception {
+        BigInteger serial = params.certificateSerial != null
+                ? params.certificateSerial : generateRandomSerial();
+        Date notBefore = params.certificateNotBefore != null
+                ? params.certificateNotBefore : new Date();
+        Date notAfter = params.certificateNotAfter != null
+                ? params.certificateNotAfter : new Date(notBefore.getTime() + 365L * 24 * 60 * 60 * 1000);
+        X500Name subject = params.certificateSubject != null
+                ? X500Name.getInstance(params.certificateSubject.getEncoded())
+                : new X500Name("CN=Android Keystore Key");
+        SubjectPublicKeyInfo publicKeyInfo = SubjectPublicKeyInfo.getInstance(
+                keyPair.getPublic().getEncoded());
+
+        X509v3CertificateBuilder builder = new X509v3CertificateBuilder(
+                subject, serial, notBefore, notAfter, subject, publicKeyInfo);
+        int keyUsage = keyUsageFromPurposes(params.purpose);
+        if (keyUsage != 0) {
+            builder.addExtension(Extension.keyUsage, true, new KeyUsage(keyUsage));
+        }
+
+        String sigAlg = "EC".equalsIgnoreCase(algorithm) ? "SHA256withECDSA" : "SHA256withRSA";
+        JcaContentSignerBuilder signerBuilder = new JcaContentSignerBuilder(sigAlg);
+        if ("EC".equalsIgnoreCase(algorithm)) {
+            signerBuilder.setProvider(BC_PROVIDER);
+        }
+        ContentSigner signer = signerBuilder.build(keyPair.getPrivate());
+        X509CertificateHolder holder = builder.build(signer);
+        CertificateFactory certFactory = CertificateFactory.getInstance("X.509");
+        return (X509Certificate) certFactory.generateCertificate(
+                new ByteArrayInputStream(holder.getEncoded()));
     }
 
     private static X509Certificate buildCertificate(
