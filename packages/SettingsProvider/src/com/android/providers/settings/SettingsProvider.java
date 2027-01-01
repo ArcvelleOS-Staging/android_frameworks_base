@@ -133,6 +133,7 @@ import com.android.internal.display.BrightnessUtils;
 import com.android.internal.display.RefreshRateSettingsUtils;
 import com.android.internal.os.BackgroundThread;
 import com.android.internal.util.FrameworkStatsLog;
+import com.android.internal.util.HideDeveloperStatusUtils;
 import com.android.providers.settings.SettingsState.Setting;
 
 import com.google.android.collect.Sets;
@@ -693,6 +694,20 @@ public class SettingsProvider extends ContentProvider {
         return callingPackage;
     }
 
+    private boolean isDevStatusHiddenForCaller(String callingPackage, int userId) {
+        if (callingPackage == null) return false;
+        final String hiddenApps;
+        final int owningUserId = resolveOwningUserIdForSecureSetting(
+                userId, Settings.Secure.HIDE_DEVELOPER_STATUS);
+        synchronized (mLock) {
+            final Setting setting = mSettingsRegistry.getSettingLocked(
+                    SETTINGS_TYPE_SECURE, owningUserId, Context.DEVICE_ID_DEFAULT,
+                    Settings.Secure.HIDE_DEVELOPER_STATUS);
+            hiddenApps = (setting == null || setting.isNull()) ? null : setting.getValue();
+        }
+        return HideDeveloperStatusUtils.isPackageHidden(hiddenApps, callingPackage);
+    }
+
     private String getSpoofedValue(int settingsType, String name, int userId) {
         if (name == null || settingsType == -1) return null;
         if (settingsType == SETTINGS_TYPE_GLOBAL) {
@@ -722,6 +737,11 @@ public class SettingsProvider extends ContentProvider {
         }
         String callingPackage = getSpoofableCallingPackage();
         if (callingPackage == null) return null;
+        if (settingsType == SETTINGS_TYPE_GLOBAL
+                && HideDeveloperStatusUtils.isTargetSetting(name)
+                && isDevStatusHiddenForCaller(callingPackage, userId)) {
+            return "0";
+        }
         try {
             ObscuraManager obscuraManager =
                     getContext().getSystemService(ObscuraManager.class);
@@ -737,11 +757,24 @@ public class SettingsProvider extends ContentProvider {
         String callingPackage = getSpoofableCallingPackage();
         if (callingPackage == null) return null;
         Map<String, String> spoofedValues = null;
+        final boolean hideDevStatus = keys == GLOBAL_SPOOF_KEYS
+                && isDevStatusHiddenForCaller(callingPackage, userId);
+        if (hideDevStatus) {
+            spoofedValues = new HashMap<>();
+            for (String key : keys) {
+                if (HideDeveloperStatusUtils.isTargetSetting(key)) {
+                    spoofedValues.put(key, "0");
+                }
+            }
+        }
         try {
             ObscuraManager obscuraManager =
                     getContext().getSystemService(ObscuraManager.class);
-            if (obscuraManager == null) return null;
+            if (obscuraManager == null) return spoofedValues;
             for (String key : keys) {
+                if (spoofedValues != null && spoofedValues.containsKey(key)) {
+                    continue;
+                }
                 String value = obscuraManager.getSpoofedSettingForUser(
                         callingPackage, key, userId);
                 if (value != null) {

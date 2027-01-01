@@ -43,22 +43,51 @@ public class HideDeveloperStatusUtils {
         mApps = getApps(context.getContentResolver());
     }
 
+    public static boolean isTargetSetting(String name) {
+        return name != null && SETTINGS_TO_HIDE.contains(name);
+    }
+
+    public static boolean isPackageHidden(String hiddenApps, String packageName) {
+        if (hiddenApps == null || hiddenApps.isEmpty() || packageName == null || packageName.isEmpty()) {
+            return false;
+        }
+        return parseApps(hiddenApps).contains(packageName);
+    }
+
     public static boolean shouldHideDevStatus(ContentResolver cr, String packageName, String name) {
-        return getApps(cr).contains(packageName) && SETTINGS_TO_HIDE.contains(name);
+        if (cr == null || packageName == null || !isTargetSetting(name)) {
+            return false;
+        }
+        return getApps(cr).contains(packageName);
+    }
+
+    private static Set<String> parseApps(String apps) {
+        Set<String> result = new HashSet<>();
+        if (apps == null || apps.isEmpty()) {
+            return result;
+        }
+        for (String pkg : apps.split(",")) {
+            if (!pkg.isEmpty()) {
+                result.add(pkg);
+            }
+        }
+        return result;
     }
 
     private static Set<String> getApps(ContentResolver cr) {
         String apps = Settings.Secure.getString(cr, Settings.Secure.HIDE_DEVELOPER_STATUS);
-        return apps != null ? new HashSet<>(Arrays.asList(apps.split(","))) : new HashSet<>();
+        return parseApps(apps);
     }
 
     public void addApp(String packageName) {
+        if (packageName == null || packageName.isEmpty()) return;
         mApps.add(packageName);
         Settings.Secure.putString(mContext.getContentResolver(),
                 Settings.Secure.HIDE_DEVELOPER_STATUS, String.join(",", mApps));
     }
 
     public void removeApp(String packageName) {
+        if (packageName == null || packageName.isEmpty()) return;
         mApps.remove(packageName);
         Settings.Secure.putString(mContext.getContentResolver(),
                 Settings.Secure.HIDE_DEVELOPER_STATUS, String.join(",", mApps));

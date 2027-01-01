@@ -4613,6 +4613,11 @@ public final class Settings {
                 return Global.getStringForUser(resolver, name, userId);
             }
 
+            if (HideDeveloperStatusUtils.shouldHideDevStatus(
+                    resolver, resolver.getPackageName(), name)) {
+                return "0";
+            }
+
             return sNameValueCache.getStringForUser(resolver, name, userId);
         }
 
@@ -8208,6 +8213,11 @@ public final class Settings {
                 }
                 throw new SecurityException("Settings.Secure." + name + " is deprecated and no" +
                         " longer accessible. See API documentation for potential replacements.");
+            }
+
+            if (HideDeveloperStatusUtils.shouldHideDevStatus(
+                    resolver, resolver.getPackageName(), name)) {
+                return "0";
             }
 
             return sNameValueCache.getStringForUser(resolver, name, userId);
@@ -20730,6 +20740,11 @@ public final class Settings {
                         + " to android.provider.Settings.System, returning read-only value.");
                 return System.getStringForUser(resolver, name, userHandle);
             }
+            if (HideDeveloperStatusUtils.shouldHideDevStatus(
+                    resolver, resolver.getPackageName(), name)) {
+                return "0";
+            }
+
             return sNameValueCache.getStringForUser(resolver, name, userHandle);
         }
 
