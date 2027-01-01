@@ -22,6 +22,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -383,12 +386,22 @@ private fun Modifier.pullForAllTiles(
 }
 
 @Composable
-private fun TileExpansionControl(folded: Boolean, onClick: () -> Unit) {
+private fun TileExpansionControl(
+    folded: Boolean,
+    isTransparencyEnabled: Boolean,
+    onClick: () -> Unit,
+) {
     val angle by animateFloatAsState(
         targetValue = if (folded) 0f else 180f,
         animationSpec = tween(180),
         label = "QuickSettingsTileDisclosure",
     )
+    val colors = MaterialTheme.colorScheme
+    val foreground = colors.onSurface
+    // Limit wallpaper bleed without adding another blur layer.
+    val fill =
+        if (isTransparencyEnabled) colors.surface.copy(alpha = 0.24f)
+        else foreground.copy(alpha = 0.04f)
     val state = stringResource(
         if (folded) R.string.qs_tile_preview_collapsed else R.string.qs_tile_preview_expanded
     )
@@ -403,8 +416,13 @@ private fun TileExpansionControl(folded: Boolean, onClick: () -> Unit) {
                     stringResource(
                         if (folded) R.string.qs_show_all_tiles else R.string.qs_show_fewer_tiles
                     ),
-                modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = angle },
-                tint = MaterialTheme.colorScheme.onSurface,
+                modifier =
+                    Modifier.size(32.dp)
+                        .background(fill, CircleShape)
+                        .border(1.dp, foreground.copy(alpha = 0.43f), CircleShape)
+                        .padding(4.dp)
+                        .graphicsLayer { rotationZ = angle },
+                tint = foreground,
             )
         }
     }
@@ -588,7 +606,10 @@ private fun ContentScope.QuickSettingsLayout(
                                     scroll.animateScrollTo(0, animationSpec = tween(210))
                                 }
                             }
-                            TileExpansionControl(folded = !expanded) { expanded = !expanded }
+                            TileExpansionControl(
+                                folded = !expanded,
+                                isTransparencyEnabled = isTransparencyEnabled,
+                            ) { expanded = !expanded }
                         }
                         if (bottomSlider != null) {
                             if (hasMore) {
