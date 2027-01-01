@@ -3083,6 +3083,18 @@ public class ComputerEngine implements Computer {
 
     // NOTE: Can't remove without a major refactor. Keep around for now.
     public final int checkUidPermission(String permName, int uid) {
+        final int callingUid = Binder.getCallingUid();
+        if (UserHandle.getAppId(callingUid) >= Process.FIRST_APPLICATION_UID
+                && UserHandle.getAppId(uid) >= Process.FIRST_APPLICATION_UID
+                && UserHandle.getAppId(callingUid) != UserHandle.getAppId(uid)) {
+            if (isUidHiddenFromCaller(callingUid, uid)) {
+                return PackageManager.PERMISSION_DENIED;
+            }
+            final String[] visiblePackages = getPackagesForUidInternal(uid, callingUid);
+            if (visiblePackages == null || visiblePackages.length == 0) {
+                return PackageManager.PERMISSION_DENIED;
+            }
+        }
         return mPermissionManager.checkUidPermission(uid, permName, Context.DEVICE_ID_DEFAULT);
     }
 
