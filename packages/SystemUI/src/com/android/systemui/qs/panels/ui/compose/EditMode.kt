@@ -17,10 +17,14 @@
 package com.android.systemui.qs.panels.ui.compose
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
@@ -28,15 +32,23 @@ import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
 @Composable
 fun EditMode(viewModel: EditModeViewModel, modifier: Modifier = Modifier) {
     val gridLayout by viewModel.gridLayout.collectAsStateWithLifecycle()
-    val tiles by viewModel.tiles.collectAsStateWithLifecycle(emptyList())
+    val tiles by viewModel.tiles.collectAsStateWithLifecycle(initialValue = null)
 
     BackHandler { viewModel.stopEditing() }
 
     DisposableEffect(Unit) { onDispose { viewModel.stopEditing() } }
 
+    // Wait for the first snapshot before creating the editable grid and its Reset action.
+    val loaded = tiles
+    if (loaded == null) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
     Column(modifier) {
         gridLayout.EditTileGrid(
-            tiles,
+            loaded,
             Modifier,
             viewModel::addTile,
             viewModel::removeTile,
