@@ -351,6 +351,11 @@ constructor(
                 sideJobs.forEach { it.cancel() }
                 sideJobs.clear()
                 appModels.clear()
+                row.animate().cancel()
+                row.translationX = 0f
+                for (i in 0 until row.childCount) {
+                    VolumeBackdrop.release(row.getChildAt(i))
+                }
                 row.removeAllViews()
                 bound = items
                 items.forEachIndexed { index, item ->
@@ -382,13 +387,12 @@ constructor(
                         }
                     }
                 }
-                row.animate().cancel()
                 if (items.isNotEmpty()) {
-                    // Never enter over the main track, even when switching pages mid-animation.
+                    // Window blur is composited separately and ignores parent alpha.
+                    // Move the opaque tracks and their rims together inside the gap.
                     val direction = if (row.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1f else 1f
-                    row.translationX = direction * gap
-                    row.alpha = 0f
-                    row.animate().translationX(0f).alpha(1f).setDuration(170).start()
+                    row.translationX = direction * gap * 0.5f
+                    row.animate().translationX(0f).setDuration(170).start()
                 }
             }
             apps.forEach { app -> appModels[app.packageName]?.value = app }

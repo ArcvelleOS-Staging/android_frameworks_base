@@ -37,6 +37,13 @@ internal object VolumeBackdrop {
         update(view, supported, slider)
     }
 
+    // Unregister the old blur region before its cell is detached on a page change.
+    fun release(view: View) {
+        val layers = view.background as? LayerDrawable ?: return
+        if (layers.numberOfLayers < 2) return
+        (layers.getDrawable(0) as? BackgroundBlurDrawable)?.setBlurRadius(0)
+    }
+
     /** Reuse the ringer binder's existing corner animations and layer ordering. */
     fun update(view: View, supported: Boolean, slider: Boolean = false) {
         val canBlur = supported && view.isHardwareAccelerated &&
