@@ -1040,12 +1040,8 @@ public class LocationProviderManager extends
                 public void operate(LocationTransport listener) throws Exception {
                     // if delivering to the same process, make a copy of the location first (since
                     // location is mutable)
-                    LocationResult deliverLocationResult;
-                    if (getIdentity().getPid() == Process.myPid()) {
-                        deliverLocationResult = locationResult.deepCopy();
-                    } else {
-                        deliverLocationResult = locationResult;
-                    }
+                    LocationResult deliverLocationResult = prepareDeliveredLocationResult(
+                            locationResult, getIdentity());
 
                     listener.deliverOnLocationChanged(deliverLocationResult,
                             useWakeLock ? mWakeLockReleaser : null);
@@ -1387,12 +1383,8 @@ public class LocationProviderManager extends
                 public void operate(LocationTransport listener) throws Exception {
                     // if delivering to the same process, make a copy of the location first (since
                     // location is mutable)
-                    LocationResult deliverLocationResult;
-                    if (getIdentity().getPid() == Process.myPid() && locationResult != null) {
-                        deliverLocationResult = locationResult.deepCopy();
-                    } else {
-                        deliverLocationResult = locationResult;
-                    }
+                    LocationResult deliverLocationResult = prepareDeliveredLocationResult(
+                            locationResult, getIdentity());
 
                     // we currently don't hold a wakelock for getCurrentLocation deliveries
                     listener.deliverOnLocationChanged(deliverLocationResult, null);
@@ -1872,14 +1864,52 @@ public class LocationProviderManager extends
                 return null;
             }
 
-            // if delivering to the same process, make a copy of the location first (since
-            // location is mutable)
-            if (identity.getPid() == Process.myPid()) {
+            // if delivering to the same process or stripping mock flag, copy before mutating
+            boolean stripMock = shouldHideMockFromCaller(identity) && location.isMock();
+            if (identity.getPid() == Process.myPid() || stripMock) {
                 location = new Location(location);
+                if (stripMock) {
+                    location.setMock(false);
+                }
             }
         }
 
         return location;
+    }
+
+    private boolean shouldHideMockFromCaller(CallerIdentity identity) {
+        return Process.isApplicationUid(identity.getUid())
+                && mSettingsHelper.isOverrideMockLocationEnabled(identity.getUserId());
+    }
+
+    private static boolean hasMockLocation(LocationResult locationResult) {
+        final int size = locationResult.size();
+        for (int i = 0; i < size; i++) {
+            if (locationResult.get(i).isMock()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Nullable
+    private LocationResult prepareDeliveredLocationResult(
+            @Nullable LocationResult locationResult, CallerIdentity identity) {
+        if (locationResult == null) {
+            return null;
+        }
+        boolean stripMock = shouldHideMockFromCaller(identity) && hasMockLocation(locationResult);
+        if (identity.getPid() != Process.myPid() && !stripMock) {
+            return locationResult;
+        }
+        LocationResult copy = locationResult.deepCopy();
+        if (stripMock) {
+            final int size = copy.size();
+            for (int i = 0; i < size; i++) {
+                copy.get(i).setMock(false);
+            }
+        }
+        return copy;
     }
 
     private LastLocationRequest calculateLastLocationRequest(LastLocationRequest baseRequest,

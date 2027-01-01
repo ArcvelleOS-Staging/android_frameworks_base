@@ -25,6 +25,7 @@ import static android.provider.Settings.Global.LOCATION_BACKGROUND_THROTTLE_PROX
 import static android.provider.Settings.Secure.LOCATION_COARSE_ACCURACY_M;
 import static android.provider.Settings.Secure.LOCATION_MODE;
 import static android.provider.Settings.Secure.LOCATION_MODE_OFF;
+import static android.provider.Settings.Secure.OVERRIDE_MOCK_LOCATION;
 
 import static com.android.server.location.LocationManagerService.D;
 import static com.android.server.location.LocationManagerService.TAG;
@@ -76,6 +77,7 @@ public class SystemSettingsHelper extends SettingsHelper {
     private final Context mContext;
 
     private final IntegerSecureSetting mLocationMode;
+    private final IntegerSecureSetting mOverrideMockLocation;
     private final LongGlobalSetting mBackgroundThrottleIntervalMs;
     private final BooleanGlobalSetting mGnssMeasurementFullTracking;
     private final StringListCachedSecureSetting mLocationPackageBlacklist;
@@ -88,6 +90,8 @@ public class SystemSettingsHelper extends SettingsHelper {
         mContext = context;
 
         mLocationMode = new IntegerSecureSetting(context, LOCATION_MODE, FgThread.getHandler());
+        mOverrideMockLocation = new IntegerSecureSetting(
+                context, OVERRIDE_MOCK_LOCATION, FgThread.getHandler());
         mBackgroundThrottleIntervalMs = new LongGlobalSetting(context,
                 LOCATION_BACKGROUND_THROTTLE_INTERVAL_MS, FgThread.getHandler());
         mGnssMeasurementFullTracking = new BooleanGlobalSetting(context,
@@ -111,6 +115,7 @@ public class SystemSettingsHelper extends SettingsHelper {
     /** Called when system is ready. */
     public void onSystemReady() {
         mLocationMode.register();
+        mOverrideMockLocation.register();
         mBackgroundThrottleIntervalMs.register();
         mLocationPackageBlacklist.register();
         mLocationPackageWhitelist.register();
@@ -121,6 +126,11 @@ public class SystemSettingsHelper extends SettingsHelper {
     @Override
     public boolean isLocationEnabled(int userId) {
         return mLocationMode.getValueForUser(LOCATION_MODE_OFF, userId) != LOCATION_MODE_OFF;
+    }
+
+    @Override
+    public boolean isOverrideMockLocationEnabled(int userId) {
+        return mOverrideMockLocation.getValueForUser(0, userId) == 1;
     }
 
     @Override

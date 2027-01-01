@@ -190,6 +190,13 @@ public abstract class SettingsHelper {
     public abstract float getCoarseLocationAccuracyM();
 
     /**
+     * Retrieve whether mock location flag should be hidden from application callers.
+     */
+    public boolean isOverrideMockLocationEnabled(int userId) {
+        return false;
+    }
+
+    /**
      * Dump info for debugging.
      */
     public abstract void dump(FileDescriptor fd, IndentingPrintWriter ipw, String[] args);
