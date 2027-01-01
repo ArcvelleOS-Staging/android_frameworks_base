@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 private const val APP_ICON_SIZE_DP = 24f
 private const val APP_ICON_BITMAP_PX = 64
 
-/** The arrow always expands or collapses. Apps can also be opened directly. */
+/** Each shortcut owns its page. Tapping the selected shortcut returns to the main slider. */
 internal class InlineVolumeControls(
     view: View,
     private val model: VolumeDialogAppVolumeButtonViewModel,
@@ -84,8 +84,9 @@ internal class InlineVolumeControls(
     val arrow = view.requireViewById<View>(R.id.inline_volume_arrow_surface)
     val expand = view.requireViewById<ImageButton>(R.id.inline_volume_expand)
     val appButton = view.requireViewById<ImageButton>(R.id.app_volume_icon)
-    var expanded = false
-        private set
+    private var systemOpen = false
+    val expanded: Boolean
+        get() = systemOpen || showingApps
     var showingApps = false
         private set
 
@@ -107,22 +108,21 @@ internal class InlineVolumeControls(
 
     fun bind(onNavigate: () -> Unit) {
         expand.setOnClickListener {
-            expanded = !expanded
-            if (expanded && provisioned.isCurrentUserSetup()) {
+            if (model.isDismissing) return@setOnClickListener
+            systemOpen = !systemOpen
+            if (systemOpen && provisioned.isCurrentUserSetup()) {
                 model.showSystemStreams()
-            } else if (model.isExpanded.value) {
-                model.onButtonClicked()
             }
             onNavigate()
         }
         appButton.setOnClickListener {
-            if (!appRow.isVisible || !provisioned.isCurrentUserSetup()) {
+            if (model.isDismissing || !appRow.isVisible || !provisioned.isCurrentUserSetup()) {
                 return@setOnClickListener
             }
-            // Opening rechecks playback, the setting, user and keyguard before accepting.
+            // The interactor rechecks playback, the current user and keyguard on entry.
+            // A stale tap or the last player going away must never open the system mixer.
+            systemOpen = false
             model.onButtonClicked()
-            // If the player stopped between DOWN and UP, do not expose an empty app page.
-            expanded = true
             onNavigate()
         }
     }
@@ -150,21 +150,30 @@ internal class InlineVolumeControls(
 
     fun render(hasApps: Boolean) {
         val available = hasApps && provisioned.isCurrentUserSetup()
-        appRow.isVisible = available
-        if (actions.isVisible != expanded) {
-            actions.isVisible = expanded
+        appRow.visibility = when {
+            available -> View.VISIBLE
+            // Keep the arrow in place while the window exits. Hide the shortcut immediately.
+            model.isDismissing && appRow.visibility != View.GONE -> View.INVISIBLE
+            else -> View.GONE
+        }
+        val open = !systemOpen && available && model.isExpanded.value
+        if (actions.isVisible != systemOpen || showingApps != open) {
+            actions.isVisible = systemOpen
             expand.contentDescription = expand.context.getString(
-                if (expanded) R.string.volume_inline_less else R.string.volume_inline_more
+                when {
+                    systemOpen -> R.string.volume_inline_less
+                    open -> R.string.volume_inline_streams
+                    else -> R.string.volume_inline_more
+                }
             )
             expand.setImageResource(
-                if (expanded) R.drawable.volume_inline_collapse else R.drawable.volume_inline_chevron
+                if (systemOpen) R.drawable.volume_inline_collapse else R.drawable.volume_inline_chevron
             )
         }
-        val open = expanded && available && model.isExpanded.value
         if (showingApps != open) {
             showingApps = open
             appButton.contentDescription = appButton.context.getString(
-                if (open) R.string.volume_inline_streams else R.string.volume_inline_apps
+                if (open) R.string.volume_inline_less else R.string.volume_inline_apps
             )
             appButton.isSelected = open
         }
@@ -296,15 +305,13 @@ constructor(
                         }
                     }
                 }
+                row.animate().cancel()
                 if (items.isNotEmpty()) {
-                    row.animate().cancel()
-                    // Keep the blur clipped to its surface throughout the short transition.
-                    row.translationX = if (row.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
-                        -width / 4f
-                    } else {
-                        width / 4f
-                    }
-                    row.animate().translationX(0f).setDuration(170).start()
+                    // Never enter over the main track, even when switching pages mid-animation.
+                    val direction = if (row.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1f else 1f
+                    row.translationX = direction * gap
+                    row.alpha = 0f
+                    row.animate().translationX(0f).alpha(1f).setDuration(170).start()
                 }
             }
             apps.forEach { app -> appModels[app.packageName]?.value = app }

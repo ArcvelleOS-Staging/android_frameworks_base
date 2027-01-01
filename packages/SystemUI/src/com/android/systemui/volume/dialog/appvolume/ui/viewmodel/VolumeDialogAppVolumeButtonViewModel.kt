@@ -13,6 +13,9 @@ constructor(private val interactor: VolumeDialogAppVolumeButtonInteractor) {
     val isExpanded: StateFlow<Boolean> = interactor.isExpanded
     val activeAppVolumes: StateFlow<List<AppVolumeModel>> = interactor.activeAppVolumes
 
+    val isDismissing: Boolean
+        get() = interactor.isDismissing
+
     fun showSystemStreams() {
         interactor.showSystemStreams()
     }

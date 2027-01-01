@@ -60,6 +60,8 @@ constructor(
     private val sessionActivePackages = mutableSetOf<String>()
     private val appInfoCache = mutableMapOf<String, Pair<String, Drawable?>>()
     private var isDialogVisible = false
+    var isDismissing = false
+        private set
     private val keyguard = context.getSystemService(KeyguardManager::class.java)
     private val owner = ActivityManager.getCurrentUser()
 
@@ -70,6 +72,7 @@ constructor(
     init {
         coroutineScope.launch {
             visibilityInteractor.dialogVisibility.collect { model ->
+                isDismissing = model is VolumeDialogVisibilityModel.Dismissed
                 val visible = model is VolumeDialogVisibilityModel.Visible &&
                     !model.keyguardLocked && model.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE
                 isDialogVisible = visible
