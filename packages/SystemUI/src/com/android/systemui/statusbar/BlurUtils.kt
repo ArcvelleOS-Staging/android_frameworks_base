@@ -75,6 +75,7 @@ constructor(
 
     /** When this is true, early wakeup flag is not reset on surface flinger when blur drops to 0 */
     private var persistentEarlyWakeupRequired = false
+    private var pendingWakeupEnd: Runnable? = null
 
     init {
         dumpManager.registerDumpable(this)
@@ -139,7 +140,8 @@ constructor(
      */
     fun applyBlur(viewRootImpl: ViewRootImpl?, radius: Int, opaque: Boolean, scale: Float = 1.0f) {
         if (viewRootImpl == null || !viewRootImpl.surfaceControl.isValid) {
-            if (earlyWakeupEnabled && !persistentEarlyWakeupRequired && lastAppliedBlur == 0) {
+            lastAppliedBlur = 0
+            if (earlyWakeupEnabled && !persistentEarlyWakeupRequired) {
                 immediateEarlyWakeupEnd(APPLY_BLUR_TRACE_NAME)
             }
             return
@@ -205,6 +207,7 @@ constructor(
         earlyWakeupInfo.trace = traceName
         Trace.asyncTraceForTrackEnd(TRACE_TAG_APP, TRACK_NAME, 0)
         Trace.instantForTrack(TRACE_TAG_APP, TRACK_NAME, "immediateEarlyWakeupEnd")
+        pendingWakeupEnd = null
         createTransaction().setEarlyWakeupEnd(earlyWakeupInfo).apply()
         earlyWakeupEnabled = false
     }
@@ -231,6 +234,7 @@ constructor(
         earlyWakeupInfo.trace = traceName
         Trace.asyncTraceForTrackEnd(TRACE_TAG_APP, TRACK_NAME, 0)
         Trace.instantForTrack(TRACE_TAG_APP, TRACK_NAME, "earlyWakeupEndNextFrame")
+        pendingWakeupEnd = null
         builder.withEarlyWakeupEnd(earlyWakeupInfo)
         earlyWakeupEnabled = false
     }
@@ -280,6 +284,7 @@ constructor(
     fun setPersistentEarlyWakeup(persistentWakeup: Boolean, viewRootImpl: ViewRootImpl?) {
         persistentEarlyWakeupRequired = persistentWakeup
         if (persistentEarlyWakeupRequired) {
+            pendingWakeupEnd = null
             if (viewRootImpl == null || !supportsBlursOnWindows() || earlyWakeupEnabled) return
             Trace.instantForTrack(
                 TRACE_TAG_APP,
@@ -289,13 +294,25 @@ constructor(
             immediateEarlyWakeupStart(SET_PERSISTENT_EARLY_WAKEUP_TRACE_NAME)
         } else {
             if (!earlyWakeupEnabled) return
-            if (lastAppliedBlur > 0) {
-                Log.w(
-                    TAG,
-                    "resetEarlyWakeup invoked when lastAppliedBlur $lastAppliedBlur is " +
-                        "non-zero, this means that the early wakeup signal was reset while blur" +
-                        " was still active",
-                )
+            // The scene can release its request before the last blur frame is submitted.
+            // Let that frame end wakeup, with a bounded fallback if the frame is dropped.
+            if (
+                lastAppliedBlur > 0 &&
+                    viewRootImpl?.surfaceControl?.isValid == true &&
+                    supportsBlursOnWindows()
+            ) {
+                if (pendingWakeupEnd != null) return
+                val end =
+                    object : Runnable {
+                        override fun run() {
+                            if (pendingWakeupEnd !== this) return
+                            immediateEarlyWakeupEnd(SET_PERSISTENT_EARLY_WAKEUP_TRACE_NAME)
+                        }
+                    }
+                pendingWakeupEnd = end
+                if (viewRootImpl.view?.handler?.postDelayed(end, WAKEUP_END_TIMEOUT_MS) == true) {
+                    return
+                }
             }
             Trace.instantForTrack(
                 TRACE_TAG_APP,
@@ -307,6 +324,7 @@ constructor(
     }
 
     companion object {
+        private const val WAKEUP_END_TIMEOUT_MS = 100L
         const val TRACK_NAME = "BlurUtils"
         private const val TAG = "BlurUtils"
         private val PREPARE_BLUR_TRACE_NAME = BlurUtils::class.java.name + "::prepareBlur"
