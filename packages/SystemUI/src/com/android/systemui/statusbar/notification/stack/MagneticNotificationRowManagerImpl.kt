@@ -47,9 +47,9 @@ constructor(
 
     var currentState = State.IDLE
         private set(value) {
-            val swipedLoggingKey =
-                currentMagneticListeners.swipedListener()?.getRowLoggingKey().toString()
-            if (swipedLoggingKey == "null") {
+            if (field == value) return
+            val swipedLoggingKey = currentMagneticListeners.swipedListener()?.getRowLoggingKey()
+            if (swipedLoggingKey == null) {
                 logger.logMagneticRowManagerInvalidStateChange(from = currentState, to = value)
             } else {
                 logger.logMagneticRowManagerStateSet(
