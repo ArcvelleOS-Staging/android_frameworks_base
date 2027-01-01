@@ -343,8 +343,8 @@ public class ServiceState implements Parcelable {
     private String mOperatorAlphaShortRaw;
     private boolean mIsDataRoamingFromRegistration;
     private boolean mIsIwlanPreferred;
-    /** Force LTE CA flag per SIM @hide */
-    private Boolean mForceLteCA = null;
+    // Display override only. Do not report it as a modem capability.
+    @Nullable private Boolean mForceLteCA;
 
     /**
      * get String description of roaming type
@@ -427,7 +427,7 @@ public class ServiceState implements Parcelable {
         mOperatorAlphaShortRaw = s.mOperatorAlphaShortRaw;
         mIsDataRoamingFromRegistration = s.mIsDataRoamingFromRegistration;
         mIsIwlanPreferred = s.mIsIwlanPreferred;
-        mForceLteCA = (s.mForceLteCA != null) ? Boolean.valueOf(s.mForceLteCA) : null;
+        mForceLteCA = s.mForceLteCA;
     }
 
     /**
@@ -1438,30 +1438,15 @@ public class ServiceState implements Parcelable {
         addNetworkRegistrationInfo(regInfo);
     }
 
-    /**
-     * @return true if using carrier aggregation, false otherwise
-     * Checks both hardware CA and per-SIM forced CA
-     * @hide
-     */
+    /** @hide */
     public boolean isUsingCarrierAggregation() {
-        // Check hardware-based carrier aggregation
-        boolean hardwareCA = getCellBandwidths().length > 1;
+        if (getCellBandwidths().length > 1) return true;
 
         synchronized (mNetworkRegistrationInfos) {
             for (NetworkRegistrationInfo nri : mNetworkRegistrationInfos) {
-                if (nri.isUsingCarrierAggregation()) {
-                    hardwareCA = true;
-                    break;
-                }
+                if (nri.isUsingCarrierAggregation()) return true;
             }
         }
-
-        // Apply override if explicitly set
-        if (mForceLteCA != null) {
-            return mForceLteCA.booleanValue();
-        }
-
-        // Default: return false (LTE+ requires toggle to be ON)
         return false;
     }
 
@@ -2113,7 +2098,7 @@ public class ServiceState implements Parcelable {
      * @param force true to force LTE CA, false otherwise
      * @hide
      */
-    public void setForceLteCA(Boolean force) {
+    public void setForceLteCA(@Nullable Boolean force) {
         mForceLteCA = force;
     }
 
@@ -2123,6 +2108,7 @@ public class ServiceState implements Parcelable {
      * @return true if Force LTE CA is enabled for this SIM, false otherwise
      * @hide
      */
+    @Nullable
     public Boolean getForceLteCA() {
         return mForceLteCA;
     }
