@@ -25,4 +25,13 @@
     <string name="battery_info_notif_title_level">%1$s · %2$s</string>
     <string name="battery_info_status_paused">Charging paused</string>
     <string name="battery_info_connected_drain">Plugged in, discharging</string>
+    <string name="battery_info_voltage_volts">Battery voltage · %1$.2f V</string>
+    <string name="battery_info_readings_unavailable">Live readings unavailable</string>
+    <string name="battery_info_session_unavailable">Session details unavailable</string>
+    <string name="battery_info_session_collecting">Collecting session data…</string>
+    <string name="battery_info_charge_collecting">Collecting charging data…</string>
+    <string name="battery_info_screen_times">Screen on %1$s · Off %2$s</string>
+    <string name="battery_info_sleep_duration">Deep sleep %1$s</string>
+    <string name="battery_info_charge_time">%1$s charging</string>
+    <string name="battery_info_charge_gain">%1$s charging · %2$s gained</string>
 </resources>

@@ -363,18 +363,11 @@ public class BatteryInfoNotificationController implements CoreStartable {
         final String title = mLevel < 0 ? status : mContext.getString(
                 R.string.battery_info_notif_title_level,
                 BatteryInfoFormatter.formatPercent(mLevel), status);
-        final String readings = buildNowLine();
-        final String details = mShowDetails ? buildNotifText() : "";
-        final List<String> lines = new ArrayList<>(3);
-        if (!readings.isEmpty()) lines.add(readings);
-        if (mShowDetails && !mCachedEstimate.isEmpty()) lines.add(mCachedEstimate);
-        if (!details.isEmpty()) lines.add(details);
-        final String body = String.join("\n", lines);
-        final String dedupe = title + "\n" + body;
+        final String collapsed = buildNowLine();
+        final String body = mShowDetails ? buildExpandedText(collapsed) : collapsed;
+        // A style change must replace the previous notification even with identical readings.
+        final String dedupe = mShowDetails + "\n" + title + "\n" + body;
         if (dedupe.equals(mLastNotifText)) return;
-        final int newline = body.indexOf('\n');
-        final String collapsed = body.isEmpty() ? null
-                : (newline == -1 ? body : body.substring(0, newline));
         final Notification.Builder builder = new Notification.Builder(mUserContext, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_battery_info)
                 .setContentTitle(title)
@@ -386,7 +379,7 @@ public class BatteryInfoNotificationController implements CoreStartable {
                 .setShowWhen(false)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(createDetailedStatsPendingIntent());
-        if (newline != -1) {
+        if (mShowDetails) {
             builder.setStyle(new Notification.BigTextStyle().bigText(body));
         }
         try {
@@ -408,18 +401,39 @@ public class BatteryInfoNotificationController implements CoreStartable {
 
     private String buildNowLine() {
         final List<String> readings = new ArrayList<>(3);
-        if (mCurrentMa != Long.MIN_VALUE) {
-            if (mShowDetails || mVoltageMv <= 0) {
-                readings.add(BatteryInfoFormatter.formatCurrent(mCurrentMa));
-            }
-            if (mVoltageMv > 0) {
-                readings.add(BatteryInfoFormatter.formatPower(mCurrentMa, mVoltageMv));
-            }
+        if (mCurrentMa != Long.MIN_VALUE && mVoltageMv > 0) {
+            readings.add(BatteryInfoFormatter.formatPower(mCurrentMa, mVoltageMv));
         }
         if (mTemperature != Integer.MIN_VALUE) {
             readings.add(BatteryInfoFormatter.formatTemp(mTemperature));
         }
-        return String.join(" · ", readings);
+        if (mCurrentMa != Long.MIN_VALUE && (mShowDetails || mVoltageMv <= 0)) {
+            readings.add(BatteryInfoFormatter.formatCurrent(mCurrentMa));
+        }
+        return readings.isEmpty()
+                ? mContext.getString(R.string.battery_info_readings_unavailable)
+                : String.join(" · ", readings);
+    }
+
+    private String buildExpandedText(String collapsed) {
+        final List<String> lines = new ArrayList<>(5);
+        lines.add(collapsed);
+        if (mVoltageMv > 0) {
+            lines.add(mContext.getString(R.string.battery_info_voltage_volts,
+                    mVoltageMv / 1000.0));
+        }
+        if (mPlugged == 0 && mLevel >= 0 && !mCachedEstimate.isEmpty()) {
+            lines.add(mCachedEstimate);
+        }
+        if (mChargeSession != null) {
+            addChargeDetails(lines, mChargeSession);
+        } else if (mPlugged == 0) {
+            addDischargeDetails(lines, mCachedStats);
+        }
+        if (lines.size() == 1) {
+            lines.add(mContext.getString(R.string.battery_info_session_unavailable));
+        }
+        return String.join("\n", lines);
     }
 
     private String statusLabel() {
@@ -435,80 +449,50 @@ public class BatteryInfoNotificationController implements CoreStartable {
         return mContext.getString(label);
     }
 
-    private String buildNotifText() {
-        if (mChargeSession != null) return buildChargeText(mChargeSession);
-        final BatterySummaryStats s = mCachedStats;
-        if (s == null || s.batteryRealtimeMs <= 0) return "";
-        final List<String> lines = new ArrayList<>();
-        // Both rates use the same since-charge window and capacity source as Settings.
-        final double capacity = s.learnedBatteryCapacityUah > 0
-                ? s.learnedBatteryCapacityUah / 1000d : s.estimatedBatteryCapacityMah;
-        final String active = BatteryInfoFormatter.formatDischargeRatePct(
-                s.screenOnDischargeMah, s.screenOnTimeMs, capacity);
-        final String idle = BatteryInfoFormatter.formatDischargeRatePct(
-                s.screenOffDischargeMah, s.screenOffTimeMs, capacity);
-        if (!"–".equals(active) || !"–".equals(idle)) {
-            lines.add(mContext.getString(R.string.battery_info_notif_rates, active, idle));
+    private void addDischargeDetails(List<String> lines, BatterySummaryStats stats) {
+        if (stats == null || stats.batteryRealtimeMs < 0) {
+            lines.add(mContext.getString(R.string.battery_info_session_unavailable));
+            return;
         }
-        if (s.screenOnTimeMs >= 0) {
-            lines.add(mContext.getString(R.string.battery_info_notif_screen_on,
-                    BatteryInfoFormatter.formatDuration(s.screenOnTimeMs),
-                    percentOrDash(s.screenOnDischargePercent), mahOrDash(s.screenOnDischargeMah)));
+        if (stats.batteryRealtimeMs == 0) {
+            lines.add(mContext.getString(R.string.battery_info_session_collecting));
+            return;
         }
-        if (s.screenOffTimeMs > 0) {
-            lines.add(mContext.getString(R.string.battery_info_notif_screen_off,
-                    BatteryInfoFormatter.formatDuration(s.screenOffTimeMs),
-                    percentOrDash(s.screenOffDischargePercent), mahOrDash(s.screenOffDischargeMah)));
-            addFraction(lines, R.string.battery_info_notif_deep_sleep,
-                    s.deepSleepTimeMs, s.screenOffTimeMs);
-            addFraction(lines, R.string.battery_info_notif_awake,
-                    s.screenOffAwakeTimeMs, s.screenOffTimeMs);
+        final long on = stats.screenOnTimeMs;
+        final long off = stats.screenOffTimeMs;
+        if (on >= 0 && off >= 0 && on <= stats.batteryRealtimeMs
+                && off <= stats.batteryRealtimeMs) {
+            addScreenTime(lines, on, off);
         }
-        return String.join("\n", lines);
+        if (off > 0 && off <= stats.batteryRealtimeMs
+                && stats.deepSleepTimeMs >= 0 && stats.deepSleepTimeMs <= off) {
+            lines.add(mContext.getString(R.string.battery_info_sleep_duration,
+                    BatteryInfoFormatter.formatDuration(stats.deepSleepTimeMs)));
+        }
     }
 
-    private void addFraction(List<String> lines, int label, long part, long total) {
-        if (part < 0 || part > total || total <= 0) return;
-        lines.add(mContext.getString(label, BatteryInfoFormatter.formatDuration(part),
-                java.text.NumberFormat.getPercentInstance().format((double) part / total)));
+    private void addScreenTime(List<String> lines, long on, long off) {
+        lines.add(mContext.getString(R.string.battery_info_screen_times,
+                BatteryInfoFormatter.formatDuration(on), BatteryInfoFormatter.formatDuration(off)));
     }
 
-    private static String percentOrDash(int value) {
-        return value >= 0 ? BatteryInfoFormatter.formatPercent(value) : "–";
-    }
-
-    private static String mahOrDash(long value) {
-        return value > 0 ? BatteryInfoFormatter.formatMah(value) : "–";
-    }
-
-    private String buildChargeText(BatteryChargeSession session) {
+    private void addChargeDetails(List<String> lines, BatteryChargeSession session) {
         final BatteryChargeSession.Bucket on = session.screenOn;
         final BatteryChargeSession.Bucket off = session.screenOff;
         final long duration = on.durationMs + off.durationMs;
-        if (duration <= 0) return "";
+        if (duration < 1000) {
+            if (mStatus == BatteryManager.BATTERY_STATUS_CHARGING) {
+                lines.add(mContext.getString(R.string.battery_info_charge_collecting));
+            }
+            return;
+        }
+        final String time = BatteryInfoFormatter.formatDuration(duration);
         final int gain = on.percent + off.percent;
-        // A single percent step in the first seconds makes the projected rate meaningless.
-        final String rate = duration >= 60_000 && session.hasLevel() && gain > 0
-                ? BatteryInfoFormatter.formatDischargeRate(gain, duration) : "–";
-        final List<String> lines = new ArrayList<>();
-        lines.add(mContext.getString(R.string.battery_info_notif_charge_total,
-                BatteryInfoFormatter.formatDuration(duration),
-                session.hasLevel() ? percentOrDash(gain) : "–",
-                session.hasCounter() ? BatteryInfoFormatter.formatMah(
-                        (on.chargeUah + off.chargeUah) / 1000) : "–", rate));
-        addChargeBucket(lines, session, on, R.string.battery_info_notif_charge_screen_on);
-        addChargeBucket(lines, session, off, R.string.battery_info_notif_charge_screen_off);
-        return String.join("\n", lines);
-    }
-
-    private void addChargeBucket(List<String> lines, BatteryChargeSession session,
-            BatteryChargeSession.Bucket bucket, int label) {
-        if (bucket.durationMs <= 0) return;
-        lines.add(mContext.getString(label,
-                BatteryInfoFormatter.formatDuration(bucket.durationMs),
-                session.hasLevel() ? percentOrDash(bucket.percent) : "–",
-                session.hasCounter() ? BatteryInfoFormatter.formatMah(bucket.chargeUah / 1000)
-                        : "–"));
+        lines.add(session.hasLevel() && gain > 0
+                ? mContext.getString(R.string.battery_info_charge_gain, time,
+                        BatteryInfoFormatter.formatPercent(gain))
+                : mContext.getString(R.string.battery_info_charge_time, time));
+        addScreenTime(lines, on.durationMs, off.durationMs);
     }
 
     private long readCurrentMa() {
