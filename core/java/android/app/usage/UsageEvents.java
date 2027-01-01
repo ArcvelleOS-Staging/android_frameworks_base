@@ -35,6 +35,9 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * A result returned from {@link android.app.usage.UsageStatsManager#queryEvents(long, long)}
@@ -862,6 +865,37 @@ public final class UsageEvents implements Parcelable {
         mEventCount = events.size();
         mEventsToWrite = events;
         mIncludeTaskRoots = includeTaskRoots;
+    }
+
+    /**
+     * Returns a filtered copy of these events retaining only entries matching {@code keep}
+     * and rebuilding the string pool so dropped package names are not leaked.
+     * @hide
+     */
+    public UsageEvents filterEvents(Predicate<Event> keep) {
+        if (mEventsToWrite == null || mEventsToWrite.isEmpty() || keep == null) {
+            return this;
+        }
+        List<Event> filtered = new ArrayList<>(mEventsToWrite.size());
+        Set<String> names = new TreeSet<>();
+        boolean modified = false;
+        for (int i = 0; i < mEventsToWrite.size(); i++) {
+            Event event = mEventsToWrite.get(i);
+            if (!keep.test(event)) {
+                modified = true;
+                continue;
+            }
+            filtered.add(event);
+            if (event.mPackage != null) names.add(event.mPackage);
+            if (event.mClass != null) names.add(event.mClass);
+            if (event.mTaskRootPackage != null) names.add(event.mTaskRootPackage);
+            if (event.mTaskRootClass != null) names.add(event.mTaskRootClass);
+        }
+        if (!modified) {
+            return this;
+        }
+        String[] pool = names.toArray(new String[0]);
+        return new UsageEvents(filtered, pool, mIncludeTaskRoots);
     }
 
     /**

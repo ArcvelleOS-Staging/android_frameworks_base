@@ -2360,8 +2360,19 @@ public class UsageStatsService extends SystemService implements
                 if (hideLocusIdEvents) flags |= UsageEvents.HIDE_LOCUS_EVENTS;
                 if (obfuscateNotificationEvents) flags |= UsageEvents.OBFUSCATE_NOTIFICATION_EVENTS;
 
-                return UsageStatsService.this.queryEventsWithQueryFilters(userId,
+                UsageEvents events = UsageStatsService.this.queryEventsWithQueryFilters(userId,
                         beginTime, endTime, flags, eventTypeFilter, pkgNameFilter);
+                if (events != null && mPackageManagerInternal != null) {
+                    events = events.filterEvents(e ->
+                            (e.mPackage == null || e.mPackage.equals(callingPackage)
+                                    || !mPackageManagerInternal.shouldHideFromCaller(
+                                            callingUid, e.mPackage))
+                            && (e.mTaskRootPackage == null
+                                    || e.mTaskRootPackage.equals(callingPackage)
+                                    || !mPackageManagerInternal.shouldHideFromCaller(
+                                            callingUid, e.mTaskRootPackage)));
+                }
+                return events;
             } finally {
                 Binder.restoreCallingIdentity(token);
             }
@@ -2413,6 +2424,12 @@ public class UsageStatsService extends SystemService implements
                 final List<UsageStats> results = UsageStatsService.this.queryUsageStats(
                         userId, bucketType, beginTime, endTime, obfuscateInstantApps);
                 if (results != null) {
+                    if (mPackageManagerInternal != null) {
+                        results.removeIf(s -> s.mPackageName != null
+                                && !s.mPackageName.equals(callingPackage)
+                                && mPackageManagerInternal.shouldHideFromCaller(
+                                        callingUid, s.mPackageName));
+                    }
                     return new ParceledListSlice<>(results);
                 }
             } finally {
@@ -2606,6 +2623,10 @@ public class UsageStatsService extends SystemService implements
             } else if (!hasQueryPermission(callingPackage)) {
                 return false;
             }
+            if (!packageName.equals(callingPackage) && mPackageManagerInternal != null
+                    && mPackageManagerInternal.shouldHideFromCaller(callingUid, packageName)) {
+                return false;
+            }
             final boolean obfuscateInstantApps = shouldObfuscateInstantAppsForCaller(
                     callingUid, userId);
             final long token = Binder.clearCallingIdentity();
@@ -2660,7 +2681,9 @@ public class UsageStatsService extends SystemService implements
             final boolean isInstantApp = isInstantApp(packageName, userId);
             final boolean cannotAccessInstantApps = shouldObfuscateInstantAppsForCaller(callingUid,
                     userId);
-            if (packageUid < 0 || (!sameApp && isInstantApp && cannotAccessInstantApps)) {
+            if (packageUid < 0 || (!sameApp && isInstantApp && cannotAccessInstantApps)
+                    || (!sameApp && mPackageManagerInternal.shouldHideFromCaller(
+                            callingUid, packageName))) {
                 throw new IllegalArgumentException(
                         "Cannot get standby bucket for non existent package (" + packageName + ")");
             }
