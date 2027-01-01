@@ -72,7 +72,7 @@ internal fun InlineLevelTrack(
             CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
                 Box(
                     modifier = Modifier.align(Alignment.TopCenter).size(diameter).drawBehind {
-                        val radius = (13.dp.toPx() + 3.dp.toPx() * contact.value)
+                        val radius = (14.dp.toPx() + 3.dp.toPx() * contact.value)
                             .coerceAtMost(size.minDimension / 2f)
                         drawCircle(inactive, radius)
                     },

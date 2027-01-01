@@ -11,6 +11,9 @@ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.res.R
 import com.android.systemui.shared.system.BlurUtils
 
+internal val View.isInlineVolumePanel: Boolean
+    get() = rootView.findViewById<View>(R.id.inline_volume_expand) != null
+
 /** Only the surface behind the controls is translucent. Track and icon colors stay opaque. */
 internal object VolumeBackdrop {
     // Test the two extremes of the backdrop, without sampling the user's wallpaper.
@@ -68,17 +71,19 @@ internal object VolumeBackdrop {
         )
         // Sliders have an opaque track under every glyph. Only their outer rim
         // can use a lighter tint. Buttons still need contrast against any wallpaper.
+        val inlinePanel = view.isInlineVolumePanel
         val color = when {
             !canBlur || blur == null -> surface
-            slider -> ColorUtils.setAlphaComponent(surface, 92)
+            slider -> ColorUtils.setAlphaComponent(surface, if (inlinePanel) 112 else 92)
             else -> tint(
                 surface,
                 view.context.getColor(com.android.internal.R.color.materialColorPrimary),
             )
         }
+        val radius =
+            if (inlinePanel) R.dimen.volume_inline_blur else R.dimen.volume_classic_backdrop_blur
         blur?.setBlurRadius(
-            if (Color.alpha(color) == 255) 0
-            else view.resources.getDimensionPixelSize(R.dimen.volume_inline_blur)
+            if (Color.alpha(color) == 255) 0 else view.resources.getDimensionPixelSize(radius)
         )
         fill.setColor(color)
     }

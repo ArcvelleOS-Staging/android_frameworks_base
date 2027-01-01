@@ -71,7 +71,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-private const val APP_ICON_SIZE_DP = 26f
+private const val APP_ICON_SIZE_DP = 28f
 private const val APP_ICON_BITMAP_PX = 64
 
 /** Each shortcut owns its page. Tapping the selected shortcut returns to the main slider. */

@@ -254,7 +254,7 @@ data class VolumeSliderDimensions(
                 trackSize = 40.dp,
             )
 
-        val Inline = Vertical.copy(iconSize = 22.dp)
+        val Inline = Vertical.copy(iconSize = 24.dp)
 
         val Horizontal =
             VolumeSliderDimensions(

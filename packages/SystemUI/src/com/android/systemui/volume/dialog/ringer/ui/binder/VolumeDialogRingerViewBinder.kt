@@ -28,6 +28,7 @@ import android.view.LayoutInflater
 import android.view.SurfaceControl
 import android.view.View
 import android.widget.ImageButton
+import android.widget.ImageView
 import androidx.annotation.LayoutRes
 import androidx.compose.ui.util.fastForEachIndexed
 import androidx.constraintlayout.motion.widget.MotionLayout
@@ -52,6 +53,7 @@ import com.android.systemui.volume.dialog.ringer.ui.viewmodel.RingerViewModelSta
 import com.android.systemui.volume.dialog.ringer.ui.viewmodel.VolumeDialogRingerDrawerViewModel
 import com.android.systemui.volume.dialog.ui.binder.ViewBinder
 import com.android.systemui.volume.dialog.ui.binder.VolumeBackdrop
+import com.android.systemui.volume.dialog.ui.binder.isInlineVolumePanel
 import com.android.systemui.volume.dialog.ui.utils.suspendAnimate
 import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
@@ -113,19 +115,31 @@ constructor(
         val volumeDialogBackgroundView = view.requireViewById<View>(R.id.volume_dialog_background)
         val ringerBackgroundView = view.requireViewById<View>(R.id.ringer_buttons_background)
         val drawerContainer = view.requireViewById<MotionLayout>(R.id.volume_ringer_drawer)
-        val inline = view.findViewById<View>(R.id.inline_volume_expand) != null
+        val inline = view.isInlineVolumePanel
         val sliderRadius = view.resources.getDimensionPixelSize(R.dimen.volume_inline_slider_width) / 2
 
         val unselectedButtonUiModel = RingerButtonUiModel.getUnselectedButton(view.context)
-        val selectedButtonUiModel = RingerButtonUiModel.getSelectedButton(view.context)
+        val selectedButtonUiModel =
+            RingerButtonUiModel.getSelectedButton(view.context).let { selected ->
+                if (inline) {
+                    selected.copy(
+                        cornerRadius = view.resources.getDimensionPixelSize(
+                            R.dimen.volume_inline_ringer_selected_radius
+                        )
+                    )
+                } else selected
+            }
         val volumeDialogBgSmallRadius =
             view.context.resources.getDimensionPixelSize(
                 R.dimen.volume_dialog_background_square_corner_radius
             )
         val volumeDialogBgFullRadius =
-            view.context.resources.getDimensionPixelSize(
-                R.dimen.volume_dialog_background_corner_radius
-            )
+            if (inline) {
+                view.resources.getDimensionPixelSize(R.dimen.volume_inline_ringer_button_size) / 2 +
+                    view.resources.getDimensionPixelSize(R.dimen.volume_dialog_background_margin)
+            } else {
+                view.resources.getDimensionPixelSize(R.dimen.volume_dialog_background_corner_radius)
+            }
         val bottomDefaultRadius = volumeDialogBgFullRadius.toFloat()
         val bottomCornerRadii =
             floatArrayOf(
@@ -161,6 +175,7 @@ constructor(
             )
         }
         ringerBackgroundView.updateBackground()
+        if (inline) ringerBackgroundView.applyCorners(volumeDialogBgFullRadius, 0, 0f)
         launchTraced("VDRVB#addTouchableBounds") {
             dialogViewModel.addTouchableBounds(ringerBackgroundView)
         }
@@ -475,6 +490,15 @@ constructor(
             setBackgroundResource(R.drawable.volume_ringer_item_bg)
             setColorFilter(context.getColor(internalR.color.materialColorOnSurface))
             background = background.mutate()
+        }
+        if (isInlineVolumePanel) {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val inset = resources.getDimensionPixelSize(R.dimen.volume_inline_ringer_icon_padding)
+            setPadding(inset, inset, inset, inset)
+            if (isSelected && !isAnimated) {
+                backgroundShape().cornerRadius =
+                    resources.getDimensionPixelSize(R.dimen.volume_inline_ringer_selected_radius).toFloat()
+            }
         }
         setOnClickListener {
             viewModel.onRingerButtonClicked(buttonViewModel.ringerMode, isSelected)
