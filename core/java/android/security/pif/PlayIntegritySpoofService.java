@@ -186,7 +186,6 @@ public final class PlayIntegritySpoofService {
     private volatile boolean mSpoofProvider = false;
     private volatile boolean mSpoofSignature = false;
     private volatile boolean mSpoofVendingBuild = true;
-    private volatile boolean mSpoofVendingBuildExplicit = false;
     private volatile String mSpoofVendingFinger = null;
     private volatile int mSpoofVendingSdk = 0;
     private volatile boolean mSpoofPhotos = false;
@@ -281,7 +280,6 @@ public final class PlayIntegritySpoofService {
         mSpoofProvider = false;
         mSpoofSignature = false;
         mSpoofVendingBuild = true;
-        mSpoofVendingBuildExplicit = false;
         mSpoofVendingFinger = null;
         mSpoofVendingSdk = 0;
         mDebug = false;
@@ -479,15 +477,11 @@ public final class PlayIntegritySpoofService {
                 break;
             case "spoofVendingBuild":
                 mSpoofVendingBuild = "1".equals(value) || "true".equalsIgnoreCase(value);
-                mSpoofVendingBuildExplicit = true;
                 break;
             case "spoofVendingFinger":
                 if (!value.isEmpty()) {
                     if ("0".equals(value) || "false".equalsIgnoreCase(value)) {
                         mSpoofVendingFinger = null;
-                        if (!mSpoofVendingBuildExplicit) {
-                            mSpoofVendingBuild = false;
-                        }
                     } else if ("1".equals(value) || "true".equalsIgnoreCase(value)) {
                         mSpoofVendingFinger = "";
                     } else {
