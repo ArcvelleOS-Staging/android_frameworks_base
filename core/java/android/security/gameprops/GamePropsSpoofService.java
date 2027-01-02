@@ -21,6 +21,7 @@ import android.app.IActivityManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.RemoteException;
 import android.os.SystemClock;
 import android.provider.Settings;
@@ -362,6 +363,16 @@ public final class GamePropsSpoofService {
      * @hide
      */
     public void spoofForPackage(String packageName, Context context) {
+        spoofForPackage(packageName, context, null);
+    }
+
+    /**
+     * Apply spoofing for the given package using pre-populated core settings when
+     * available to avoid per-launch SettingsProvider lookups in non-spoofed apps.
+     *
+     * @hide
+     */
+    public void spoofForPackage(String packageName, Context context, Bundle coreSettings) {
         if (packageName == null) return;
 
         ensureLoaded();
@@ -388,7 +399,7 @@ public final class GamePropsSpoofService {
 
         // Source 2 — per-app Settings.Secure map (formerly PerAppsPropsUtils)
         if (context != null) {
-            applyPerAppSpoof(packageName, context);
+            applyPerAppSpoof(packageName, context, coreSettings);
         }
     }
 
@@ -399,32 +410,38 @@ public final class GamePropsSpoofService {
      * @hide
      */
     public void spoofForPackage(String packageName) {
-        spoofForPackage(packageName, null);
+        spoofForPackage(packageName, null, null);
     }
 
     // -------------------------------------------------------------------------
     // Per-app spoof logic (source 2 — formerly PerAppsPropsUtils.setProps)
     // -------------------------------------------------------------------------
 
-    private void applyPerAppSpoof(String packageName, Context context) {
-        // Check master enable flag
-        try {
-            int enabled = Settings.Secure.getInt(
-                    context.getContentResolver(), SETTING_PER_APPS_ENABLED, 1);
-            if (enabled == 0) return;
-        } catch (Exception e) {
-            if (mDebug) Log.d(TAG, "Could not read per-apps enabled flag: " + e.getMessage());
-            return;
-        }
+    private void applyPerAppSpoof(String packageName, Context context, Bundle coreSettings) {
+        final boolean useCoreSettings = coreSettings != null && !coreSettings.isEmpty();
+        final String spoofedApps;
 
-        // Read active map: "pkg1:profileId1,pkg2:profileId2,..."
-        String spoofedApps;
-        try {
-            spoofedApps = Settings.Secure.getString(
-                    context.getContentResolver(), SETTING_PER_APPS);
-        } catch (Exception e) {
-            if (mDebug) Log.d(TAG, "Failed to read per-apps setting: " + e.getMessage());
-            return;
+        if (useCoreSettings) {
+            if (coreSettings.getInt(SETTING_PER_APPS_ENABLED, 1) == 0) return;
+            spoofedApps = coreSettings.getString(SETTING_PER_APPS);
+        } else {
+            // Fallback when CoreSettings are unavailable (e.g. direct callers or early HSUM).
+            try {
+                int enabled = Settings.Secure.getInt(
+                        context.getContentResolver(), SETTING_PER_APPS_ENABLED, 1);
+                if (enabled == 0) return;
+            } catch (Exception e) {
+                if (mDebug) Log.d(TAG, "Could not read per-apps enabled flag: " + e.getMessage());
+                return;
+            }
+
+            try {
+                spoofedApps = Settings.Secure.getString(
+                        context.getContentResolver(), SETTING_PER_APPS);
+            } catch (Exception e) {
+                if (mDebug) Log.d(TAG, "Failed to read per-apps setting: " + e.getMessage());
+                return;
+            }
         }
 
         if (TextUtils.isEmpty(spoofedApps)) return;
@@ -440,11 +457,13 @@ public final class GamePropsSpoofService {
         }
         if (profileId == null) return;
 
-        // Build combined profile map: built-ins + custom user profiles
-        Map<String, Map<String, Object>> allProfiles = new HashMap<>(BUILTIN_PROFILES);
-        loadCustomProfiles(context, allProfiles);
-
-        Map<String, Object> props = allProfiles.get(profileId);
+        Map<String, Object> props = BUILTIN_PROFILES.get(profileId);
+        if (props == null) {
+            // Only read custom_spoof_profiles when a package selects a non-builtin profile.
+            Map<String, Map<String, Object>> customProfiles = new HashMap<>(BUILTIN_PROFILES);
+            loadCustomProfiles(context, customProfiles);
+            props = customProfiles.get(profileId);
+        }
         if (props == null) {
             if (mDebug) Log.d(TAG, "Unknown profile id '" + profileId
                     + "' for package " + packageName);

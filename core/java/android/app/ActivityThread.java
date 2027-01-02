@@ -8224,7 +8224,8 @@ public final class ActivityThread extends ClientTransactionHandler
 
         if (!Process.isIsolated()) {
             GamePropsSpoofService.getInstance().spoofForPackage(
-                    data.appInfo.packageName, appContext);
+                    data.appInfo.packageName, appContext,
+                    getCoreSettingsForDefaultDeviceLocked());
 
             if (PlayIntegritySpoofService.isTargetProcess(data.processName)) {
                 PlayIntegritySpoofService pifService = PlayIntegritySpoofService.getInstance();
